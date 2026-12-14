@@ -180,7 +180,7 @@ describe('agent-chat multi-tab & multi-window coordination', () => {
 
     const applied = await applyDraftTurnOp(msg, adapter, async () => true)
     expect(applied).toBe('applied')
-    expect(applySpy).toHaveBeenCalledWith('tab_a')
+    expect(applySpy).toHaveBeenCalledWith('tab_a', true)
     expect(msg.draftPending).toBe(false)
     expect(msg.draftApplied).toBe(true)
   })

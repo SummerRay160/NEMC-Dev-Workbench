@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-class FakeWebContents {
+class FakeWebContents extends EventEmitter {
   destroyed = false
   readonly sent: Array<{ channel: string; payload: unknown }> = []
   isDestroyed(): boolean {
@@ -149,5 +149,25 @@ describe('createEditorWindows', () => {
 
     pool.close('win_dirty', true)
     expect(win?.isDestroyed()).toBe(true)
+  })
+
+  it('send 返回精确投递布尔值，并在 did-start-loading / render-process-gone 时触发 onUnavailable', () => {
+    const pool = createEditorWindows(testEntry)
+    const unavailable = vi.fn()
+    pool.onUnavailable?.(unavailable)
+
+    expect(pool.send('missing_win', 'test:ch', {})).toBe(false)
+
+    pool.open('win_u')
+    const win = windows[0]
+    expect(pool.send('win_u', 'test:ch', { ok: true })).toBe(true)
+
+    win?.webContents.emit('did-start-loading')
+    win?.webContents.emit('render-process-gone')
+    expect(unavailable).toHaveBeenCalledTimes(2)
+    expect(unavailable).toHaveBeenCalledWith('win_u')
+
+    pool.close('win_u', true)
+    expect(pool.send('win_u', 'test:ch', {})).toBe(false)
   })
 })

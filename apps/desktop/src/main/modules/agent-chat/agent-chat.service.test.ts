@@ -406,4 +406,66 @@ describe('createAgentChatService (ACP SDK integration)', () => {
     expect(killed).toHaveBeenCalled()
     service.dispose()
   })
+
+  it('同参数快速复用已连接会话时也会发出 status=ready 清除前端 connecting 状态', async () => {
+    const events: AgentChatStreamEvent[] = []
+    const mockAgent = agent({ name: 'fast-reuse' })
+      .onRequest('initialize', async () => ({
+        protocolVersion: PROTOCOL_VERSION,
+        agentCapabilities: {}
+      }))
+      .onRequest('session/new', async () => ({ sessionId: 'sess_reuse' }))
+
+    const service = createAgentChatService({
+      spawnAcp: async () => {
+        const pair = createInMemoryAcpPair()
+        const conn = mockAgent.connect(pair.agentStream)
+        return ok({
+          stream: pair.clientStream,
+          exited: conn.closed.then(() => 0),
+          recentStderr: () => '',
+          kill: () => conn.close()
+        })
+      },
+      listAgents: async () => [],
+      resolveLaunch: async () =>
+        ok({
+          agentId: 'antigravity',
+          name: 'Antigravity',
+          acpMode: 'native',
+          command: 'C:/bin/agy.exe',
+          args: ['acp'],
+          bridgePackage: null
+        }),
+      mcpConnection: async () => ({ running: false, url: '', token: '' }),
+      mcpStatus: () => ({ enabled: false, running: false, port: 42619 }),
+      enableMcp: async () => ({ enabled: true, running: true, port: 42619 }),
+      projectDirOf: async () => ok('C:/workspace/demo'),
+      createCheckpoint: async () => null,
+      restoreCheckpoint: async () => ok(null),
+      historyFile: tempHistoryFile(),
+      publish: (_ch, payload) => events.push(payload as AgentChatStreamEvent),
+      appVersion: '0.1.1-beta',
+      logger: { debug() {}, info() {}, warn() {}, error() {} }
+    })
+
+    const first = await service.connect({
+      chatId: 'c_reuse',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'jsonui'
+    })
+    expect(isOk(first)).toBe(true)
+    events.length = 0
+
+    const reused = await service.connect({
+      chatId: 'c_reuse',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'jsonui'
+    })
+    expect(isOk(reused)).toBe(true)
+    expect(events.some((e) => e.type === 'status' && e.state === 'ready')).toBe(true)
+    service.dispose()
+  })
 })

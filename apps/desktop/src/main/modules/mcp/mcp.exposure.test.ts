@@ -44,6 +44,24 @@ describe('mcp.exposure', () => {
         { mode: 'compact', scopes: ['studio_ui'] }
       )
     ).toBe(true)
+    expect(
+      isToolExposedDirectly(
+        { name: 'studio_anim_inspect', group: 'studio_anim' },
+        { mode: 'compact', scopes: ['studio_anim'] }
+      )
+    ).toBe(true)
+    expect(
+      isToolExposedDirectly(
+        { name: 'studio_ui_inspect', group: 'studio_ui' },
+        { mode: 'compact', scopes: ['studio_anim'] }
+      )
+    ).toBe(false)
+    expect(
+      isToolExposedDirectly(
+        { name: 'studio_anim_inspect', group: 'studio_anim' },
+        { mode: 'compact', scopes: ['studio_ui'] }
+      )
+    ).toBe(false)
   })
 
   it('生成带 mode 与合法 scope 的作用域连接 URL', () => {
@@ -52,6 +70,9 @@ describe('mcp.exposure', () => {
     expect(buildScopedMcpUrl(base, { mode: 'compact' })).toBe(`${base}?mode=compact`)
     expect(buildScopedMcpUrl(base, { mode: 'compact', scopes: ['studio_ui', 'projects'] })).toBe(
       `${base}?mode=compact&scope=studio_ui%2Cprojects`
+    )
+    expect(buildScopedMcpUrl(base, { mode: 'compact', scopes: ['studio_anim'] })).toBe(
+      `${base}?mode=compact&scope=studio_anim`
     )
   })
 })

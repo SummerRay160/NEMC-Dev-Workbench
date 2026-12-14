@@ -263,4 +263,105 @@ describe('agent-chat reliability, permission validation & multi-window history',
       process.off('unhandledRejection', onUnhandled)
     }
   })
+
+  it('连接期间 cancel 发送 status=disconnected 且 turn_done 后可立即开始下一回合（不卡在 busy）', async () => {
+    const events: AgentChatStreamEvent[] = []
+    let releaseInit!: () => void
+    const initGate = new Promise<void>((r) => {
+      releaseInit = r
+    })
+    let connectAttempt = 0
+    const mockAgent = agent({ name: 'cancel-during-connect' })
+      .onRequest('initialize', async () => {
+        if (connectAttempt === 1) await initGate
+        return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: {} }
+      })
+      .onRequest('session/new', async () => ({ sessionId: `s_${connectAttempt}` }))
+      .onRequest('session/prompt', async ({ params, client }) => {
+        await client.notify('session/update', {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: 'ok' }
+          }
+        })
+        return { stopReason: 'end_turn' }
+      })
+
+    const service = createAgentChatService({
+      spawnAcp: async () => {
+        connectAttempt += 1
+        const pair = createPair()
+        const conn = mockAgent.connect(pair.agentStream)
+        return ok({
+          stream: pair.clientStream,
+          exited: conn.closed.then(() => 0),
+          recentStderr: () => '',
+          kill: () => conn.close()
+        })
+      },
+      listAgents: async () => [],
+      resolveLaunch: async () =>
+        ok({
+          agentId: 'antigravity',
+          name: 'Antigravity',
+          acpMode: 'native',
+          command: 'C:/bin/agy.exe',
+          args: ['acp'],
+          bridgePackage: null
+        }),
+      mcpConnection: async () => ({ running: false, url: '', token: '' }),
+      mcpStatus: () => ({ enabled: false, running: false, port: 42619 }),
+      enableMcp: async () => ({ enabled: true, running: true, port: 42619 }),
+      projectDirOf: async () => ok('C:/workspace/demo'),
+      createCheckpoint: async () => null,
+      restoreCheckpoint: async () => ok(null),
+      historyFile: tempHistoryFile(),
+      publish: (_ch, payload) => events.push(payload as AgentChatStreamEvent),
+      appVersion: '0.1.1-beta',
+      logger: { debug() {}, info() {}, warn() {}, error() {} }
+    })
+
+    const connecting = service.connect({
+      chatId: 'c_cancel_conn',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'jsonui'
+    })
+    await waitForEvent(events, (e) => e.type === 'status' && e.state === 'connecting')
+
+    await service.cancel('c_cancel_conn')
+    expect(events.some((e) => e.type === 'status' && e.state === 'disconnected')).toBe(true)
+    releaseInit()
+    await connecting
+
+    // 取消连接后可立即重连并发送连续两回合，turn_done 后状态立刻恢复为 idle
+    const recon = await service.connect({
+      chatId: 'c_cancel_conn',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'model_anim'
+    })
+    expect(isOk(recon)).toBe(true)
+    const t1 = await service.send({
+      chatId: 'c_cancel_conn',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'model_anim',
+      prompt: 'turn 1'
+    })
+    expect(isOk(t1)).toBe(true)
+    if (isOk(t1)) {
+      await waitForEvent(events, (e) => e.type === 'turn_done' && e.turnId === t1.value.turnId)
+    }
+    const t2 = await service.send({
+      chatId: 'c_cancel_conn',
+      agentId: 'antigravity',
+      projectId: 'p1',
+      domain: 'model_anim',
+      prompt: 'turn 2'
+    })
+    expect(isOk(t2)).toBe(true)
+    service.dispose()
+  })
 })
