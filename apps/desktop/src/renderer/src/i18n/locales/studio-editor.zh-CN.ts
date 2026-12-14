@@ -1,5 +1,6 @@
 /** 编辑器平台与 JSON UI Design 的界面文本（简体中文，源语言）。 */
 import agentChat from './studio-editor-agent.zh-CN'
+import modelAnim from './studio-editor-model-anim.zh-CN'
 
 export default {
   title: '编辑器',
@@ -261,7 +262,8 @@ export default {
     layerMenuPage: '{page} / {total}'
   },
   domains: {
-    jsonui: '界面编辑'
+    jsonui: '界面编辑',
+    modelAnim: '模型与动作'
   },
   dock: {
     leftRegion: '左侧停靠栏',
@@ -290,6 +292,7 @@ export default {
     diagnostics: '问题诊断',
     allFiles: '全部文件',
     categoryUi: '界面 (ui)',
+    categoryModelAnim: '模型与动作',
     categoryTexture: '纹理 (textures)',
     categoryFont: '字体 (font)',
     categoryScript: '脚本 (scripts)',
@@ -300,6 +303,26 @@ export default {
     noDiagnostics: '当前界面未发现静态诊断问题',
     newAsset: '新建',
     openUiHint: '点击打开界面标签页，右键查看更多操作',
+    openModelHint: '点击打开模型或动作视图，右键查看更多操作',
+    openTextureHint: '点击打开纹理检视与基础编辑视图，右键查看更多操作',
+    packBehavior: '行为包',
+    packResource: '资源包',
+    packProject: '项目',
+    semanticKinds: {
+      ui: '界面',
+      model: '模型',
+      animation: '动画',
+      animation_controller: '控制器',
+      entity: '实体',
+      attachable: '附着物',
+      bbmodel: 'BBModel',
+      texture: '贴图',
+      texture_meta: '纹理配置',
+      font: '字体',
+      script: '脚本',
+      json: 'JSON',
+      other: '其他'
+    },
     fileCount: '{n} 项',
     viewByType: '按类型',
     viewByDir: '按目录',
@@ -355,5 +378,6 @@ export default {
         '在行为包 scripts 目录下创建带 UTF-8 编码声明与文档注释头的 .py 文件，适合作为 ModSDK 系统或工具模块的起点。'
     }
   },
-  agentChat
+  agentChat,
+  modelAnim
 }

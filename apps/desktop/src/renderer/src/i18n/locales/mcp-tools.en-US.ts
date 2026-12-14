@@ -1,4 +1,6 @@
 /** MCP 工具列表的界面文本：机器翻译，未经人工复审，不确定准确性。 */
+import studioToolsEn from './mcp-tools-studio.en-US'
+
 export default {
   workbench_status: {
     title: 'Workbench status',
@@ -106,50 +108,7 @@ export default {
     title: 'Delete project',
     desc: 'Move a library project directory to the system recycle bin'
   },
-  studio_ui_sessions: {
-    title: 'List editor UI sessions',
-    desc: 'List open studio editor windows, tabs, and dirty states'
-  },
-  studio_ui_open: {
-    title: 'Open UI file in editor',
-    desc: 'Open a project or JSON UI file in the studio editor and focus it'
-  },
-  studio_ui_inspect: {
-    title: 'Inspect UI tree and diagnostics',
-    desc: 'Read editable tree, layout rectangles, labels, and diagnostics from memory'
-  },
-  studio_ui_screenshot: {
-    title: 'Capture UI preview screenshot',
-    desc: 'Render the current JSON UI offline and return a PNG image with metadata'
-  },
-  studio_ui_design_assets: {
-    title: 'List UI design assets',
-    desc: 'List pack:// textures and reusable control refs from the resource pack stack'
-  },
-  studio_ui_design_preview: {
-    title: 'Preview HTML design mockup',
-    desc: 'Compile a zero-script HTML/CSS/SVG visual mockup with <mc-control> and pack:// textures'
-  },
-  studio_ui_mutate: {
-    title: 'Edit single UI control',
-    desc: 'Apply one edit in memory (defaults to isolated draft proposal for review)'
-  },
-  studio_ui_batch: {
-    title: 'Batch edit UI controls',
-    desc: 'Apply multiple UI edits atomically (defaults to isolated draft proposal for diff)'
-  },
-  studio_ui_checkpoint: {
-    title: 'Manage UI checkpoints',
-    desc: 'Create, list, or roll back in-memory session checkpoints'
-  },
-  studio_ui_undo: {
-    title: 'Undo or redo UI edit',
-    desc: 'Step undo or redo in the in-memory UI session and sync the canvas'
-  },
-  studio_ui_save: {
-    title: 'Save UI session to disk',
-    desc: 'Atomically write in-memory JSON UI changes to disk preserving comments'
-  },
+  ...studioToolsEn,
   testing_saves: {
     title: 'Test saves',
     desc: 'Saves, run state, snapshots and the MCDK session name'

@@ -1,6 +1,7 @@
 /** 编辑器平台英文文本：机器翻译，未经人工复审，不确定准确性。 */
 import type zhCN from './studio-editor.zh-CN'
 import agentChat from './studio-editor-agent.en-US'
+import modelAnim from './studio-editor-model-anim.en-US'
 
 const studioEditor: typeof zhCN = {
   title: 'Editor',
@@ -266,7 +267,8 @@ const studioEditor: typeof zhCN = {
     layerMenuPage: '{page} / {total}'
   },
   domains: {
-    jsonui: 'JSON UI'
+    jsonui: 'JSON UI',
+    modelAnim: 'Model & Anim'
   },
   dock: {
     leftRegion: 'Left dock',
@@ -295,6 +297,7 @@ const studioEditor: typeof zhCN = {
     diagnostics: 'Diagnostics',
     allFiles: 'All files',
     categoryUi: 'UI (ui)',
+    categoryModelAnim: 'Model & Anim',
     categoryTexture: 'Textures',
     categoryFont: 'Fonts',
     categoryScript: 'Scripts',
@@ -305,6 +308,26 @@ const studioEditor: typeof zhCN = {
     noDiagnostics: 'No static diagnostics for this screen',
     newAsset: 'New',
     openUiHint: 'Click to open in editor tab, right-click for more',
+    openModelHint: 'Click to open model or animation editor, right-click for more',
+    openTextureHint: 'Click to open texture inspector, right-click for more',
+    packBehavior: 'BP',
+    packResource: 'RP',
+    packProject: 'Project',
+    semanticKinds: {
+      ui: 'UI',
+      model: 'Model',
+      animation: 'Anim',
+      animation_controller: 'Ctrl',
+      entity: 'Entity',
+      attachable: 'Attach',
+      bbmodel: 'BBModel',
+      texture: 'Tex',
+      texture_meta: 'TexMeta',
+      font: 'Font',
+      script: 'Script',
+      json: 'JSON',
+      other: 'Other'
+    },
     fileCount: '{n} items',
     viewByType: 'By type',
     viewByDir: 'By folder',
@@ -360,7 +383,8 @@ const studioEditor: typeof zhCN = {
         'Creates a UTF-8 Python module inside the behavior pack scripts directory as a starting point for ModSDK systems or helper modules.'
     }
   },
-  agentChat
+  agentChat,
+  modelAnim
 }
 
 export default studioEditor

@@ -154,6 +154,7 @@ export default {
     workbench: 'Workbench',
     projects: 'Projects',
     studio_ui: 'Editor · UI Design',
+    studio_anim: 'Editor · Model & Anim',
     testing: 'Dev testing',
     platform: 'Developer platform',
     data: 'Data and income',
@@ -203,7 +204,15 @@ export default {
     direction: 'Direction',
     label: 'Label',
     mutations: 'Mutations',
-    mutation: 'Mutation'
+    mutation: 'Mutation',
+    target: 'Target',
+    clipName: 'Animation clip',
+    timeSec: 'Time (sec)',
+    targetPlatform: 'Target platform',
+    confirmSave: 'Confirm save',
+    mode: 'Mode',
+    boneName: 'Bone name',
+    steps: 'Steps'
   },
   approval: {
     title: 'An agent wants to run an action',

@@ -36,6 +36,10 @@ export default {
   emptyTitle: 'ACP-powered Editor Copilot',
   emptyDesc:
     'Auto-connects when a CLI is selected. Drag UI nodes or project files here, press R to capture a region, or click Send to Agent on diagnostics.',
+  emptyDescModelAnim:
+    'Auto-connects when a CLI is selected. Reference skeleton bones or diagnostics, capture the 3D viewport, or click Send to Agent to author poses, IK, and physics.',
+  emptyDescWorkspace:
+    'Auto-connects when a CLI is selected. Reference project files to collaborate on workspace setup, packaging, or dev testing.',
   thoughtTitle: 'Reasoning',
   processRunning: 'Running {tool}',
   toolCount: '{n} tool calls',
@@ -54,6 +58,17 @@ export default {
   diffLive: 'Current canvas',
   diffDraft: 'Draft proposal',
   diffChangesTitle: 'Structural changes ({n} nodes)',
+  diffNoVisualSnapshot: 'No visual snapshot available',
+  diffNoVisualSnapshotDesc:
+    'This tab is not active in the current session or has no snapshot yet; structural diff remains available below.',
+  domainSwitchNotice: 'Switched domain to {domain}; rebuilding Agent session…',
+  domains: {
+    jsonui: 'JSON UI',
+    model_anim: 'Model & Animation',
+    vfx: 'VFX',
+    map: 'Map',
+    workspace: 'Workspace'
+  },
   draftBadge: 'Draft proposal',
   draftBaseChangedBadge: 'Canvas edited',
   draftBaseChangedTitle: 'Overwrite canvas edits?',
@@ -124,6 +139,12 @@ export default {
   attachContextTip: 'Automatically attach current canvas, selected node, and diagnostic summary',
   placeholder:
     'Describe the UI or project changes you want… (type / for commands, Enter to send, Shift+Enter for newline)',
+  placeholderJsonUi:
+    'Describe the UI layout, control styles, or visual changes you want… (type / for commands, Enter to send, Shift+Enter for newline)',
+  placeholderModelAnim:
+    'Describe the animation pose, IK adjustment, rigid-body physics, or timeline edits you want… (type / for commands, Enter to send, Shift+Enter for newline)',
+  placeholderWorkspace:
+    'Describe the workspace project, asset, or testing task you want… (type / for commands, Enter to send, Shift+Enter for newline)',
   connectingPlaceholder: 'Connecting to CLI, please wait before chatting…',
   connectingTip: 'Connecting to CLI…',
   send: 'Send',

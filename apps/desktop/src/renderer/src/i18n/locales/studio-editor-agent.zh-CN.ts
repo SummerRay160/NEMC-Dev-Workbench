@@ -36,6 +36,10 @@ export default {
   emptyTitle: '基于 ACP 协议的编辑器协同助手',
   emptyDesc:
     '选定 CLI 后自动连接；可拖入控件节点或开发资源文件、按 R 框选画布截屏，或在诊断条目点击“发给 Agent”。',
+  emptyDescModelAnim:
+    '选定 CLI 后自动连接；可引用骨骼节点与诊断条目、截取三维视口预览，或通过“发给 Agent”协作编排动作、IK 与物理抛接。',
+  emptyDescWorkspace:
+    '选定 CLI 后自动连接；可引用工作区文件并发起项目结构、打包或开发测试相关协作。',
   thoughtTitle: '思考过程',
   processRunning: '正在执行 {tool}',
   toolCount: '{n} 次工具调用',
@@ -54,6 +58,16 @@ export default {
   diffLive: '当前画布',
   diffDraft: '草稿提案',
   diffChangesTitle: '结构变动（{n} 处节点）',
+  diffNoVisualSnapshot: '暂无可视化截图对比',
+  diffNoVisualSnapshotDesc: '当前会话未激活该标签页或暂无可用画面截图，下方仍保留结构差异对比',
+  domainSwitchNotice: '已切换编辑域至 {domain}，正在同步重建 Agent 会话…',
+  domains: {
+    jsonui: 'JSON UI',
+    model_anim: '模型与动作',
+    vfx: '特效',
+    map: '地图',
+    workspace: '工作区'
+  },
   draftBadge: '草稿提案',
   draftBaseChangedBadge: '画布已有新改动',
   draftBaseChangedTitle: '确认覆盖画布修改？',
@@ -122,6 +136,12 @@ export default {
   attachContext: '上下文',
   attachContextTip: '发送消息时自动附带当前画布、选中节点与诊断摘要',
   placeholder: '描述你想调整的界面或项目需求…（输入 / 使用命令，Enter 发送，Shift+Enter 换行）',
+  placeholderJsonUi:
+    '描述你想调整的界面布局、控件样式或视觉方案…（输入 / 使用命令，Enter 发送，Shift+Enter 换行）',
+  placeholderModelAnim:
+    '描述你想创作的动作姿态、IK 调整、刚体物理或时间轴修改…（输入 / 使用命令，Enter 发送，Shift+Enter 换行）',
+  placeholderWorkspace:
+    '描述你想处理的工作区项目、资源配置或调试需求…（输入 / 使用命令，Enter 发送，Shift+Enter 换行）',
   connectingPlaceholder: '正在连接 CLI，连接完成后即可开始对话…',
   connectingTip: '正在连接 CLI，请稍候',
   send: '发送',
