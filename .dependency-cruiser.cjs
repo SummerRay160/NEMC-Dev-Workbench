@@ -49,6 +49,23 @@ module.exports = {
       }
     },
     {
+      name: 'mc-model-anim-engine-boundary',
+      severity: 'error',
+      comment:
+        'mc-model-anim-engine 不依赖 Electron、Three.js、Vue、Naive UI、Pinia、应用代码与其他工作区包',
+      from: { path: '^packages/mc-model-anim-engine/src' },
+      to: {
+        path: '(^|/)node_modules/(electron|three|@types/three|vue|naive-ui|pinia)/|^(electron|three|@types/three|vue|naive-ui|pinia)$|^packages/(?!mc-model-anim-engine/|shared/)|^apps/'
+      }
+    },
+    {
+      name: 'mc-model-anim-engine-no-node',
+      severity: 'error',
+      comment: 'mc-model-anim-engine 仅使用纯 TypeScript 标准库，不依赖 Node 内置模块',
+      from: { path: '^packages/mc-model-anim-engine/src' },
+      to: NODE_CORE
+    },
+    {
       name: 'mcp-server-is-protocol-only',
       severity: 'error',
       comment: 'mcp-server 只是协议层：只用 Node 内置模块，不依赖其他工作区包、第三方包与应用代码',
@@ -165,9 +182,11 @@ module.exports = {
     {
       name: 'renderer-boundary',
       severity: 'error',
-      comment: '渲染进程不访问 Electron、Node 与除 shared 以外的工作区包',
+      comment: '渲染进程不访问 Electron、Node 与除 shared、mc-model-anim-engine 以外的工作区包',
       from: { path: RENDERER },
-      to: { path: `(^|/)node_modules/electron/|^packages/(?!shared/)|${DESKTOP}/(main|preload)` }
+      to: {
+        path: `(^|/)node_modules/electron/|^packages/(?!shared/|mc-model-anim-engine/)|${DESKTOP}/(main|preload)`
+      }
     },
     {
       name: 'renderer-no-node',
