@@ -24,8 +24,14 @@ import type {
   StudioGlyphSheetAsset,
   StudioTextureAsset
 } from '../../dto/studio-editor'
+import {
+  STUDIO_EDITOR_MODEL_ANIM_CHANNELS,
+  STUDIO_EDITOR_MODEL_ANIM_EVENT_CHANNELS,
+  type StudioEditorModelAnimContract,
+  type StudioEditorModelAnimEvents
+} from './studio-editor.model-anim'
 
-export interface StudioEditorContract {
+export interface StudioEditorContract extends StudioEditorModelAnimContract {
   'studio-editor:open-project': {
     request: { readonly projectId: string; readonly filePath?: string }
     response: { readonly windowId: string; readonly tabId: string | null }
@@ -224,6 +230,10 @@ export interface StudioEditorContract {
     request: { readonly projectId: string; readonly filePath: string }
     response: null
   }
+  'studio-editor:open-in-blockbench': {
+    request: { readonly projectId: string; readonly filePath: string }
+    response: null
+  }
   'studio-editor:window-close-confirm': {
     request: { readonly windowId: string; readonly action: EditorCloseDecision }
     response: null
@@ -268,10 +278,12 @@ export const STUDIO_EDITOR_CHANNELS = [
   'studio-editor:textures',
   'studio-editor:reveal-file',
   'studio-editor:open-external',
-  'studio-editor:window-close-confirm'
+  'studio-editor:open-in-blockbench',
+  'studio-editor:window-close-confirm',
+  ...STUDIO_EDITOR_MODEL_ANIM_CHANNELS
 ] as const satisfies readonly (keyof StudioEditorContract)[]
 
-export interface StudioEditorEvents {
+export interface StudioEditorEvents extends StudioEditorModelAnimEvents {
   'studio-editor:window-changed': EditorWindowChangedEvent
   'studio-editor:external-change': EditorExternalChangeEvent
   'studio-editor:close-requested': EditorCloseRequestedEvent
@@ -284,5 +296,6 @@ export const STUDIO_EDITOR_EVENT_CHANNELS = [
   'studio-editor:external-change',
   'studio-editor:close-requested',
   'studio-editor:scene-changed',
-  'studio-editor:mockup-changed'
+  'studio-editor:mockup-changed',
+  ...STUDIO_EDITOR_MODEL_ANIM_EVENT_CHANNELS
 ] as const satisfies readonly (keyof StudioEditorEvents)[]

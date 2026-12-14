@@ -1,6 +1,14 @@
 /** 编辑器平台跨进程 DTO：窗口编排、标签会话、JSON UI 节点树、场景快照与变更命令。 */
 
-export type StudioEditorKind = 'jsonui' | 'vfx' | 'map'
+import type {
+  EditorSubmode,
+  ProjectAssetPackKind,
+  ProjectAssetSemanticKind,
+  StudioEditorKind
+} from './studio-editor.model-anim'
+
+export * from './studio-editor.model-anim'
+export * from './studio-editor.model-anim-agent'
 
 type JsonUiEditTarget = 'live' | 'draft'
 
@@ -49,6 +57,11 @@ export interface ProjectAssetEntry {
   readonly dir: string
   readonly name: string
   readonly category: ProjectAssetCategory
+  readonly packKind: ProjectAssetPackKind
+  readonly packRoot: string
+  readonly packName: string
+  readonly assetKind: ProjectAssetSemanticKind
+  readonly openableInStudio: boolean
 }
 
 export interface ProjectUiAsset {
@@ -62,6 +75,7 @@ export interface ProjectUiAsset {
 export interface EditorTabSummary {
   readonly tabId: string
   readonly kind: StudioEditorKind
+  readonly editorSubmode?: EditorSubmode
   readonly projectId: string
   readonly projectName: string
   readonly filePath: string
@@ -379,6 +393,8 @@ export interface EditorSceneChangedEvent {
     | 'draft'
     | 'draft_applied'
     | 'draft_discarded'
+  readonly scope?: 'scene' | 'draft' | 'sidecar'
+  readonly hasDraft?: boolean
 }
 
 type EditorDesignMockupWarningCode =
@@ -429,11 +445,4 @@ export interface EditorMockupChangedEvent {
   readonly tabId: string
   readonly mockups: readonly EditorDesignMockupSummary[]
   readonly latestId: string | null
-}
-
-export interface EditorDesignAssetsResult {
-  readonly tabId: string
-  readonly packRoot: string
-  readonly textures: readonly string[]
-  readonly controls: readonly string[]
 }
