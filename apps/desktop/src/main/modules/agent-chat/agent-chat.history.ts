@@ -90,7 +90,7 @@ const configValuesSchema = z
 export const conversationRecordSchema = z.object({
   id: z.string().trim().min(1).max(128),
   projectId: z.string().trim().min(1).max(128),
-  domain: z.enum(['jsonui', 'vfx', 'map', 'workspace']),
+  domain: z.enum(['jsonui', 'model_anim', 'vfx', 'map', 'workspace']),
   title: z.string().trim().min(1).max(160),
   agentId: z.string().max(64),
   acpSessionId: z.string().max(256).nullable(),

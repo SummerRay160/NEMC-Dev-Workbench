@@ -19,8 +19,12 @@ import { cancelAcpTurn, setAcpConfigOption } from './agent-chat.acp-turn'
 import { createAgentChatHistoryStore } from './agent-chat.history'
 import {
   abortConnecting,
+  beginConnecting,
+  cancelledConnectFailure,
+  endConnecting,
   ensureSession,
   evictSession,
+  isCancelledConnect,
   killPendingProc,
   startTurnStream,
   type ChatRuntime
@@ -93,11 +97,11 @@ async function connectOp(
       code: 'agent_chat_busy'
     })
   }
-  rt.connecting.add(input.chatId)
+  const token = beginConnecting(rt, input.chatId)
   trackConversation(rt, input.chatId, input.conversationId)
   try {
     const cwdRes = await rt.deps.projectDirOf(input.projectId)
-    if (rt.disposed) return fail('invalid', '服务已关闭', { code: 'agent_acp_disconnected' })
+    if (isCancelledConnect(rt, input.chatId, token)) return cancelledConnectFailure()
     if (!isOk(cwdRes)) return cwdRes
     const sessionRes = await ensureSession(rt, {
       chatId: input.chatId,
@@ -105,7 +109,8 @@ async function connectOp(
       domain: input.domain,
       cwd: cwdRes.value,
       resumeSessionId: input.resumeSessionId,
-      permissionPolicy: input.permissionPolicy
+      permissionPolicy: input.permissionPolicy,
+      epoch: token
     })
     if (!isOk(sessionRes)) return sessionRes
     const s = sessionRes.value
@@ -120,7 +125,7 @@ async function connectOp(
       commands: s.commands
     })
   } finally {
-    rt.connecting.delete(input.chatId)
+    endConnecting(rt, input.chatId, token)
   }
 }
 
@@ -148,11 +153,11 @@ async function sendPromptOp(
 ): Promise<Result<AgentChatSendResult>> {
   const blocked = checkSendPreconditions(rt, input.chatId)
   if (blocked) return blocked
-  rt.connecting.add(input.chatId)
+  const token = beginConnecting(rt, input.chatId)
   trackConversation(rt, input.chatId, input.conversationId)
   try {
     const cwdRes = await rt.deps.projectDirOf(input.projectId)
-    if (rt.disposed) return fail('invalid', '服务已关闭', { code: 'agent_acp_disconnected' })
+    if (isCancelledConnect(rt, input.chatId, token)) return cancelledConnectFailure()
     if (!isOk(cwdRes)) return cwdRes
     const sessionRes = await ensureSession(rt, {
       chatId: input.chatId,
@@ -160,14 +165,15 @@ async function sendPromptOp(
       domain: input.domain,
       cwd: cwdRes.value,
       resumeSessionId: input.resumeSessionId,
-      permissionPolicy: input.permissionPolicy
+      permissionPolicy: input.permissionPolicy,
+      epoch: token
     })
     if (!isOk(sessionRes)) return sessionRes
     const turnId = `turn_${randomBytes(5).toString('hex')}`
     const checkpointId = input.tabId
       ? await rt.deps.createCheckpoint(input.tabId, `Agent ${input.agentId}`)
       : null
-    if (rt.disposed) return fail('invalid', '服务已关闭', { code: 'agent_acp_disconnected' })
+    if (isCancelledConnect(rt, input.chatId, token)) return cancelledConnectFailure()
     const live = sessionRes.value
     const includePrior = !live.hasRemoteHistory
     live.hasRemoteHistory = true
@@ -179,7 +185,7 @@ async function sendPromptOp(
     })
     return ok({ turnId, checkpointId, acpSessionId: live.sessionId })
   } finally {
-    rt.connecting.delete(input.chatId)
+    endConnecting(rt, input.chatId, token)
   }
 }
 
@@ -187,9 +193,15 @@ const FORCE_CANCEL_GRACE_MS = 4_000
 
 async function cancelOp(rt: ChatRuntime, chatId: string): Promise<Result<null>> {
   rt.perms.cancelByChat(chatId)
-  if (rt.connecting.has(chatId)) abortConnecting(rt, chatId)
+  const wasConnecting = rt.connecting.has(chatId)
+  if (wasConnecting) abortConnecting(rt, chatId)
   const live = rt.sessions.get(chatId)
-  if (!live) return ok(null)
+  if (!live) {
+    if (wasConnecting) {
+      rt.emit({ type: 'status', chatId, agentId: '', state: 'disconnected' })
+    }
+    return ok(null)
+  }
   if (!live.alive || live.connection.signal.aborted) {
     evictSession(rt, chatId, live)
     rt.emit({ type: 'status', chatId, agentId: live.agentId, state: 'disconnected' })
@@ -266,7 +278,7 @@ function createChatRuntime(deps: AgentChatDeps): ChatRuntime {
     deps,
     history: createAgentChatHistoryStore(deps.historyFile, deps.logger, redact),
     sessions: new Map(),
-    connecting: new Set(),
+    connecting: new Map(),
     connectEpoch: new Map(),
     nextEpoch: 0,
     pendingProcs: new Map(),
@@ -294,7 +306,7 @@ function resetChatOp(rt: ChatRuntime, chatId: string): Result<null> {
 function disposeRuntimeOp(rt: ChatRuntime): void {
   rt.disposed = true
   for (const chatId of [...rt.pendingProcs.keys()]) killPendingProc(rt, chatId)
-  for (const chatId of [...rt.connecting]) abortConnecting(rt, chatId)
+  for (const chatId of [...rt.connecting.keys()]) abortConnecting(rt, chatId)
   rt.connecting.clear()
   rt.connectEpoch.clear()
   rt.policies.clear()

@@ -18,7 +18,7 @@ export interface ChatRuntime {
   readonly deps: AgentChatDeps
   readonly history: AgentChatHistoryStore
   readonly sessions: Map<string, AcpLiveSession>
-  readonly connecting: Set<string>
+  readonly connecting: Map<string, number>
   readonly connectEpoch: Map<string, number>
   nextEpoch: number
   readonly pendingProcs: Map<string, AcpProcessHandle>
@@ -45,8 +45,19 @@ export function killPendingProc(rt: ChatRuntime, chatId: string): void {
   proc.kill()
 }
 
+export function beginConnecting(rt: ChatRuntime, chatId: string): number {
+  const epoch = bumpConnectEpoch(rt, chatId)
+  rt.connecting.set(chatId, epoch)
+  return epoch
+}
+
+export function endConnecting(rt: ChatRuntime, chatId: string, token: number): void {
+  if (rt.connecting.get(chatId) === token) rt.connecting.delete(chatId)
+}
+
 export function abortConnecting(rt: ChatRuntime, chatId: string): void {
   bumpConnectEpoch(rt, chatId)
+  rt.connecting.delete(chatId)
   killPendingProc(rt, chatId)
 }
 
@@ -58,11 +69,11 @@ export function evictSession(rt: ChatRuntime, chatId: string, live?: AcpLiveSess
   current.close()
 }
 
-function isCancelledConnect(rt: ChatRuntime, chatId: string, epoch: number): boolean {
+export function isCancelledConnect(rt: ChatRuntime, chatId: string, epoch: number): boolean {
   return rt.disposed || rt.connectEpoch.get(chatId) !== epoch
 }
 
-function cancelledConnectFailure(): Result<never> {
+export function cancelledConnectFailure(): Result<never> {
   return fail('invalid', '会话已重置或关闭，已取消本次连接', { code: 'agent_acp_disconnected' })
 }
 
@@ -189,9 +200,10 @@ async function tryWarmSwitch(
     readonly domain: AgentChatDomain
     readonly resumeSessionId?: string | null
     readonly permissionPolicy: AgentChatPermissionPolicy
+    readonly epoch: number
   }
 ): Promise<WarmSwitchOutcome> {
-  const epoch = bumpConnectEpoch(rt, input.chatId)
+  const { epoch } = input
   try {
     const mcp = await rt.deps.mcpConnection(input.domain)
     if (mcp.token) rt.rememberSecret(mcp.token)
@@ -254,24 +266,31 @@ export async function ensureSession(
     readonly cwd: string
     readonly resumeSessionId?: string | null
     readonly permissionPolicy?: AgentChatPermissionPolicy
+    readonly epoch?: number
   }
 ): Promise<Result<AcpLiveSession>> {
   if (rt.disposed) return cancelledConnectFailure()
+  const epoch = input.epoch ?? bumpConnectEpoch(rt, input.chatId)
   const policy = input.permissionPolicy ?? rt.policies.get(input.chatId) ?? 'ask'
   rt.policies.set(input.chatId, policy)
   const existing = rt.sessions.get(input.chatId)
   if (isSameProcess(existing, input)) {
     if (input.resumeSessionId && existing.sessionId === input.resumeSessionId) {
       existing.permissionPolicy = policy
+      rt.emit({
+        type: 'status',
+        chatId: input.chatId,
+        agentId: existing.agentId,
+        state: 'ready'
+      })
       return ok(existing)
     }
-    const warm = await tryWarmSwitch(rt, existing, { ...input, permissionPolicy: policy })
+    const warm = await tryWarmSwitch(rt, existing, { ...input, permissionPolicy: policy, epoch })
     if (warm.kind === 'switched') return ok(warm.session)
     if (warm.kind === 'cancelled') return cancelledConnectFailure()
   }
-  if (rt.disposed) return cancelledConnectFailure()
+  if (isCancelledConnect(rt, input.chatId, epoch)) return cancelledConnectFailure()
   if (existing) evictSession(rt, input.chatId, existing)
-  const epoch = bumpConnectEpoch(rt, input.chatId)
   rt.emit({ type: 'status', chatId: input.chatId, agentId: input.agentId, state: 'connecting' })
   return connectFreshSession(rt, { ...input, permissionPolicy: policy, epoch })
 }
@@ -302,10 +321,12 @@ export function startTurnStream(
     redact: rt.redact
   })
     .then((stopReason) => {
+      live.busy = false
       rt.emit({ type: 'turn_done', chatId: live.chatId, turnId: turn.turnId, stopReason })
       rt.emit({ type: 'status', chatId: live.chatId, agentId: live.agentId, state: 'idle' })
     })
     .catch((error: unknown) => {
+      live.busy = false
       const msg = rt.redact(error instanceof Error ? error.message : String(error))
       rt.deps.logger.warn('agent-chat', `ACP 对话失败（${live.agentId}）：${msg}`)
       rt.emit({ type: 'error', chatId: live.chatId, turnId: turn.turnId, message: msg })
