@@ -20,6 +20,7 @@ const COMPACT_CATALOG = `可用分组速览（均可通过 workbench_tools_disco
 - workbench：工作台状态与磁盘占用（workbench_status、storage_overview）
 - projects：本地项目全生命周期、包/世界/UUID/Git 与本地审查
 - studio_ui：离线 JSON UI 编辑器草稿提案、视觉设计稿预览与截图验收
+- studio_anim：模型与骨骼动画会话管理、IK 摆姿、程序化物理、时间轴编辑、骨架配置与导出校验
 - testing：MCDK 离箱存档、启动/热重载、日志、Python 2 执行与游戏截屏
 - docs：mc.163.com 官方开发文档检索与全文阅读
 - platform：开发者平台组件/反馈/审核/上架与推广查询及写入（写入默认需确认）
@@ -42,6 +43,14 @@ const GROUP_SECTIONS: Record<McpToolGroup, string> = {
   1. 用 studio_ui_inspect(tabId, nodePath="...", depth=2, includeProps=true) 精准定位目标子树与诊断（可选 studio_ui_screenshot 看现状）；
   2. studio_ui_batch(target="draft") 原子批量编辑或 studio_ui_mutate(target="draft") 单步微调（大改 live 画布前可用 studio_ui_checkpoint(action="create") 留快照）；
   3. 每次改完务必调用 studio_ui_screenshot(target="draft") 验收真实渲染效果，再请用户在对话卡片中对比并点击「应用到画布」；仅当用户明确要求写盘时才调用 studio_ui_save。`,
+  studio_anim: `编辑器 · 模型与动作（studio_anim_*）：
+- 面向工作台 3D 模型与骨骼动画编辑器内存会话，支持项目模型/动画文件及内置虚拟角色（builtin://steve、builtin://alex）。
+- 标准协同闭环：
+  1. 先用 studio_anim_sessions 或 studio_anim_open 获取会话 tabId，再调用 studio_anim_inspect 了解骨骼层级、关节限位、挂载片段关键帧与接地状态；
+  2. 默认所有姿态与动画改动（studio_anim_pose_ik、studio_anim_simulate_physics、studio_anim_edit_timeline）均写入草稿槽位（target="draft"），大改 live 前可用 studio_anim_checkpoint 留档；
+  3. 每次姿态或关键帧修改后，调用 studio_anim_render_sheet(target="draft") 渲染多视角/时间轴接触表 PNG 亲自审图（检查穿模、足部悬空或接地、对称性与动作弧线）；
+  4. 骨架侧写配置（关节限位、IK 链、物理骨骼组、地面偏移、骨骼别名与姿态预设库）通过 studio_anim_rig_config 维护；
+  5. 经 studio_anim_draft_ops 应用草稿且用户确认保存时，才调用 studio_anim_validate_save(confirmSave=true) 完成骨骼/平台校验并原子写盘（内置角色几何体为只读，仅可保存挂载动画或 Sidecar）。`,
   projects: `项目（project_*）：
 - 只读：projects_list、project_detail、project_uuid_plan、project_review_result。
 - 本地编辑与生命周期：project_create、project_update_info、project_update_packs、project_pack_add/remove、project_rescan_packs、project_pack_lists_sync、project_world_create/update、project_uuid_regenerate、project_add/remove_dependency、project_set_cover、project_bind/unbind、project_git_init/set_remote/git_commit/git_push、project_review、project_remove/delete。
@@ -66,6 +75,7 @@ const GROUP_SECTIONS: Record<McpToolGroup, string> = {
 const FULL_GROUP_ORDER: readonly McpToolGroup[] = [
   'workbench',
   'studio_ui',
+  'studio_anim',
   'projects',
   'testing',
   'docs',

@@ -199,7 +199,14 @@ export const studioUiSessions = defineTool({
   description:
     '列出当前工作台已打开的编辑器窗口与 JSON UI 标签会话（含 tabId、所属项目、文件路径、未保存脏状态与撤销深度），用于定位要检查或编辑的 UI 会话。',
   input: {},
-  run: async (_args, { call }) => call('studio-editor:list-sessions', null)
+  run: async (_args, { call }) => {
+    const res = await call('studio-editor:list-sessions', null)
+    if (!isOk(res)) return res
+    return ok({
+      windows: res.value.windows,
+      sessions: res.value.sessions.filter((s) => s.kind === 'jsonui')
+    })
+  }
 })
 
 export const studioUiOpen = defineTool({
