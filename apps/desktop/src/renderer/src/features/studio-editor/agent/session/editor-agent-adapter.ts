@@ -6,6 +6,7 @@ import type {
   EditorMockupChangedEvent,
   EditorTabSummary,
   JsonUiDiagnostic,
+  ModelAnimDraftComparison,
   ProjectAssetCategory,
   ProjectAssetEntry
 } from '../../../../../../shared/dto/studio-editor'
@@ -87,6 +88,8 @@ export interface EditorAgentAdapter {
   readonly domain: AgentChatDomain
   readonly supportsCheckpoint: boolean
   readonly supportsCapture: boolean
+  readonly supportsDraft?: boolean
+  readonly supportsVisualDiff?: boolean
   projectId(): string | null
   tabId(): string | null
   buildContextSummary(): string
@@ -101,7 +104,7 @@ export interface EditorAgentAdapter {
     after: EditorAgentCanvasSnapshot
   ): readonly EditorAgentDiffEntry[]
   fetchDraftComparison?(tabId?: string): Promise<EditorAgentDraftComparison | null>
-  applyDraft?(tabId?: string): Promise<boolean>
+  applyDraft?(tabId?: string, overwrite?: boolean): Promise<boolean>
   discardDraft?(tabId?: string): Promise<boolean>
   listMockups?(tabId?: string): Promise<readonly EditorDesignMockupSummary[]>
   getMockup?(mockupId: string, tabId?: string): Promise<EditorDesignMockup | null>
@@ -160,42 +163,80 @@ export function createWorkspaceAgentAdapter(input: {
   }
 }
 
-function createWindowTabHandlers(
-  active: () => EditorAgentAdapter | null,
-  cur: () => EditorAgentAdapter
-) {
-  const matchingActive = (tabId?: string): EditorAgentAdapter | null => {
-    const a = active()
-    if (!a) return null
-    return !tabId || a.tabId() === tabId ? a : null
+function buildModelAnimDraftComparison(res: ModelAnimDraftComparison): EditorAgentDraftComparison {
+  const emptySide = { dataUrl: '', width: 0, height: 0, propsByPath: {} }
+  return {
+    draftId: res.draftId ?? `dr_${Date.now()}`,
+    label: res.draftLabel ?? 'Anim Draft',
+    baseChanged: res.baseChanged,
+    before: emptySide,
+    after: emptySide,
+    diffs: res.diffs.map((d) => ({
+      path: `${d.clipName}/${d.boneName}`,
+      kind: d.kind,
+      changes: [
+        { key: 'keyframes', before: String(d.liveKeyframes), after: String(d.draftKeyframes) },
+        ...d.details.map((detail, idx) => ({ key: `change_${idx + 1}`, after: detail }))
+      ]
+    }))
   }
-  const resolveTabId = (tabId?: string): string | null => tabId ?? cur().tabId()
+}
 
+interface WindowTabLookup {
+  readonly matchingActive: (tabId?: string) => EditorAgentAdapter | null
+  readonly resolveTabId: (tabId?: string) => string | null
+  readonly isModelAnimTab: (tid: string) => boolean
+}
+
+function createWindowDraftHandlers(lookup: WindowTabLookup) {
   return {
     async fetchDraftComparison(tabId?: string): Promise<EditorAgentDraftComparison | null> {
-      const matched = matchingActive(tabId)
+      const matched = lookup.matchingActive(tabId)
       if (matched?.fetchDraftComparison) return matched.fetchDraftComparison(tabId)
-      const tid = resolveTabId(tabId)
+      const tid = lookup.resolveTabId(tabId)
       if (!tid) return null
+      if (lookup.isModelAnimTab(tid)) {
+        const res = await studioEditorApi.animDraftPreview(tid)
+        return res.kind === 'ok' && res.value.hasDraft
+          ? buildModelAnimDraftComparison(res.value)
+          : null
+      }
       const res = await studioEditorApi.draftPreview({ tabId: tid })
       return res.kind === 'ok' ? buildDraftComparisonFromPreview(res.value) : null
     },
-    async applyDraft(tabId?: string): Promise<boolean> {
-      const matched = matchingActive(tabId)
-      if (matched?.applyDraft) return matched.applyDraft(tabId)
-      const tid = resolveTabId(tabId)
+    async applyDraft(tabId?: string, overwrite?: boolean): Promise<boolean> {
+      const matched = lookup.matchingActive(tabId)
+      if (matched?.applyDraft) return matched.applyDraft(tabId, overwrite)
+      const tid = lookup.resolveTabId(tabId)
       if (!tid) return false
+      if (lookup.isModelAnimTab(tid)) {
+        const res = await studioEditorApi.animDraftApply({
+          tabId: tid,
+          overwrite: Boolean(overwrite),
+          notifyRenderer: true
+        })
+        return res.kind === 'ok' && res.value.applied
+      }
       const res = await studioEditorApi.draftApply({ tabId: tid })
       return res.kind === 'ok'
     },
     async discardDraft(tabId?: string): Promise<boolean> {
-      const matched = matchingActive(tabId)
+      const matched = lookup.matchingActive(tabId)
       if (matched?.discardDraft) return matched.discardDraft(tabId)
-      const tid = resolveTabId(tabId)
+      const tid = lookup.resolveTabId(tabId)
       if (!tid) return false
+      if (lookup.isModelAnimTab(tid)) {
+        const res = await studioEditorApi.animDraftDiscard(tid, true)
+        return res.kind === 'ok' && res.value.discarded
+      }
       const res = await studioEditorApi.draftDiscard(tid)
       return res.kind === 'ok' && res.value.discarded
-    },
+    }
+  }
+}
+
+function createWindowMockupHandlers(resolveTabId: (tabId?: string) => string | null) {
+  return {
     async listMockups(tabId?: string): Promise<readonly EditorDesignMockupSummary[]> {
       const tid = resolveTabId(tabId)
       if (!tid) return []
@@ -219,21 +260,52 @@ function createWindowTabHandlers(
   }
 }
 
+function createWindowTabHandlers(
+  active: () => EditorAgentAdapter | null,
+  cur: () => EditorAgentAdapter,
+  openTabs: () => readonly EditorTabSummary[]
+) {
+  const lookup: WindowTabLookup = {
+    matchingActive: (tabId?: string) => {
+      const a = active()
+      if (!a) return null
+      return !tabId || a.tabId() === tabId ? a : null
+    },
+    resolveTabId: (tabId?: string) => tabId ?? cur().tabId(),
+    isModelAnimTab: (tid: string) => openTabs().find((t) => t.tabId === tid)?.kind === 'model_anim'
+  }
+  return {
+    ...createWindowDraftHandlers(lookup),
+    ...createWindowMockupHandlers(lookup.resolveTabId)
+  }
+}
+
 /** 窗口级跨编辑域代理适配器：切换标签时不重建 ACP 连接，并直接支持按 tabId 寻址草稿与设计稿。 */
 export function createWindowAgentAdapter(input: {
   readonly fallback: EditorAgentAdapter
   readonly active: () => EditorAgentAdapter | null
+  readonly domain?: () => AgentChatDomain
   readonly openTabs: () => readonly EditorTabSummary[]
   readonly onActivateTab?: (tabId: string) => Promise<boolean>
 }): EditorAgentAdapter {
   const cur = (): EditorAgentAdapter => input.active() ?? input.fallback
   return {
-    domain: 'workspace',
+    get domain() {
+      return input.domain ? input.domain() : cur().domain
+    },
     get supportsCheckpoint() {
       return cur().supportsCheckpoint
     },
     get supportsCapture() {
       return cur().supportsCapture
+    },
+    get supportsDraft() {
+      const a = cur()
+      return a.supportsDraft ?? Boolean(a.fetchDraftComparison)
+    },
+    get supportsVisualDiff() {
+      const a = cur()
+      return a.supportsVisualDiff ?? Boolean(a.fetchDraftComparison)
     },
     projectId: () => cur().projectId() ?? input.fallback.projectId(),
     tabId: () => cur().tabId(),
@@ -255,7 +327,7 @@ export function createWindowAgentAdapter(input: {
     startRegionCapture: () => cur().startRegionCapture?.(),
     captureSnapshot: () => cur().captureSnapshot?.() ?? null,
     computeDiff: (before, after) => cur().computeDiff?.(before, after) ?? [],
-    ...createWindowTabHandlers(input.active, cur),
+    ...createWindowTabHandlers(input.active, cur, input.openTabs),
     activateTab: (tabId) => input.onActivateTab?.(tabId) ?? Promise.resolve(false),
     tabTitle: (tabId) => input.openTabs().find((t) => t.tabId === tabId)?.title ?? null,
     hasTab: (tabId) => input.openTabs().some((t) => t.tabId === tabId),

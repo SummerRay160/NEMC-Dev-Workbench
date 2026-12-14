@@ -64,7 +64,9 @@ export interface ChatCtx {
   readonly clis: ComputedRef<readonly AgentChatCliOption[]>
   readonly isStreaming: ComputedRef<boolean>
   readonly pendingTurnEvents: Map<string, AgentChatStreamEvent[]>
+  readonly isPanelActive?: () => boolean
   connectSeq: number
+  pendingConnectOrSend?: number
   initializedProject: string
 }
 
@@ -170,6 +172,13 @@ function applyConnectedSession(
   if (ctx.s.messages.value.length > 0 && res.acpSessionId !== prevSessionId) {
     void persistConversationOp(ctx)
   }
+  if (
+    ctx.s.status.value === 'connecting' ||
+    ctx.s.status.value === 'disconnected' ||
+    ctx.s.status.value === 'error'
+  ) {
+    ctx.s.status.value = 'ready'
+  }
 }
 
 export async function connectOp(
@@ -194,9 +203,17 @@ export async function connectOp(
       resumeSessionId: ctx.s.acpSessionId.value,
       permissionPolicy: ctx.s.permissionPolicy.value
     })
-  const res = opts.silent
-    ? await inv().then((r) => (r.kind === 'ok' ? r.value : null))
-    : await ctx.run(inv)
+  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
+  const runConnect = async () => {
+    try {
+      return opts.silent
+        ? await inv().then((r) => (r.kind === 'ok' ? r.value : null))
+        : await ctx.run(inv)
+    } finally {
+      ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
+    }
+  }
+  const res = await runConnect()
   if (seq !== ctx.connectSeq) return false
   if (!res) {
     if (ctx.s.status.value === 'connecting') ctx.s.status.value = 'error'

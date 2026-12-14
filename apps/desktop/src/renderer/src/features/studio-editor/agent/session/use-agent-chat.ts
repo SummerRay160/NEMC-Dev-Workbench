@@ -45,6 +45,7 @@ import {
   type ChatTurnMessage
 } from './agent-chat-state'
 import type { EditorAgentAdapter, EditorAgentAttachment } from './editor-agent-adapter'
+import { useAgentDomainSync } from './use-agent-domain-sync'
 
 function buildSendContext(ctx: ChatCtx, adapter: EditorAgentAdapter): string {
   const attachText = serializeAttachmentNotes(ctx.s.attachments.value)
@@ -95,22 +96,30 @@ async function sendOp(ctx: ChatCtx, promptText: string): Promise<boolean> {
   const priorContext = buildCarryoverSummary(ctx.s.messages.value)
   const images = extractImagePayloads(ctx.s.attachments.value)
   ctx.s.messages.value.push(buildUserTurn(prompt, ctx.s.attachments.value, tabId))
-  const res = await ctx.run(() =>
-    agentChatApi.send({
-      chatId: ctx.getChatId(),
-      agentId: ctx.s.selectedAgentId.value,
-      projectId,
-      tabId,
-      domain: adapter.domain,
-      conversationId: ctx.s.conversationId.value,
-      prompt,
-      resumeSessionId: ctx.s.acpSessionId.value,
-      permissionPolicy: ctx.s.permissionPolicy.value,
-      ...(contextSummary ? { contextSummary } : {}),
-      ...(priorContext ? { priorContext } : {}),
-      ...(images.length > 0 ? { images } : {})
-    })
-  )
+  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
+  const runSend = async () => {
+    try {
+      return await ctx.run(() =>
+        agentChatApi.send({
+          chatId: ctx.getChatId(),
+          agentId: ctx.s.selectedAgentId.value,
+          projectId,
+          tabId,
+          domain: adapter.domain,
+          conversationId: ctx.s.conversationId.value,
+          prompt,
+          resumeSessionId: ctx.s.acpSessionId.value,
+          permissionPolicy: ctx.s.permissionPolicy.value,
+          ...(contextSummary ? { contextSummary } : {}),
+          ...(priorContext ? { priorContext } : {}),
+          ...(images.length > 0 ? { images } : {})
+        })
+      )
+    } finally {
+      ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
+    }
+  }
+  const res = await runSend()
   if (!res) {
     ctx.s.messages.value.pop()
     if (ctx.s.status.value === 'connecting' || ctx.s.status.value === 'streaming') {
@@ -155,8 +164,8 @@ function applyMsgTurnEvent(ctx: ChatCtx, msg: ChatTurnMessage, event: AgentChatS
     applyTurnStreamEvent(msg, event as Parameters<typeof applyTurnStreamEvent>[1], ctx.getAdapter())
   ) {
     if (event.type === 'turn_done') {
-      pruneOldTurnSnapshots(ctx.s.messages.value)
       void refreshDraftForTurn(ctx.s.messages, msg, ctx.getAdapter()).finally(() => {
+        pruneOldTurnSnapshots(ctx.s.messages.value)
         void persistConversationOp(ctx).finally(() => resumeDeferredProjectSwitch(ctx))
       })
     } else {
@@ -367,7 +376,11 @@ function bindChatLifecycle(ctx: ChatCtx): void {
   })
 }
 
-export function useAgentChat(getChatId: () => string, getAdapter: () => EditorAgentAdapter) {
+export function useAgentChat(
+  getChatId: () => string,
+  getAdapter: () => EditorAgentAdapter,
+  isActive?: () => boolean
+) {
   const { t } = useI18n()
   const toast = useMessage()
   const confirm = useConfirm()
@@ -386,9 +399,11 @@ export function useAgentChat(getChatId: () => string, getAdapter: () => EditorAg
     clis,
     isStreaming,
     pendingTurnEvents: new Map(),
+    isPanelActive: isActive,
     connectSeq: 0,
     initializedProject: ''
   }
   bindChatLifecycle(ctx)
-  return buildChatExports(ctx, { t, toast, confirm })
+  const domainSync = useAgentDomainSync(ctx, { t, toast })
+  return { ...buildChatExports(ctx, { t, toast, confirm }), ...domainSync }
 }

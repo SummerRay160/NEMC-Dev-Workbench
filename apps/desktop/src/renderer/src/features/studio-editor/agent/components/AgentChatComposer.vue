@@ -36,6 +36,7 @@ const props = defineProps<{
   readonly permissionPolicy: AgentChatPermissionPolicy
   readonly configOptions: readonly AgentChatConfigOption[]
   readonly commands: readonly AgentChatSlashCommand[]
+  readonly placeholder?: string
 }>()
 
 const emit = defineEmits<{
@@ -177,7 +178,7 @@ function onKeyDown(e: KeyboardEvent): void {
         :placeholder="
           isConnecting
             ? t('studioEditor.agentChat.connectingPlaceholder')
-            : t('studioEditor.agentChat.placeholder')
+            : (placeholder ?? t('studioEditor.agentChat.placeholder'))
         "
         @input="onInput"
         @keydown="onKeyDown"

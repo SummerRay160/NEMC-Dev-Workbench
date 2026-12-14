@@ -1,5 +1,5 @@
 /** Agent 对话草稿提案、视觉设计稿同步与 MCP 运行态辅助操作（按 tabId 精准隔离）。 */
-import type { Ref, ShallowRef } from 'vue'
+import { markRaw, type Ref, type ShallowRef } from 'vue'
 import type { AgentChatMcpStatus } from '../../../../../../shared/dto/agent-chat'
 import type {
   EditorDesignMockup,
@@ -77,8 +77,8 @@ export async function refreshDraftForTurn(
       m.draftBaseChanged = false
     }
   }
-  msg.beforeSnapshot = cmp.before
-  msg.afterSnapshot = cmp.after
+  msg.beforeSnapshot = cmp.before ? markRaw(cmp.before) : cmp.before
+  msg.afterSnapshot = cmp.after ? markRaw(cmp.after) : cmp.after
   msg.diffs = cmp.diffs
   msg.draftId = cmp.draftId
   msg.draftPending = true
@@ -100,7 +100,7 @@ export async function applyDraftTurnOp(
     const confirmed = await confirmOverwrite()
     if (!confirmed) return 'cancelled'
   }
-  const ok = await adapter.applyDraft(msg.tabId ?? undefined)
+  const ok = await adapter.applyDraft(msg.tabId ?? undefined, Boolean(msg.draftBaseChanged))
   if (!ok) return 'failed'
   msg.draftPending = false
   msg.draftBaseChanged = false
