@@ -1,17 +1,21 @@
 <script setup lang="ts">
 /** 底部停靠抽屉：支持按类型/按目录双视图浏览项目资源、右键文件菜单与静态诊断联动。 */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NDropdown, NInput, NTag } from 'naive-ui'
 import { AlertTriangle, FolderOpen, Plus } from 'lucide-vue-next'
 import type { JsonUiDiagnostic, ProjectAssetEntry } from '../../../../../shared/dto/studio-editor'
 import type { EditorAgentAttachment } from '../agent/session/editor-agent-adapter'
-import { buildFileMenuOptions, matchesDirectory, textureRefOf } from './asset-drawer-tree'
-import StudioAssetFileGrid from './StudioAssetFileGrid.vue'
-import StudioAssetSidebar, {
+import {
+  buildFileMenuOptions,
+  matchesCategoryFilter,
+  matchesDirectory,
+  textureRefOf,
   type AssetBrowseMode,
   type AssetFilterCat
-} from './StudioAssetSidebar.vue'
+} from './asset-drawer-tree'
+import StudioAssetFileGrid from './StudioAssetFileGrid.vue'
+import StudioAssetSidebar from './StudioAssetSidebar.vue'
 import StudioDiagnosticsList from './StudioDiagnosticsList.vue'
 
 type DrawerTab = 'assets' | 'diagnostics'
@@ -21,6 +25,7 @@ const props = defineProps<{
   readonly diagnostics: readonly JsonUiDiagnostic[]
   readonly activeFilePath: string | null
   readonly workspaceMode?: boolean
+  readonly initialCategory?: AssetFilterCat
 }>()
 
 const emit = defineEmits<{
@@ -35,9 +40,19 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const activeTab = ref<DrawerTab>('assets')
 const browseMode = ref<AssetBrowseMode>('type')
-const category = ref<AssetFilterCat>('all')
+const category = ref<AssetFilterCat>(props.initialCategory ?? 'all')
 const selectedDir = ref('')
 const query = ref('')
+
+watch(
+  () => props.initialCategory,
+  (next) => {
+    if (next) {
+      browseMode.value = 'type'
+      category.value = next
+    }
+  }
+)
 const menuState = ref<{
   readonly show: boolean
   readonly x: number
@@ -48,7 +63,7 @@ const menuState = ref<{
 const filteredFiles = computed(() => {
   const q = query.value.trim().toLowerCase()
   return props.projectFiles.filter((f) => {
-    if (browseMode.value === 'type' && category.value !== 'all' && f.category !== category.value) {
+    if (browseMode.value === 'type' && !matchesCategoryFilter(f, category.value)) {
       return false
     }
     if (browseMode.value === 'dir' && !matchesDirectory(f.dir, selectedDir.value)) return false

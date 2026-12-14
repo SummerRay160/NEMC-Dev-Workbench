@@ -3,6 +3,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type {
+  EditorTabSummary,
   JsonUiMutationInput,
   ProjectAssetEntry
 } from '../../../../../../shared/dto/studio-editor'
@@ -27,6 +28,7 @@ const props = defineProps<{
   readonly projectId: string | null
   readonly projectFiles: readonly ProjectAssetEntry[]
   readonly activeFilePath: string | null
+  readonly openTabs?: readonly EditorTabSummary[]
 }>()
 
 const emit = defineEmits<{
@@ -34,6 +36,7 @@ const emit = defineEmits<{
   revealFile: [filePath: string]
   openExternal: [filePath: string]
   openLauncher: []
+  switchDomain: [domain: EditorDomainId]
   registerAdapter: [adapter: EditorAgentAdapter]
   unregisterAdapter: [adapter: EditorAgentAdapter]
   sendToAgent: [attachment: EditorAgentAttachment, draft?: string]
@@ -111,8 +114,12 @@ watch(
   },
   { immediate: true }
 )
-const activeDomain = ref<EditorDomainId>('jsonui')
+const activeDomain: EditorDomainId = 'jsonui'
 const leftColRef = ref<HTMLDivElement | null>(null)
+
+function handleDomainUpdate(domain: EditorDomainId): void {
+  if (domain !== 'jsonui') emit('switchDomain', domain)
+}
 
 function handleJumpSource(filePath: string, nodePath: string): void {
   const norm = (p: string | null): string => (p ?? '').replaceAll('\\', '/').toLowerCase()
@@ -221,7 +228,7 @@ function onLeftSplitDelta(delta: number): void {
       :show-left="dock.layout.value.showLeft"
       :show-bottom="dock.layout.value.showBottom"
       :show-right="dock.layout.value.showRight"
-      @update:active-domain="(d) => (activeDomain = d)"
+      @update:active-domain="handleDomainUpdate"
       @toggle-region="dock.toggleRegion"
       @reset-layout="dock.resetLayout"
     />

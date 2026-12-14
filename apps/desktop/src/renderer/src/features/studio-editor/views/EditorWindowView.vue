@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch }
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { editorChatId } from '../../../../../shared/dto/agent-chat'
+import type { AgentChatDomain } from '../../../../../shared/dto/agent-chat'
 import type {
   EditorCloseDecision,
   EditorTabSummary,
@@ -19,7 +20,9 @@ import {
   type EditorAgentAdapter,
   type EditorAgentAttachment
 } from '../agent'
+import type { AssetFilterCat } from '../components/asset-drawer-tree'
 import type { CreateAssetTemplateItem } from '../components/create-asset-templates'
+import type { EditorDomainId } from '../components/EditorDomainBar.vue'
 import EditorTabStrip from '../components/EditorTabStrip.vue'
 import StudioAssetDrawer from '../components/StudioAssetDrawer.vue'
 import StudioCloseConfirmDialog from '../components/StudioCloseConfirmDialog.vue'
@@ -33,21 +36,15 @@ import {
   useProjectTextures
 } from '../editors/jsonui/rendering'
 import { studioEditorApi } from '../studio-editor-api'
-
-const AGENT_WIDTH_KEY = 'nw.studioEditor.agentWidth'
-const DEFAULT_AGENT_WIDTH = 400
-const MIN_AGENT_WIDTH = 300
-const MAX_AGENT_WIDTH = 720
-
-function loadAgentWidth(): number {
-  try {
-    const n = Number(localStorage.getItem(AGENT_WIDTH_KEY))
-    if (Number.isFinite(n) && n >= MIN_AGENT_WIDTH && n <= MAX_AGENT_WIDTH) return n
-  } catch {
-    // 忽略存储异常
-  }
-  return DEFAULT_AGENT_WIDTH
-}
+import {
+  DEFAULT_AGENT_WIDTH,
+  loadAgentWidth,
+  MAX_AGENT_WIDTH,
+  MIN_AGENT_WIDTH,
+  provideWindowWebglHost,
+  saveAgentWidth
+} from './editor-window-helpers'
+import { bindWindowRendererRpc, provideWindowRpcRegistry } from './editor-window-rpc'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -64,6 +61,14 @@ const agentWidth = ref(loadAgentWidth())
 const agentPanelRef = ref<AgentChatPanelHandle | null>(null)
 const domainAdapter = shallowRef<EditorAgentAdapter | null>(null)
 const windowProjectId = computed(() => state.value?.projectId ?? null)
+const workspaceCategory = ref<AssetFilterCat>('all')
+
+const { webglHost, lastTabByDomain } = provideWindowWebglHost(
+  windowProjectId,
+  computed(() => state.value?.tabs ?? []),
+  computed(() => state.value?.activeTabId ?? null)
+)
+const activeRpcContext = provideWindowRpcRegistry()
 provide(STUDIO_PROJECT_FONTS_KEY, useProjectFonts(windowProjectId))
 provide(STUDIO_PROJECT_TEXTURES_KEY, useProjectTextures(windowProjectId))
 
@@ -81,24 +86,18 @@ function unregisterDomainAdapter(adapter: EditorAgentAdapter): void {
 }
 
 function onAgentResize(delta: number): void {
-  const maxByViewport = Math.max(MIN_AGENT_WIDTH, Math.floor(window.innerWidth * 0.62))
-  const upper = Math.min(MAX_AGENT_WIDTH, maxByViewport)
+  const upper = Math.min(
+    MAX_AGENT_WIDTH,
+    Math.max(MIN_AGENT_WIDTH, Math.floor(window.innerWidth * 0.62))
+  )
   const next = Math.min(upper, Math.max(MIN_AGENT_WIDTH, agentWidth.value - delta))
   agentWidth.value = next
-  try {
-    localStorage.setItem(AGENT_WIDTH_KEY, String(next))
-  } catch {
-    // 忽略存储异常
-  }
+  saveAgentWidth(next)
 }
 
 function resetAgentWidth(): void {
   agentWidth.value = DEFAULT_AGENT_WIDTH
-  try {
-    localStorage.setItem(AGENT_WIDTH_KEY, String(DEFAULT_AGENT_WIDTH))
-  } catch {
-    // 忽略存储异常
-  }
+  saveAgentWidth(DEFAULT_AGENT_WIDTH)
 }
 
 const workspaceAdapter = createWorkspaceAgentAdapter({
@@ -107,9 +106,19 @@ const workspaceAdapter = createWorkspaceAgentAdapter({
   onOpenFile: (fp) => void openFile(fp),
   onRevealFile: (fp) => void revealFile(fp)
 })
+const activeTab = computed<EditorTabSummary | null>(() => {
+  const id = state.value?.activeTabId
+  return id ? (state.value?.tabs.find((tab) => tab.tabId === id) ?? null) : null
+})
+const activeDomain = computed<AgentChatDomain>(() => {
+  const kind = activeTab.value?.kind
+  if (kind === 'jsonui' || kind === 'model_anim') return kind
+  return 'workspace'
+})
 const activeAgentAdapter = createWindowAgentAdapter({
   fallback: workspaceAdapter,
   active: () => domainAdapter.value,
+  domain: () => activeDomain.value,
   openTabs: () => state.value?.tabs ?? [],
   onActivateTab: async (tabId: string) => {
     if (state.value?.activeTabId === tabId) return true
@@ -135,11 +144,8 @@ function handleSendToAgent(attachment: EditorAgentAttachment, draft?: string): v
     agentMounted.value = true
     agentOpen.value = true
   }
-  if (agentPanelRef.value) {
-    agentPanelRef.value.receiveAttachment(attachment, draft)
-  } else {
-    pendingAgentSend = { att: attachment, draft }
-  }
+  if (agentPanelRef.value) agentPanelRef.value.receiveAttachment(attachment, draft)
+  else pendingAgentSend = { att: attachment, draft }
 }
 
 const closePrompt = ref<{
@@ -152,10 +158,6 @@ const closePrompt = ref<{
   busy: false
 })
 
-const activeTab = computed<EditorTabSummary | null>(() => {
-  const id = state.value?.activeTabId
-  return id ? (state.value?.tabs.find((tab) => tab.tabId === id) ?? null) : null
-})
 const activeEditorComponent = computed(() =>
   activeTab.value ? resolveEditorComponent(activeTab.value.kind) : null
 )
@@ -173,6 +175,20 @@ async function loadState(): Promise<void> {
 async function activateTab(tabId: string | null): Promise<void> {
   const res = await run(() => studioEditorApi.activateTab(windowId.value, tabId))
   if (res) state.value = res
+}
+
+async function handleSwitchDomain(domain: EditorDomainId): Promise<void> {
+  const tabs = state.value?.tabs ?? []
+  const remembered = lastTabByDomain.get(domain)
+  const target =
+    tabs.find((t) => t.tabId === remembered && t.kind === domain) ??
+    [...tabs].reverse().find((t) => t.kind === domain)
+  if (target) {
+    await activateTab(target.tabId)
+    return
+  }
+  workspaceCategory.value = domain === 'model_anim' ? 'model_anim' : 'ui'
+  await activateTab(null)
 }
 
 async function closeTab(tab: EditorTabSummary): Promise<void> {
@@ -211,14 +227,12 @@ async function openFile(filePath: string, initialSelectedPath?: string): Promise
 
 async function revealFile(filePath: string): Promise<void> {
   const projectId = state.value?.projectId
-  if (!projectId) return
-  await run(() => studioEditorApi.revealFile(projectId, filePath))
+  if (projectId) await run(() => studioEditorApi.revealFile(projectId, filePath))
 }
 
 async function openExternal(filePath: string): Promise<void> {
   const projectId = state.value?.projectId
-  if (!projectId) return
-  await run(() => studioEditorApi.openExternal(projectId, filePath))
+  if (projectId) await run(() => studioEditorApi.openExternal(projectId, filePath))
 }
 
 async function handleCloseDecision(action: EditorCloseDecision | 'cancel'): Promise<void> {
@@ -243,8 +257,7 @@ async function handleCreateAsset(payload: {
   if (!projectId) return
   creating.value = true
   try {
-    if (payload.template.isUi) {
-      if (!resolvedPackRoot.value) return
+    if (payload.template.isUi && resolvedPackRoot.value) {
       const res = await run(() =>
         studioEditorApi.createUiFile({
           windowId: windowId.value,
@@ -259,11 +272,7 @@ async function handleCreateAsset(payload: {
     } else if (payload.template.projectFileKind) {
       const kind = payload.template.projectFileKind
       const res = await run(() =>
-        studioEditorApi.createProjectFile({
-          projectId,
-          kind,
-          fileName: payload.fileName
-        })
+        studioEditorApi.createProjectFile({ projectId, kind, fileName: payload.fileName })
       )
       if (res) showCreateModal.value = false
     }
@@ -272,23 +281,26 @@ async function handleCreateAsset(payload: {
   }
 }
 
-let unsubWin: (() => void) | null = null
-let unsubClose: (() => void) | null = null
+let unsubs: (() => void)[] = []
 onMounted(() => {
   void loadState()
-  unsubWin = studioEditorApi.onWindowChanged((e) => {
-    if (e.windowId === windowId.value) state.value = e.state
-  })
-  unsubClose = studioEditorApi.onCloseRequested((e) => {
-    if (e.windowId === windowId.value) {
-      closePrompt.value = { show: true, dirtyCount: e.dirtyCount, busy: false }
-    }
-  })
+  unsubs = [
+    studioEditorApi.onWindowChanged(
+      (e) => e.windowId === windowId.value && (state.value = e.state)
+    ),
+    studioEditorApi.onCloseRequested((e) => {
+      if (e.windowId === windowId.value)
+        closePrompt.value = { show: true, dirtyCount: e.dirtyCount, busy: false }
+    }),
+    bindWindowRendererRpc({
+      windowId,
+      projectId: windowProjectId,
+      webglHost,
+      activeContext: activeRpcContext
+    })
+  ]
 })
-onBeforeUnmount(() => {
-  unsubWin?.()
-  unsubClose?.()
-})
+onBeforeUnmount(() => unsubs.forEach((fn) => fn()))
 </script>
 
 <template>
@@ -317,10 +329,12 @@ onBeforeUnmount(() => {
           :project-id="state.projectId"
           :project-files="state.projectFiles"
           :active-file-path="activeFilePath"
+          :open-tabs="state.tabs"
           @open-file="openFile"
           @reveal-file="revealFile"
           @open-external="openExternal"
           @open-launcher="showCreateModal = true"
+          @switch-domain="handleSwitchDomain"
           @register-adapter="registerDomainAdapter"
           @unregister-adapter="unregisterDomainAdapter"
           @send-to-agent="handleSendToAgent"
@@ -331,6 +345,7 @@ onBeforeUnmount(() => {
             :project-files="state?.projectFiles ?? []"
             :diagnostics="[]"
             :active-file-path="null"
+            :initial-category="workspaceCategory"
             @open-file="openFile"
             @reveal-file="revealFile"
             @open-external="openExternal"
@@ -355,6 +370,7 @@ onBeforeUnmount(() => {
           :chat-id="chatSessionId"
           :adapter="activeAgentAdapter"
           :width="agentWidth"
+          :active="agentOpen"
           @close="agentOpen = false"
         />
       </Transition>
@@ -386,14 +402,12 @@ onBeforeUnmount(() => {
   background: var(--nw-bg-panel);
   color: var(--nw-text);
 }
-
 .editor-shell__body {
   flex: 1;
   min-height: 0;
   display: flex;
   overflow: hidden;
 }
-
 .editor-shell__main {
   flex: 1;
   min-width: 0;
@@ -402,7 +416,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   overflow: hidden;
 }
-
 .editor-shell__workspace {
   flex: 1;
   min-height: 0;

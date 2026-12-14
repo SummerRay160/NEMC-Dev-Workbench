@@ -1,17 +1,16 @@
 <script setup lang="ts">
-/** 项目资源抽屉左侧筛选栏：支持按资源分类或按目录层级树筛选文件。 */
+/** 项目资源抽屉左侧筛选栏：支持按资源对象分类或按目录层级树筛选文件。 */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Folder } from 'lucide-vue-next'
 import { NEllipsis } from 'naive-ui'
-import type {
-  ProjectAssetCategory,
-  ProjectAssetEntry
-} from '../../../../../shared/dto/studio-editor'
-import { buildDirectoryTree } from './asset-drawer-tree'
-
-export type AssetBrowseMode = 'type' | 'dir'
-export type AssetFilterCat = 'all' | ProjectAssetCategory
+import type { ProjectAssetEntry } from '../../../../../shared/dto/studio-editor'
+import {
+  buildDirectoryTree,
+  resolveDrawerBucket,
+  type AssetBrowseMode,
+  type AssetFilterCat
+} from './asset-drawer-tree'
 
 const props = defineProps<{
   readonly mode: AssetBrowseMode
@@ -30,6 +29,7 @@ const { t } = useI18n()
 const categories = computed(() => [
   { id: 'all' as const, label: t('studioEditor.drawer.allFiles') },
   { id: 'ui' as const, label: t('studioEditor.drawer.categoryUi') },
+  { id: 'model_anim' as const, label: t('studioEditor.drawer.categoryModelAnim') },
   { id: 'texture' as const, label: t('studioEditor.drawer.categoryTexture') },
   { id: 'font' as const, label: t('studioEditor.drawer.categoryFont') },
   { id: 'script' as const, label: t('studioEditor.drawer.categoryScript') },
@@ -41,13 +41,14 @@ const countByCat = computed(() => {
   const map: Record<AssetFilterCat, number> = {
     all: props.projectFiles.length,
     ui: 0,
+    model_anim: 0,
     texture: 0,
     font: 0,
     script: 0,
     json: 0,
     other: 0
   }
-  for (const f of props.projectFiles) map[f.category] += 1
+  for (const f of props.projectFiles) map[resolveDrawerBucket(f)] += 1
   return map
 })
 
@@ -101,7 +102,7 @@ const dirNodes = computed(() => buildDirectoryTree(props.projectFiles))
 
 <style scoped>
 .cats {
-  width: 158px;
+  width: 164px;
   padding: 8px;
   border-right: 1px solid var(--nw-border);
   overflow-y: auto;
