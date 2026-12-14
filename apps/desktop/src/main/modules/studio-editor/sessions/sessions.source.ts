@@ -15,9 +15,9 @@ import type {
 } from '../../../../shared/dto/studio-editor'
 import { isRealPathInsideDir, resolvePackRootForFile } from '../assets'
 import type { EditorSession } from './sessions.registry'
+import { ensureProjectWatch } from './sessions.open'
 import {
   broadcastAllWindows,
-  ensureProjectWatch,
   invalidatePackRuntime,
   renderSessionView,
   type EditorRuntimeContext,

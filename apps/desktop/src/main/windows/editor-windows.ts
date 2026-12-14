@@ -10,8 +10,10 @@ export interface EditorWindowsPort {
   open(windowId: string): void
   focus(windowId: string): boolean
   close(windowId: string, force?: boolean): void
-  send(windowId: string, channel: string, payload: unknown): void
+  send(windowId: string, channel: string, payload: unknown): boolean | void
+  getWindow?(windowId: string): BrowserWindow | undefined
   onClosed(handler: (windowId: string) => void): () => void
+  onUnavailable?(handler: (windowId: string) => void): () => void
   setDirtyChecker(checker: (windowId: string) => number): void
   closeAll(): void
 }
@@ -21,7 +23,13 @@ interface PoolState {
   readonly pool: Map<string, BrowserWindow>
   readonly forcing: WeakSet<BrowserWindow>
   readonly closedHandlers: Set<(windowId: string) => void>
+  readonly unavailableHandlers: Set<(windowId: string) => void>
   dirtyCountOf: (windowId: string) => number
+}
+
+function notifyUnavailable(state: PoolState, windowId: string, win: BrowserWindow): void {
+  if (state.pool.get(windowId) !== win) return
+  for (const handler of [...state.unavailableHandlers]) handler(windowId)
 }
 
 function openWindowInPool(state: PoolState, windowId: string): void {
@@ -51,6 +59,8 @@ function openWindowInPool(state: PoolState, windowId: string): void {
       win.webContents.send('studio-editor:close-requested', { windowId, dirtyCount })
     }
   })
+  win.webContents.on?.('did-start-loading', () => notifyUnavailable(state, windowId, win))
+  win.webContents.on?.('render-process-gone', () => notifyUnavailable(state, windowId, win))
   win.on('closed', () => {
     const current = state.pool.get(windowId)
     if (current === win) state.pool.delete(windowId)
@@ -64,12 +74,15 @@ function openWindowInPool(state: PoolState, windowId: string): void {
   )
 }
 
-export function createEditorWindows(entry: RendererEntry): EditorWindowsPort {
+export function createEditorWindows(entry: RendererEntry): EditorWindowsPort & {
+  send(windowId: string, channel: string, payload: unknown): boolean
+} {
   const state: PoolState = {
     entry,
     pool: new Map(),
     forcing: new WeakSet(),
     closedHandlers: new Set(),
+    unavailableHandlers: new Set(),
     dirtyCountOf: () => 0
   }
   return {
@@ -83,13 +96,24 @@ export function createEditorWindows(entry: RendererEntry): EditorWindowsPort {
     },
     send(windowId, channel, payload) {
       const win = state.pool.get(windowId)
-      if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+      if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false
       win.webContents.send(channel, payload)
+      return true
+    },
+    getWindow(windowId) {
+      const win = state.pool.get(windowId)
+      return win && !win.isDestroyed() ? win : undefined
     },
     onClosed(handler) {
       state.closedHandlers.add(handler)
       return () => {
         state.closedHandlers.delete(handler)
+      }
+    },
+    onUnavailable(handler) {
+      state.unavailableHandlers.add(handler)
+      return () => {
+        state.unavailableHandlers.delete(handler)
       }
     },
     setDirtyChecker(checker) {

@@ -11,9 +11,16 @@ import type {
   JsonUiSceneView,
   JsonUiScreenshotResult
 } from '../../../../shared/dto/studio-editor'
-import { encodeSceneRgbaToPngAsync } from '../assets'
+import { encodeSceneRgbaToPngAsync, toOwnedBytes } from '../assets'
 import { emitSceneChanged } from './sessions.draft'
-import type { EditorSession } from './sessions.registry'
+import { writeBytesAtomically } from './sessions.extras'
+import {
+  guardBuiltinGeometrySave,
+  isVirtualBuiltinPath,
+  recordModelAnimCheckpointExtra
+} from './sessions.model-anim-virtual'
+import { saveAnimationFileOp } from './sessions.preview-rig'
+import { isSessionDirty, type EditorSession } from './sessions.registry'
 import {
   broadcastAllWindows,
   invalidatePackRuntime,
@@ -84,7 +91,7 @@ async function commitMutationAndRender(
 ): Promise<Result<JsonUiSceneView>> {
   const isDraft = opts.query.target === 'draft'
   const hadDraft = session.draft !== null
-  const wasDirty = session.currentText !== session.savedText
+  const wasDirty = isSessionDirty(session)
   if (isDraft) {
     ctx.sessions.updateDraft(session.tabId, opts.text, opts.selectedPath)
   } else {
@@ -100,7 +107,7 @@ async function commitMutationAndRender(
       reason: isDraft ? 'draft' : opts.liveReason
     })
   }
-  const metaChanged = isDraft ? !hadDraft : wasDirty !== (session.currentText !== session.savedText)
+  const metaChanged = isDraft ? !hadDraft : wasDirty !== isSessionDirty(session)
   if (metaChanged) void broadcastAllWindows(ctx)
   return rendered
 }
@@ -143,6 +150,7 @@ export function createCheckpointOp(
 ): Result<EditorCheckpointSummary> {
   const created = ctx.sessions.createCheckpoint(session.tabId, label)
   if (!created) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
+  recordModelAnimCheckpointExtra(session, created.id)
   return ok(created)
 }
 
@@ -158,7 +166,7 @@ export async function restoreCheckpointOp(
   session: EditorSession,
   input: RenderQuery & { readonly checkpointId: string; readonly notifyRenderer?: boolean }
 ): Promise<Result<JsonUiSceneView>> {
-  const wasDirty = session.currentText !== session.savedText
+  const wasDirty = isSessionDirty(session)
   const restored = ctx.sessions.restoreCheckpoint(session.tabId, input.checkpointId)
   if (!restored) {
     return fail('invalid', `检查点不存在：${input.checkpointId}`, {
@@ -175,7 +183,7 @@ export async function restoreCheckpointOp(
       reason: 'checkpoint'
     })
   }
-  if (wasDirty !== (session.currentText !== session.savedText)) void broadcastAllWindows(ctx)
+  if (wasDirty !== isSessionDirty(session)) void broadcastAllWindows(ctx)
   return rendered
 }
 
@@ -215,7 +223,7 @@ export async function stepHistoryOp(
     readonly dir: 'undo' | 'redo'
   }
 ): Promise<Result<JsonUiSceneView>> {
-  const wasDirty = session.currentText !== session.savedText
+  const wasDirty = isSessionDirty(session)
   if (step.dir === 'undo') ctx.sessions.undo(session.tabId)
   else ctx.sessions.redo(session.tabId)
   const rendered = await renderSessionView(ctx, session, step.query)
@@ -227,8 +235,45 @@ export async function stepHistoryOp(
       reason: step.dir
     })
   }
-  if (wasDirty !== (session.currentText !== session.savedText)) void broadcastAllWindows(ctx)
+  if (wasDirty !== isSessionDirty(session)) void broadcastAllWindows(ctx)
   return rendered
+}
+
+async function saveBinarySession(ctx: EditorRuntimeContext, session: EditorSession): Promise<void> {
+  if (session.currentBytes) {
+    ctx.deps.watcher.markSelfWrite(session.filePath)
+    await writeBytesAtomically(session.filePath, session.currentBytes)
+  }
+  const sidecarDirty =
+    session.sidecarFilePath &&
+    session.sidecarCurrentText !== null &&
+    session.sidecarCurrentText !== undefined &&
+    session.sidecarCurrentText !== session.sidecarSavedText
+  if (
+    sidecarDirty &&
+    session.sidecarFilePath &&
+    session.sidecarCurrentText !== undefined &&
+    session.sidecarCurrentText !== null
+  ) {
+    ctx.deps.watcher.markSelfWrite(session.sidecarFilePath)
+    await writeAtomically(session.sidecarFilePath, session.sidecarCurrentText)
+  }
+  ctx.sessions.markBinarySaved(session.tabId, session.currentBytes, session.sidecarCurrentText)
+}
+
+async function saveTextHost(
+  ctx: EditorRuntimeContext,
+  session: EditorSession,
+  mountedDirty: boolean
+): Promise<Result<void>> {
+  if (session.currentText === session.savedText && mountedDirty) return ok(undefined)
+  if (isVirtualBuiltinPath(session.filePath)) {
+    return mountedDirty ? ok(undefined) : guardBuiltinGeometrySave(session)
+  }
+  ctx.deps.watcher.markSelfWrite(session.filePath)
+  await writeAtomically(session.filePath, session.currentText)
+  ctx.sessions.markSaved(session.tabId, session.currentText)
+  return ok(undefined)
 }
 
 export async function saveHostSessionOp(
@@ -236,11 +281,26 @@ export async function saveHostSessionOp(
   session: EditorSession
 ): Promise<Result<{ readonly tabId: string; readonly dirty: boolean }>> {
   try {
-    ctx.deps.watcher.markSelfWrite(session.filePath)
-    await writeAtomically(session.filePath, session.currentText)
-    ctx.sessions.markSaved(session.tabId, session.currentText)
+    const mountedDirty = Boolean(
+      session.mountedAnim && session.mountedAnim.currentText !== session.mountedAnim.savedText
+    )
+    if (mountedDirty && session.mountedAnim) {
+      const animRes = await saveAnimationFileOp(ctx, {
+        projectId: session.projectId,
+        filePath: session.mountedAnim.filePath,
+        text: session.mountedAnim.currentText,
+        hostTabId: session.tabId
+      })
+      if (!isOk(animRes)) return animRes
+    }
+    if (session.payloadKind === 'binary') {
+      await saveBinarySession(ctx, session)
+    } else {
+      const textRes = await saveTextHost(ctx, session, mountedDirty)
+      if (!isOk(textRes)) return textRes
+    }
     await invalidatePackRuntime(ctx, session.packRoot)
-    return ok({ tabId: session.tabId, dirty: false })
+    return ok({ tabId: session.tabId, dirty: isSessionDirty(session) })
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     return fail('internal', `保存文件失败：${msg}`, { code: 'editor_file_unreadable' })
@@ -252,6 +312,19 @@ export async function reloadSessionOp(
   session: EditorSession,
   query: RenderQuery
 ): Promise<Result<JsonUiSceneView>> {
+  if (session.payloadKind === 'binary') {
+    const buf = await readFile(session.filePath).catch(() => null)
+    if (!buf) return fail('invalid', '无法重新读取目标文件', { code: 'editor_file_unreadable' })
+    const sideText = session.sidecarFilePath
+      ? await readFile(session.sidecarFilePath, 'utf8').catch(() => null)
+      : undefined
+    ctx.sessions.reloadBinary(session.tabId, toOwnedBytes(buf), sideText)
+    await invalidatePackRuntime(ctx, session.packRoot)
+    await broadcastAllWindows(ctx)
+    return fail('invalid', '当前会话类型不支持 JSON UI 场景渲染', {
+      code: 'editor_session_kind_mismatch'
+    })
+  }
   let text: string
   try {
     text = await readFile(session.filePath, 'utf8')

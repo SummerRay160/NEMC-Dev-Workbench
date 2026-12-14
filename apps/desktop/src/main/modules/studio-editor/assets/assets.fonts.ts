@@ -2,11 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
-import {
-  createResourcePackStack,
-  parseJsonc,
-  type ResourcePackStack
-} from '@etrnex-studio/jsonui-engine'
+import { parseJsonc } from '@etrnex-studio/jsonui-engine'
 import type {
   StudioFontBundle,
   StudioFontFaceAsset,
@@ -14,6 +10,8 @@ import type {
   StudioTextureAsset
 } from '../../../../shared/dto/studio-editor'
 import type { ProjectEditorTarget } from '../studio-editor.ports'
+import { createAssetPackResolver } from './asset-pack-resolver'
+import { toOwnedBytes } from './assets.image-meta'
 import { isRealPathInsideDir } from './assets.scan'
 
 const FONT_EXTS = new Set(['.ttf', '.otf'])
@@ -47,30 +45,12 @@ interface RawFontMeta {
   }>
 }
 
-function buildFontStack(
-  project: ProjectEditorTarget,
-  devPackPath: string | null
-): ResourcePackStack {
-  const projectPackRoots = [
-    ...project.packs.filter((p) => p.kind === 'resource').map((p) => p.path),
-    project.dir
-  ]
-  return createResourcePackStack({ projectPackRoots, devPackPath })
-}
-
 function cssFamilyOf(projectId: string, filePath: string): string {
   const hash = createHash('sha256')
     .update(`${projectId}:${resolve(filePath)}`)
     .digest('hex')
     .slice(0, 12)
   return `nw-ui-font-${hash}`
-}
-
-function toOwnedBytes(buf: Buffer): Uint8Array {
-  if (buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength) {
-    return new Uint8Array(buf.buffer, 0, buf.byteLength)
-  }
-  return new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength))
 }
 
 async function readFontFile(
@@ -226,38 +206,31 @@ export async function scanProjectFonts(
   devPackPath: string | null,
   names?: readonly string[]
 ): Promise<StudioFontBundle> {
-  const stack = buildFontStack(project, devPackPath)
+  const resolver = createAssetPackResolver(project, devPackPath, 'bedrock')
   const target: FontScanTarget = {
     faces: new Map<string, StudioFontFaceAsset>(),
     aliases: {},
     filter: names ? new Set(names) : null
   }
-  await loadDevpackBuiltinFonts(project.id, stack.builtinFontsDir, target)
-  for (const root of stack.fontPackRoots()) {
+  await loadDevpackBuiltinFonts(project.id, resolver.builtinFontsDir, target)
+  for (const root of resolver.fontPackRoots()) {
     await collectRootFonts(project.id, root, target)
   }
   return { faces: [...target.faces.values()], aliases: target.aliases }
 }
 
-async function isInsideAnyRoot(roots: readonly string[], file: string): Promise<boolean> {
-  for (const root of roots) {
-    if (await isRealPathInsideDir(root, file)) return true
-  }
-  return false
-}
-
-/** 通过统一 ResourcePackStack 按高到低覆盖优先级读取 Unicode 图集 PNG。 */
+/** 通过统一 AssetPackResolver 按高到低覆盖优先级读取 Unicode 图集 PNG。 */
 export async function readGlyphSheets(
   project: ProjectEditorTarget,
   devPackPath: string | null,
   pages: readonly string[]
 ): Promise<StudioGlyphSheetAsset[]> {
-  const stack = buildFontStack(project, devPackPath)
+  const resolver = createAssetPackResolver(project, devPackPath, 'bedrock')
   const out: StudioGlyphSheetAsset[] = []
   for (const rawPage of pages) {
     const page = rawPage === 'default8' || rawPage === 'ascii_sga' ? rawPage : rawPage.toUpperCase()
     if (!PAGE_KEY_RE.test(page)) continue
-    const file = stack.resolveGlyphSheetFile(page)
+    const file = await resolver.resolveGlyphSheetFile(page)
     if (!file) continue
     try {
       const st = await stat(file)
@@ -272,32 +245,23 @@ export async function readGlyphSheets(
   return out
 }
 
-/** 按 ResourcePackStack 叠层优先级批量读取原始分辨率贴图 PNG，供画布原生直出渲染。 */
+/** 按 AssetPackResolver 叠层优先级批量读取原始分辨率贴图 PNG，供画布原生直出渲染。 */
 export async function readProjectTextures(
   project: ProjectEditorTarget,
   devPackPath: string | null,
   textures: readonly string[]
 ): Promise<StudioTextureAsset[]> {
-  const stack = buildFontStack(project, devPackPath)
+  const resolver = createAssetPackResolver(project, devPackPath, 'bedrock')
   const out: StudioTextureAsset[] = []
   const seen = new Set<string>()
   for (const rawTex of textures) {
     if (!rawTex || seen.has(rawTex)) continue
     seen.add(rawTex)
-    const file = stack.resolveTextureFile(rawTex)
-    if (!file || !(await isInsideAnyRoot(stack.overlayRoots, file))) continue
-    try {
-      const st = await stat(file)
-      if (!st.isFile() || st.size === 0 || st.size > MAX_TEXTURE_READ_BYTES) continue
-      const buf = await readFile(file)
-      out.push({
-        texture: rawTex,
-        bytes: toOwnedBytes(buf)
-      })
-    } catch {
-      // 单张贴图读取失败时跳过
-      continue
-    }
+    const hit = await resolver.resolveTexture(rawTex)
+    if (!hit) continue
+    const bytes = await resolver.readFileBytes(hit.filePath)
+    if (!bytes || bytes.byteLength > MAX_TEXTURE_READ_BYTES) continue
+    out.push({ texture: rawTex, bytes })
   }
   return out
 }

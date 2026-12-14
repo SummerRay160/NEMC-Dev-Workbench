@@ -1,9 +1,5 @@
-/** studio-editor 共享上下文、窗口快照组装、外部文件监听与场景渲染编排。 */
-import { readFile } from 'node:fs/promises'
-import { relative, resolve } from 'node:path'
-import { parseDocumentTree, type DocumentTreeResult } from '@etrnex-studio/jsonui-engine'
+/** studio-editor 共享上下文、窗口快照组装、脏文档收集与场景渲染编排。 */
 import { fail, isOk, ok, type Result } from '@workbench/shared'
-import { isPackageSkipped } from '@workbench/workspace-core'
 import type {
   EditorWindowPeer,
   EditorWindowState,
@@ -14,16 +10,16 @@ import type {
   ProjectAssetEntry,
   ProjectUiAsset
 } from '../../../../shared/dto/studio-editor'
-import {
-  defaultResourcePackRoot,
-  isRealPathInsideDir,
-  resolvePackRootForFile,
-  scanProjectFiles,
-  scanProjectUiAssets
-} from '../assets'
+import { parseDocumentTree, type DocumentTreeResult } from '@etrnex-studio/jsonui-engine'
+import { defaultResourcePackRoot, scanProjectFiles, scanProjectUiAssets } from '../assets'
 import type { StudioEditorDeps } from '../studio-editor.ports'
 import type { WindowRecord, WindowRegistry } from '../windows/windows.registry'
-import type { CachedControlRender, EditorSession, SessionRegistry } from './sessions.registry'
+import {
+  isSessionDirty,
+  type CachedControlRender,
+  type EditorSession,
+  type SessionRegistry
+} from './sessions.registry'
 
 export type RenderQuery = JsonUiRenderQuery
 
@@ -42,18 +38,47 @@ export interface EditorRuntimeContext {
   readonly assetsCache: Map<string, CachedProjectAssets>
   readonly controlRenderCache: Map<string, CachedControlRender>
   devPackPathCache?: { readonly value: string | null; readonly at: number }
+  devPackPathPending?: Promise<string | null>
 }
 
 const DEVPACK_CACHE_TTL_MS = 30_000
 
-export async function getCachedDevPackPath(ctx: EditorRuntimeContext): Promise<string | null> {
+function resolveDevPackPathPending(ctx: EditorRuntimeContext): Promise<string | null> {
+  if (!ctx.devPackPathPending) {
+    ctx.devPackPathPending = ctx.deps
+      .currentDevPackPath()
+      .then((value) => {
+        ctx.devPackPathCache = { value, at: Date.now() }
+        return value
+      })
+      .catch(() => {
+        ctx.devPackPathCache = { value: null, at: Date.now() }
+        return null
+      })
+      .finally(() => {
+        ctx.devPackPathPending = undefined
+      })
+  }
+  return ctx.devPackPathPending
+}
+
+export async function getCachedDevPackPath(
+  ctx: EditorRuntimeContext,
+  maxWaitMs?: number
+): Promise<string | null> {
   const now = Date.now()
   if (ctx.devPackPathCache && now - ctx.devPackPathCache.at < DEVPACK_CACHE_TTL_MS) {
     return ctx.devPackPathCache.value
   }
-  const value = await ctx.deps.currentDevPackPath()
-  ctx.devPackPathCache = { value, at: now }
-  return value
+  const pending = resolveDevPackPathPending(ctx)
+  if (maxWaitMs === undefined || maxWaitMs <= 0) return pending
+  return new Promise<string | null>((resolveWait) => {
+    const timer = setTimeout(() => resolveWait(null), maxWaitMs)
+    void pending.then((val) => {
+      clearTimeout(timer)
+      resolveWait(val)
+    })
+  })
 }
 
 export async function getCachedProjectAssets(
@@ -129,43 +154,6 @@ export async function broadcastAllWindows(ctx: EditorRuntimeContext): Promise<vo
   }
 }
 
-async function notifyIfContentChanged(
-  ctx: EditorRuntimeContext,
-  changedFile: string
-): Promise<void> {
-  const existing = ctx.sessions.findByFile(changedFile)
-  if (!existing) return
-  const diskText = await readFile(existing.filePath, 'utf8').catch(() => null)
-  if (diskText === null || diskText === existing.savedText || diskText === existing.currentText) {
-    return
-  }
-  const session = ctx.sessions.markExternalChange(changedFile)
-  if (!session) return
-  void invalidatePackRuntime(ctx, session.packRoot)
-  const win = ctx.windows.windowOfTab(session.tabId)
-  if (!win) return
-  ctx.deps.windows.send(win.windowId, 'studio-editor:external-change', {
-    tabId: session.tabId,
-    filePath: session.filePath
-  })
-  void broadcastAllWindows(ctx)
-}
-
-export function ensureProjectWatch(
-  ctx: EditorRuntimeContext,
-  projectId: string,
-  dir: string
-): void {
-  if (ctx.unwatchByProject.has(projectId)) return
-  const stop = ctx.deps.watcher.watchDir(dir, (changedFile) => {
-    const rel = relative(dir, changedFile)
-    if (!rel || rel.startsWith('..') || isPackageSkipped(rel)) return
-    ctx.assetsCache.delete(projectId)
-    void notifyIfContentChanged(ctx, changedFile)
-  })
-  ctx.unwatchByProject.set(projectId, stop)
-}
-
 export function cleanupOrphanSessions(
   ctx: EditorRuntimeContext,
   closedTabIds: readonly string[]
@@ -220,7 +208,9 @@ export function collectDirtyDocs(ctx: EditorRuntimeContext, session: EditorSessi
       (s) =>
         s.projectId === session.projectId &&
         s.tabId !== session.tabId &&
-        s.currentText !== s.savedText
+        s.kind === 'jsonui' &&
+        s.payloadKind === 'text' &&
+        isSessionDirty(s)
     )
     .map((s) => ({ filePath: s.filePath, text: s.currentText }))
 }
@@ -341,54 +331,4 @@ export async function renderSessionView(
     const message = error instanceof Error ? error.message : String(error)
     return fail('invalid', message, { code: 'editor_render_failed' })
   }
-}
-
-export async function openSessionForFile(
-  ctx: EditorRuntimeContext,
-  input: {
-    readonly windowId: string
-    readonly projectId: string
-    readonly filePath: string
-    readonly initialSelectedPath?: string
-  }
-): Promise<Result<{ readonly windowId: string; readonly tabId: string }>> {
-  const projRes = await ctx.deps.projectOf(input.projectId)
-  if (!isOk(projRes)) return projRes
-  const proj = projRes.value
-  const absFile = resolve(input.filePath)
-  if (!(await isRealPathInsideDir(proj.dir, absFile))) {
-    return fail('invalid', '文件不在当前项目目录内', { code: 'editor_file_outside_project' })
-  }
-  const existing = ctx.sessions.findByFile(absFile)
-  if (existing) {
-    if (input.initialSelectedPath) existing.selectedPath = input.initialSelectedPath
-    const owner = ctx.windows.windowOfTab(existing.tabId)
-    const targetWinId = owner ? owner.windowId : input.windowId
-    if (owner) ctx.windows.activate(owner.windowId, existing.tabId)
-    else ctx.windows.attachTab(input.windowId, existing.tabId, true)
-    ctx.deps.windows.open(targetWinId)
-    await broadcastAllWindows(ctx)
-    return ok({ windowId: targetWinId, tabId: existing.tabId })
-  }
-  let text: string
-  try {
-    text = await readFile(absFile, 'utf8')
-  } catch {
-    return fail('invalid', '无法读取目标 UI 文件', { code: 'editor_file_unreadable' })
-  }
-  const session = ctx.sessions.openOrGet({
-    kind: 'jsonui',
-    projectId: proj.id,
-    projectName: proj.name,
-    packRoot: resolvePackRootForFile(proj, absFile),
-    filePath: absFile,
-    relativePath: relative(proj.dir, absFile).replaceAll('\\', '/'),
-    text
-  })
-  if (input.initialSelectedPath) session.selectedPath = input.initialSelectedPath
-  ensureProjectWatch(ctx, proj.id, proj.dir)
-  ctx.windows.attachTab(input.windowId, session.tabId, true)
-  ctx.deps.windows.open(input.windowId)
-  await broadcastAllWindows(ctx)
-  return ok({ windowId: input.windowId, tabId: session.tabId })
 }

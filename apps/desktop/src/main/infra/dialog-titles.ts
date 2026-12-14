@@ -29,7 +29,9 @@ const ZH = {
   invoice: '选择电子发票',
   attachmentImage: '选择附件图片',
   proofImage: '选择证明截图',
-  illustration: '选择插图'
+  illustration: '选择插图',
+  externalPreviewModel: '选择只读预览模型（.geo.json / .bbmodel）',
+  importProjectAudio: '选择要导入的音频文件（.ogg / .wav / .mp3）'
 } as const
 
 export type DialogTitle = keyof typeof ZH
@@ -63,7 +65,9 @@ const EN: Readonly<Record<DialogTitle, string>> = {
   invoice: 'Choose the e-invoice',
   attachmentImage: 'Choose an attachment image',
   proofImage: 'Choose a proof screenshot',
-  illustration: 'Choose an illustration'
+  illustration: 'Choose an illustration',
+  externalPreviewModel: 'Choose a read-only preview model (.geo.json / .bbmodel)',
+  importProjectAudio: 'Choose an audio file to import (.ogg / .wav / .mp3)'
 }
 
 /** 标题文字；不是英文界面时为简体中文。 */

@@ -1,6 +1,7 @@
 /** studio-editor IPC 路由注册：只做 zod 校验与服务调用。 */
 import { ok } from '@workbench/shared'
 import { defineRoute, type AnyRoute } from '../../ipc/router'
+import { modelAnimModuleRoutes } from './studio-editor.model-anim.ipc'
 import {
   checkpointCreateSchema,
   checkpointListSchema,
@@ -248,6 +249,11 @@ function projectAssetRoutes(service: StudioEditorService): AnyRoute[] {
       handle: (input) => service.openExternal(input)
     }),
     defineRoute({
+      channel: 'studio-editor:open-in-blockbench',
+      schema: projectFileActionSchema,
+      handle: (input) => service.openInBlockbench(input)
+    }),
+    defineRoute({
       channel: 'studio-editor:window-close-confirm',
       schema: windowCloseConfirmSchema,
       handle: (input) => service.confirmCloseWindow(input)
@@ -261,6 +267,7 @@ export function studioEditorRoutes(service: StudioEditorService): AnyRoute[] {
     ...sessionJsonUiRoutes(service),
     ...agentCollabRoutes(service),
     ...mockupRoutes(service),
-    ...projectAssetRoutes(service)
+    ...projectAssetRoutes(service),
+    ...modelAnimModuleRoutes(service)
   ]
 }
