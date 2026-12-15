@@ -17,6 +17,7 @@ import {
   type BoneGroupNode,
   type CubeNode,
   type PhysicsWorldPort,
+  type RigCombatFrame,
   type RigSidecarDocument,
   type SceneDocument,
   type SingleSegmentBendConfig,
@@ -32,7 +33,7 @@ import overlayPopoverRaw from '../components/ModelAnimOverlayPopover.vue?raw'
 import actionBarRaw from '../components/ModelActionBar.vue?raw'
 import editorOverlaysRaw from '../components/ModelAnimEditorOverlays.vue?raw'
 import editorViewRaw from '../ModelAnimEditorView.vue?raw'
-import { createDelayedFlag, runSimulatePhysicsRpc } from '../composables/physics-space-ops'
+import { createDelayedFlag, runSimulatePhysicsRpc } from './physics-space-ops'
 import { createPhysicsGhostOverlay } from '../viewport/physics-ghost-overlay'
 import type { ViewportMaterialFactory } from '../rendering'
 import {
@@ -40,20 +41,20 @@ import {
   lookupClipAudioBinding,
   resolveAudioClipStorageKey,
   sanitizeAudioTrackMap
-} from '../composables/rig-physics-helpers'
+} from '../composables/rig/rig-sidecar-codec'
 import {
   flushPendingRigSave,
   loadRigSidecarForSource,
   scheduleRigSidecarSave,
   type RigPhysicsState
-} from '../composables/rig-sidecar-io'
+} from '../composables/rig/rig-sidecar-io'
 import {
   createPhysicsGhostOverlayHook,
   createPhysicsViewportBridge,
   detectSecondarySpringChains,
   registerPhysicsViewportBridge,
   usePhysicsSim
-} from '../composables/use-physics-sim'
+} from './use-physics-sim'
 import { buildBoneSelectOptions, renderRigMarqueeLabel } from '../rig/rig-drawer-constants'
 
 const apiMocks = vi.hoisted(() => ({
@@ -1298,5 +1299,127 @@ describe('ModelAnim physics simulation & UI integration', () => {
     })
     expect(resClipB.samples[0]?.position[1]).toBeCloseTo(32, 1)
     expect(resClipB.apexPos?.[1]).toBeGreaterThan(36)
+  })
+
+  it('forwards stanceBasePose into physics simulation and isolates tabId state (HIGH-05, MED-19)', async () => {
+    const doc = ref<SceneDocument | null>(makeTestDoc())
+    const clips = ref<readonly AnimationClip[]>([makeTestClip()])
+    const tabId = ref('tab_a')
+    const stanceBasePose = computed(() => ({
+      enabled: true,
+      squatDepth: 0,
+      boneOffsets: { root: { position: [0, 10, 0] as Vec3 } }
+    }))
+    const simSpy = vi.fn<PhysicsWorldPort['simulateObbBody']>(async (input) => [
+      {
+        time: 0,
+        position: input.body.initialPos,
+        quaternion: input.body.initialQuat,
+        linearVel: [0, 0, 0] as Vec3,
+        angularVel: [0, 0, 0] as Vec3,
+        contactCount: 0,
+        sleeping: false
+      }
+    ])
+    const scope = effectScope()
+    const sim = scope.run(() =>
+      usePhysicsSim({
+        tabId,
+        doc,
+        profile: ref(null),
+        clips,
+        clipId: computed(() => 'clip_1'),
+        currentTime: computed(() => 0),
+        fps: computed(() => 24),
+        selectedNodeIds: computed(() => ['bone:hand']),
+        rigMeta: ref(inferRigPhysicsMeta(doc.value!)),
+        stanceBasePose,
+        commitClips: async (next) => {
+          clips.value = next
+        },
+        portFactory: () => ({ simulateObbBody: simSpy })
+      })
+    )!
+
+    await sim.bakeRigidBody()
+    expect(simSpy).toHaveBeenCalled()
+    expect(sim.overlayInput.value.stanceBasePose?.enabled).toBe(true)
+    const callInput = simSpy.mock.calls[0]?.[0]
+    expect(callInput?.body.initialPos[1]).toBeCloseTo(26, 1)
+
+    sim.patchConfig({ ghostEnabled: true, customCollider: true, launchTimeSec: 0.75 })
+    tabId.value = 'tab_b'
+    await new Promise((r) => setTimeout(r, 10))
+    expect(sim.config.value.ghostEnabled).toBe(false)
+    expect(sim.config.value.customCollider).toBe(false)
+    expect(sim.config.value.launchTimeSec).toBe(0)
+
+    tabId.value = 'tab_a'
+    await new Promise((r) => setTimeout(r, 10))
+    expect(sim.config.value.ghostEnabled).toBe(true)
+    expect(sim.config.value.customCollider).toBe(true)
+    expect(sim.config.value.launchTimeSec).toBe(0.75)
+    scope.stop()
+  })
+
+  it('snapshots combatFramesByClip & audioTrackByClip at scheduleRigSidecarSave time (HIGH-08)', async () => {
+    apiMocks.save.mockClear()
+    const doc = ref<SceneDocument | null>(makeTestDoc())
+    const clips = ref<readonly AnimationClip[]>([makeTestClip()])
+    const combatMap = ref<Record<string, readonly RigCombatFrame[]>>({
+      [makeTestClip().name]: [
+        { id: 'cf1', kind: 'active', startTime: 0.1, endTime: 0.2, label: 'hit' }
+      ]
+    })
+    const audioTrackByClip = ref<
+      Record<string, { filePath: string; offsetSec: number; volume: number; muted: boolean }>
+    >({
+      [makeTestClip().name]: { filePath: 'sounds/hit.ogg', offsetSec: 0, volume: 1, muted: false }
+    })
+    const st: RigPhysicsState = {
+      opts: {
+        projectId: ref('proj_1'),
+        submode: ref('animation'),
+        sourceDoc: computed(() => doc.value),
+        profile: computed(() => null),
+        clips: computed(() => clips.value),
+        canEditModel: computed(() => true),
+        activeRelativePath: computed(() => 'models/a.geo.json'),
+        resolvedModelRelativePath: computed(() => null),
+        rigSource: computed(() => ({ kind: 'none' })),
+        externalModelText: computed(() => null),
+        getSelectedNodeIds: () => [],
+        onSelectNodes: () => undefined,
+        combatFramesByClip: computed(() => combatMap.value),
+        hydrateCombatFrames: () => undefined,
+        exportCombatFramesMap: () => combatMap.value
+      },
+      baseRigMeta: ref(inferRigPhysicsMeta(doc.value!)),
+      bendConfig: ref({ enabled: false }),
+      stanceBasePose: ref({ enabled: false, squatDepth: 0, armBend: 0, boneOffsets: {} }),
+      ikConfig: ref({ ikEnabled: false, showPoleVectors: true, showJointLimits: true }),
+      pinnedChainIds: ref(new Set()),
+      fbikMode: ref(false),
+      clampedBones: ref(new Set()),
+      activeIkHandleKey: ref(null),
+      storageMode: ref('project_sidecar'),
+      loadingSidecar: ref(false),
+      exportingBendGeo: ref(false),
+      audioTrackByClip,
+      loadSeq: 0,
+      hydrating: false,
+      loadedCompositeKey: 'proj_1::project:models/a.geo.json',
+      saveTimer: null,
+      pendingSave: null
+    }
+    const keyA = { kind: 'project' as const, relativePath: 'models/a.geo.json' }
+    scheduleRigSidecarSave(st, () => keyA)
+    combatMap.value = {}
+    audioTrackByClip.value = {}
+    await flushPendingRigSave(st)
+    expect(apiMocks.save).toHaveBeenCalledTimes(1)
+    const sent = apiMocks.save.mock.calls[0]?.[0] as { sidecar?: RigSidecarDocument }
+    expect(sent?.sidecar?.combatFramesByClip?.[makeTestClip().name]?.length).toBe(1)
+    expect(sent?.sidecar?.audioTrackByClip?.[makeTestClip().name]?.filePath).toBe('sounds/hit.ogg')
   })
 })

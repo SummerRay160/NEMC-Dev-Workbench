@@ -146,4 +146,25 @@ describe('GpuTextureCache', () => {
     expect(cache.count).toBe(0)
     expect(cache.bytes).toBe(0)
   })
+
+  it('getOrLoadFromBytes 命中同一缓存键时不重复解码字节', async () => {
+    const decodeRasterBytes = vi.fn(async () => ({
+      width: 2,
+      height: 2,
+      image: new Uint8Array(16)
+    }))
+    const cache = new GpuTextureCache({ decodeRasterBytes })
+    const desc = {
+      key: 'shared_tex_1',
+      projectId: 'proj_a',
+      bytes: new Uint8Array([1, 2, 3, 4]),
+      ext: 'png' as const
+    }
+    const t1 = await cache.getOrLoadFromBytes(desc)
+    const t2 = await cache.getOrLoadFromBytes(desc)
+    expect(t1).not.toBeNull()
+    expect(t2).toBe(t1)
+    expect(decodeRasterBytes).toHaveBeenCalledTimes(1)
+    cache.dispose()
+  })
 })

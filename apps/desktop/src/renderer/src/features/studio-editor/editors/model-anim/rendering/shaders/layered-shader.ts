@@ -9,7 +9,7 @@ import {
   GLSL3_CLIPPING_VERT_PARS,
   GLSL3_HIGHLIGHT_APPLY_FN,
   GLSL3_MC_LIGHTING_FN
-} from './shader-common'
+} from './shader-prelude'
 
 export interface LayeredShaderOptions {
   readonly t0?: THREE.Texture | null
@@ -20,9 +20,11 @@ export interface LayeredShaderOptions {
   readonly shade?: boolean
   readonly lightSide?: number
   readonly lightColor?: THREE.ColorRepresentation
+  readonly tintColor?: THREE.ColorRepresentation
   readonly side?: THREE.Side
   readonly clipping?: boolean
   readonly clippingPlanes?: THREE.Plane[]
+  readonly ghostOpacity?: number
 }
 
 function buildLayeredVertexShader(outDecl: string, useDqsSkinning = false): string {
@@ -65,6 +67,8 @@ uniform bool HAS_T0;
 uniform bool HAS_T1;
 uniform bool HAS_T2;
 uniform vec3 LIGHTCOLOR;
+uniform vec3 TINT_COLOR;
+uniform float GHOST_OPACITY;
 ${inDecl}
 in float vLight;
 in float vLift;
@@ -90,9 +94,10 @@ void main() {
   }
   vec3 straightSrgb = c / max(alpha, 0.0001);
   vec3 lightColorSrgb = sRGBTransferOETF(vec4(LIGHTCOLOR, 1.0)).rgb;
-  vec3 litSrgb = straightSrgb * lightColorSrgb * vLight;
+  vec3 tintSrgb = sRGBTransferOETF(vec4(TINT_COLOR, 1.0)).rgb;
+  vec3 litSrgb = straightSrgb * tintSrgb * lightColorSrgb * vLight;
   vec3 outSrgb = applyHighlightLift(litSrgb, vLift, vHighlightMode);
-  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), alpha)));
+  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), alpha * GHOST_OPACITY)));
 }
 `
 }
@@ -122,6 +127,8 @@ function buildLayeredUniforms(options: LayeredShaderOptions): Record<string, THR
     SHADE: { value: options.shade ?? true },
     LIGHTSIDE: { value: options.lightSide ?? 0 },
     LIGHTCOLOR: { value: new THREE.Color(options.lightColor ?? 0xffffff) },
+    TINT_COLOR: { value: new THREE.Color(options.tintColor ?? 0xffffff) },
+    GHOST_OPACITY: { value: options.ghostOpacity ?? 1.0 },
     ...buildDqsShaderUniforms(options.useDqsSkinning)
   }
 }

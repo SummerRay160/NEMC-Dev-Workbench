@@ -20,10 +20,11 @@ vi.mock('../../../studio-editor-api', () => ({
 
 import {
   createAudioPlaybackEngine,
+  prewarmClipEffectAudio,
   triggerEffectSounds,
   type AudioTrackState
 } from './audio-sync-engine'
-import { useTimelineAudioSync } from '../composables/timeline-audio-sync'
+import { useTimelineAudioSync } from '../composables'
 
 interface FakeAudioCtxRecord {
   closed: boolean
@@ -256,5 +257,60 @@ describe('audio-sync-engine 边界与生命周期探针', () => {
     // 若新建了 AudioContext，必须全部处于 closed 状态（理想情况为 0 个或全部 closed）
     const leaked = records.filter((r) => !r.closed)
     expect(leaked).toHaveLength(0)
+  })
+
+  it('回归: lastScrubMs 初始为 -Infinity、失败音效负缓存与 prewarmClipEffectAudio 预热', async () => {
+    const records: FakeAudioCtxRecord[] = []
+    installFakeAudioContext(records)
+    const eng = createAudioPlaybackEngine()
+    expect(eng.lastScrubMs).toBe(-Infinity)
+
+    // 失败路径命中负缓存后，后续触发不再重复发起 readProjectAudio
+    mocks.readProjectAudio.mockClear()
+    mocks.readProjectAudio.mockResolvedValue({
+      kind: 'fail',
+      code: 'not_found',
+      message: 'missing'
+    })
+    const clip = makeClipWithSound(0.25)
+    triggerEffectSounds(eng, {
+      projectId: 'p1',
+      entries: ENTRY_LIST,
+      state: DEFAULT_STATE,
+      tick: { playing: true, prevTime: 0.1, timeSec: 0.3, playbackRate: 1, clip }
+    })
+    await new Promise((r) => setTimeout(r, 15))
+    expect(mocks.readProjectAudio).toHaveBeenCalledTimes(1)
+    expect(eng.failedEffects.has('resource_pack/sounds/combat/slash.ogg')).toBe(true)
+
+    triggerEffectSounds(eng, {
+      projectId: 'p1',
+      entries: ENTRY_LIST,
+      state: DEFAULT_STATE,
+      tick: { playing: true, prevTime: 0.1, timeSec: 0.3, playbackRate: 1, clip }
+    })
+    await new Promise((r) => setTimeout(r, 15))
+    expect(mocks.readProjectAudio).toHaveBeenCalledTimes(1)
+
+    // 清除负缓存后通过 prewarmClipEffectAudio 预热加载剪辑音效缓冲区
+    eng.failedEffects.clear()
+    mocks.readProjectAudio.mockClear()
+    mocks.readProjectAudio.mockResolvedValue(
+      ok({
+        filePath: 'resource_pack/sounds/combat/slash.ogg',
+        relativePath: 'resource_pack/sounds/combat/slash.ogg',
+        mimeType: 'audio/ogg',
+        bytes: new Uint8Array([1, 2, 3, 4])
+      })
+    )
+    prewarmClipEffectAudio(eng, {
+      projectId: 'p1',
+      entries: ENTRY_LIST,
+      state: DEFAULT_STATE,
+      clip
+    })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(mocks.readProjectAudio).toHaveBeenCalledTimes(1)
+    expect(eng.effectBuffers.has('resource_pack/sounds/combat/slash.ogg')).toBe(true)
   })
 })

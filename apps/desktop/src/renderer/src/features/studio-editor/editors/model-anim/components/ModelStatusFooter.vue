@@ -70,7 +70,7 @@ const telemetry = computed(() => {
 <template>
   <footer class="ma-editor__status">
     <MarqueeText class="ma-editor__status-crumb" :text="breadcrumb" />
-    <NTag v-if="rigSourceLabel" size="tiny" :bordered="false" class="ma-editor__status-tag">
+    <NTag v-if="rigSourceLabel" size="small" :bordered="false" class="ma-editor__status-tag">
       {{ rigSourceLabel }}
     </NTag>
     <span v-if="boneMatchText" class="ma-editor__status-item">{{ boneMatchText }}</span>

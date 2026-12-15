@@ -13,7 +13,7 @@ import {
 } from 'lucide-vue-next'
 import type * as eng from '@workbench/mc-model-anim-engine'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { CentralPoseResetScope } from '../composables/ik-pose-reset'
+import type { CentralPoseResetScope } from '../composables/ik/ik-pose-reset'
 import JointLimitEditor from './JointLimitEditor.vue'
 import RigBendSection from './RigBendSection.vue'
 import RigIkSection from './RigIkSection.vue'
@@ -144,7 +144,7 @@ const storageTag = computed(() =>
         </span>
         <div class="rig-inline rig-shrink0 rig-drawer__head-btns">
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             :title="tr(floating ? 'rigDockViewport' : 'rigUndockFloat')"
             :aria-label="tr(floating ? 'rigDockViewport' : 'rigUndockFloat')"
@@ -155,7 +155,7 @@ const storageTag = computed(() =>
               <PictureInPicture2 v-else :size="13" />
             </template>
           </NButton>
-          <NButton size="tiny" quaternary :aria-label="tr('rigClose')" @click="emit('close')">
+          <NButton size="small" quaternary :aria-label="tr('rigClose')" @click="emit('close')">
             <template #icon><X :size="14" /></template>
           </NButton>
         </div>
@@ -166,11 +166,11 @@ const storageTag = computed(() =>
           <NTag size="small" :bordered="false">{{ storageTag }}</NTag>
         </div>
         <div class="rig-inline rig-wrap">
-          <NButton size="tiny" secondary :disabled="!doc" @click="emit('autoDetect')">
+          <NButton size="small" secondary :disabled="!doc" @click="emit('autoDetect')">
             <template #icon><Sparkles :size="12" /></template>
             {{ tr('rigAutoDetect') }}
           </NButton>
-          <NButton size="tiny" quaternary :disabled="!doc" @click="emit('reset')">
+          <NButton size="small" quaternary :disabled="!doc" @click="emit('reset')">
             <template #icon><RotateCcw :size="12" /></template>
             {{ tr('rigReset') }}
           </NButton>

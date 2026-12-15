@@ -1,0 +1,11 @@
+/** 视口姿态求值、Gizmo 节点/动画应用、DQS 同步、增量场景修补与叠层运行模块出口。 */
+export * from './animation-pose-eval'
+export * from './gizmo-anim-apply'
+export * from './gizmo-node-apply'
+export * from './scene-diff-apply'
+export * from './scene-diff-plan'
+export * from './viewport-dqs-sync'
+export * from './viewport-eval-memo'
+export * from './viewport-exporters'
+export * from './viewport-overlay-runtime'
+export * from './viewport-overlay-steps'

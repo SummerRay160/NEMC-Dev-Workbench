@@ -1,5 +1,9 @@
 /** Mesh 与 Armature / ArmatureBone 控制器：多边形网格、八面体骨骼可视化与 LBS 蒙皮。 */
-import { buildMeshSkinningData, type MeshFaceGroup } from '@workbench/mc-model-anim-engine'
+import {
+  buildMeshSkinningData,
+  DEG_TO_RAD,
+  type MeshFaceGroup
+} from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import type {
   ArmatureBoneNode,
@@ -8,8 +12,6 @@ import type {
   SceneDocumentLike,
   Vec3
 } from './node-types'
-
-const DEG_TO_RAD = Math.PI / 180
 
 export interface MeshBuildResult {
   readonly mesh: THREE.Mesh

@@ -128,7 +128,7 @@ function handleConfirm(): void {
         >
           <NTag
             class="asc-issue__tag"
-            size="tiny"
+            size="small"
             :bordered="false"
             :title="issue.clipName || issue.boneName || issue.code"
             :type="

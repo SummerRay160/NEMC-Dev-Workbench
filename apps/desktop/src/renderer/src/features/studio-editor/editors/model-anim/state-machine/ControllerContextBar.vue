@@ -7,7 +7,7 @@ import { Boxes, FilePlus2, Link2, Trash2, Wand2 } from 'lucide-vue-next'
 import type { AnimationClip } from '@workbench/mc-model-anim-engine'
 import type { ProjectAssetEntry } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { MountedControllerAnimFile } from '../composables/use-preview-rig'
+import type { MountedControllerAnimFile } from '../composables/rig/preview-rig-controller'
 
 const props = withDefaults(
   defineProps<{
@@ -98,7 +98,9 @@ function handlePickAnim(val: string | null): void {
         <NButton size="small" secondary class="ccb-trig">
           <template #icon><FilePlus2 :size="13" /></template>
           <span>{{ L('mountAnimLabel') }}</span>
-          <NTag size="tiny" :bordered="false" class="ccb-badge">{{ mountedAnimFiles.length }}</NTag>
+          <NTag size="small" :bordered="false" class="ccb-badge">{{
+            mountedAnimFiles.length
+          }}</NTag>
         </NButton>
       </template>
       <div class="ccb-pop">
@@ -117,9 +119,9 @@ function handlePickAnim(val: string | null): void {
         <div v-if="mountedAnimFiles.length > 0" class="ccb-pop__list">
           <div v-for="f in mountedAnimFiles" :key="f.filePath" class="ccb-pop__row">
             <MarqueeText class="ccb-pop__path" :text="f.relativePath" />
-            <NTag size="tiny" :bordered="false">{{ f.clips.length }}</NTag>
+            <NTag size="small" :bordered="false">{{ f.clips.length }}</NTag>
             <NButton
-              size="tiny"
+              size="small"
               quaternary
               class="ccb-pop__del"
               :aria-label="L('removeAnimBtn')"
@@ -139,7 +141,7 @@ function handlePickAnim(val: string | null): void {
           <template #icon><Link2 :size="13" /></template>
           <span>{{ L('shortNameMapTitle') }}</span>
           <NTag
-            size="tiny"
+            size="small"
             :bordered="false"
             :type="shortNames.length === 0 ? 'default' : unmappedCount > 0 ? 'warning' : 'success'"
             class="ccb-badge"
@@ -152,7 +154,7 @@ function handlePickAnim(val: string | null): void {
         <div class="ccb-pop__head-row">
           <span class="ccb-pop__head">{{ L('shortNameMapTitle') }}</span>
           <NButton
-            size="tiny"
+            size="small"
             secondary
             :disabled="shortNames.length === 0 || clips.length === 0"
             @click="emit('autoMatch')"
@@ -165,7 +167,7 @@ function handlePickAnim(val: string | null): void {
           <div v-for="sn in shortNames" :key="sn" class="ccb-map-row">
             <div class="ccb-map-row__key">
               <MarqueeText class="ccb-pop__path" :text="sn" />
-              <NTag v-if="!shortNameBindings[sn]" size="tiny" :bordered="false" type="warning">
+              <NTag v-if="!shortNameBindings[sn]" size="small" :bordered="false" type="warning">
                 {{ L('unmappedBadge') }}
               </NTag>
             </div>

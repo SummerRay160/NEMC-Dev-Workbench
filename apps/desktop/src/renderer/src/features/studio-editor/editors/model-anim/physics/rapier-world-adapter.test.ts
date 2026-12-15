@@ -22,9 +22,9 @@ import {
   computeBoneObbBounds,
   simulateAndBakeBonePhysics,
   type PhysicsBakeMetadata
-} from './physics-bake-ops'
-import { ensureRapierReady } from './rapier-loader'
-import { createRapierWorldAdapter } from './rapier-world-adapter'
+} from './sim/physics-bake-ops'
+import { ensureRapierReady } from './sim/rapier-loader'
+import { createRapierWorldAdapter } from './sim/rapier-world-adapter'
 
 function makePropModelDoc(): SceneDocument {
   const base = createEmptySceneDocument({ formatId: 'bedrock_entity', name: 'crate_prop' })
@@ -355,6 +355,95 @@ describe('Rapier3D WASM world adapter & physics bake ops', () => {
           angularDamping: 0
         },
         maxDurationSec: 0.5,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+  })
+
+  it('rejects non-finite or non-positive pxPerMeter, sleepSpeedThreshold, halfExtents, and compoundBoxes with RangeError', async () => {
+    const adapter = createRapierWorldAdapter()
+    const baseWorld = {
+      gravity: [0, -512, 0] as Vec3,
+      pxPerMeter: DEFAULT_PX_PER_METER,
+      groundY: 0,
+      groundFriction: 0.5,
+      groundRestitution: 0,
+      substeps: 2
+    }
+    const baseBody = {
+      id: 'val_box',
+      mass: 1,
+      halfExtents: [2, 2, 2] as Vec3,
+      centerOffset: [0, 0, 0] as Vec3,
+      initialPos: [0, 10, 0] as Vec3,
+      initialQuat: [0, 0, 0, 1] as Vec4,
+      initialLinearVel: [0, 0, 0] as Vec3,
+      initialAngularVel: [0, 0, 0] as Vec3,
+      restitution: 0,
+      friction: 0.5,
+      linearDamping: 0,
+      angularDamping: 0
+    }
+    await expect(
+      adapter.simulateObbBody({
+        world: { ...baseWorld, pxPerMeter: Number.NaN },
+        body: baseBody,
+        maxDurationSec: 0.2,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: { ...baseWorld, pxPerMeter: 0 },
+        body: baseBody,
+        maxDurationSec: 0.2,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: baseWorld,
+        body: baseBody,
+        maxDurationSec: 0.2,
+        dt: 1 / 60,
+        sleepSpeedThreshold: -0.5
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: baseWorld,
+        body: { ...baseBody, halfExtents: [0, 1, 1] },
+        maxDurationSec: 0.2,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: baseWorld,
+        body: { ...baseBody, halfExtents: [-1, 2, 2] },
+        maxDurationSec: 0.2,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: baseWorld,
+        body: {
+          ...baseBody,
+          compoundBoxes: [{ halfExtents: [0, 1, 1], centerOffset: [0, 0, 0] }]
+        },
+        maxDurationSec: 0.2,
+        dt: 1 / 60
+      })
+    ).rejects.toThrow(RangeError)
+    await expect(
+      adapter.simulateObbBody({
+        world: baseWorld,
+        body: {
+          ...baseBody,
+          compoundBoxes: [{ halfExtents: [1, 1, 1], centerOffset: [Number.NaN, 0, 0] }]
+        },
+        maxDurationSec: 0.2,
         dt: 1 / 60
       })
     ).rejects.toThrow(RangeError)

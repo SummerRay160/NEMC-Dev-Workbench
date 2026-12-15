@@ -4,10 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NInputNumber, NSlider, NSwitch } from 'naive-ui'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type {
-  MolangSandboxVarEntry,
-  MovingGroundConfig
-} from '../composables/use-controller-preview'
+import type { MolangSandboxVarEntry, MovingGroundConfig } from './use-controller-preview'
 
 const props = withDefaults(
   defineProps<{

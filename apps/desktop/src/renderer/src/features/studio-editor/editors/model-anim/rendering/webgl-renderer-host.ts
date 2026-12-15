@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { captureRenderPassesRgba } from './fbo-readback'
 import { GpuTextureCache, type GpuTextureCacheOptions } from './gpu-texture-cache'
-import { encodeRgbaToPngBytes } from './media-encoder'
+import { encodeRgbaToPngBytes } from './encoders/media-encoder'
 import type {
   PerTab3DState,
   ScreenshotOptions,
@@ -20,9 +20,10 @@ export interface WebGLRendererHostOptions {
 
 export interface ExtendedWebGLRendererHost extends WebGLRendererHost {
   readonly textureCache: GpuTextureCache
+  ensureRenderer(): THREE.WebGLRenderer | null
 }
 
-function createDefaultTab3DState(tabId: string): PerTab3DState {
+export function createDefaultTab3DState(tabId: string): PerTab3DState {
   return {
     tabId,
     camera: {
@@ -304,7 +305,7 @@ class SingleWebGLRendererHost implements ExtendedWebGLRendererHost {
     this.listeners.clear()
   }
 
-  private ensureRenderer(): THREE.WebGLRenderer | null {
+  ensureRenderer(): THREE.WebGLRenderer | null {
     if (this.disposed) return null
     if (this.renderer) return this.renderer
     if (typeof document === 'undefined') return null

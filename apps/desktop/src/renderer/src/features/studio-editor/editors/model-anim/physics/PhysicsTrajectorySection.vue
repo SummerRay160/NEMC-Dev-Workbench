@@ -10,7 +10,7 @@ import {
   type ParabolicArcSolution
 } from '@workbench/mc-model-anim-engine'
 import { collapseTransition } from '../../../../../lib/collapse-transition'
-import type { PhysicsLaunchMode, PhysicsSimConfig } from '../composables/use-physics-sim'
+import type { PhysicsLaunchMode, PhysicsSimConfig } from './use-physics-sim'
 
 const props = withDefaults(
   defineProps<{
@@ -87,7 +87,7 @@ const SLIDER_SPECS = [
       <span class="phys-lbl" :title="tp('launchTimeLabel')">{{ tp('launchTimeLabel') }}</span>
       <div class="phys-inline">
         <NInputNumber
-          size="tiny"
+          size="small"
           class="phys-launch-num"
           :min="0"
           :step="0.05"
@@ -98,7 +98,7 @@ const SLIDER_SPECS = [
           "
         />
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :disabled="disabled"
           @click="emit('setLaunchTimeToCurrent')"
@@ -123,7 +123,7 @@ const SLIDER_SPECS = [
     <template v-if="config.launchMode === 'target_aim'">
       <div class="phys-row">
         <NButton
-          size="tiny"
+          size="small"
           :type="config.aimPickMode ? 'primary' : 'default'"
           :secondary="config.aimPickMode"
           class="phys-flex1"
@@ -140,7 +140,7 @@ const SLIDER_SPECS = [
           <NInputNumber
             v-for="ax in [0, 1, 2] as const"
             :key="ax"
-            size="tiny"
+            size="small"
             :show-button="false"
             :disabled="disabled"
             :value="config.targetPos[ax]"
@@ -170,7 +170,7 @@ const SLIDER_SPECS = [
         <NInputNumber
           v-for="ax in [0, 1, 2] as const"
           :key="ax"
-          size="tiny"
+          size="small"
           :show-button="false"
           :disabled="disabled"
           :value="config.manualLinearVel[ax]"
@@ -183,7 +183,7 @@ const SLIDER_SPECS = [
       <label class="phys-num-col">
         <span class="phys-lbl">{{ tp('gravityLabel') }}</span>
         <NInputNumber
-          size="tiny"
+          size="small"
           :step="16"
           :disabled="disabled"
           :value="config.gravityY"
@@ -195,7 +195,7 @@ const SLIDER_SPECS = [
       <label class="phys-num-col">
         <span class="phys-lbl">{{ tp('groundYLabel') }}</span>
         <NInputNumber
-          size="tiny"
+          size="small"
           :step="1"
           :disabled="disabled"
           :value="config.groundY"
@@ -206,7 +206,7 @@ const SLIDER_SPECS = [
 
     <div class="phys-inline">
       <NButton
-        size="tiny"
+        size="small"
         quaternary
         :disabled="disabled"
         @click="emit('update:config', { gravityY: DEFAULT_MC_GRAVITY_PX_S2 })"
@@ -214,7 +214,7 @@ const SLIDER_SPECS = [
         {{ tp('gravityPresetMc') }}
       </NButton>
       <NButton
-        size="tiny"
+        size="small"
         quaternary
         :disabled="disabled"
         @click="emit('update:config', { gravityY: DEFAULT_EARTH_GRAVITY_PX_S2 })"
@@ -232,7 +232,7 @@ const SLIDER_SPECS = [
     <Transition name="nw-collapse" v-bind="collapseTransition">
       <div v-if="advOpen" class="phys-adv-body">
         <div class="phys-row">
-          <NButton size="tiny" quaternary :disabled="disabled" @click="emit('resetObb')">
+          <NButton size="small" quaternary :disabled="disabled" @click="emit('resetObb')">
             <template #icon><RotateCcw :size="12" /></template>
             {{ tp('autoObbBtn') }}
           </NButton>
@@ -243,7 +243,7 @@ const SLIDER_SPECS = [
             <NInputNumber
               v-for="ax in [0, 1, 2] as const"
               :key="ax"
-              size="tiny"
+              size="small"
               :min="0.2"
               :show-button="false"
               :disabled="disabled"

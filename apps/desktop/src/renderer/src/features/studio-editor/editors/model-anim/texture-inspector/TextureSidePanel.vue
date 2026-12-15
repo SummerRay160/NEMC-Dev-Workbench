@@ -6,7 +6,7 @@ import { NButton, NInput, NInputNumber, NTag } from 'naive-ui'
 import { Pause, Play } from 'lucide-vue-next'
 import type { TextureInspectResult } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { DecodedRgbaBuffer, NineSliceConfig, PbrChannelInfo } from './texture-sidecar-helpers'
+import type { DecodedRgbaBuffer, NineSliceConfig, PbrChannelInfo } from './texture-sidecar-ops'
 
 const props = defineProps<{
   readonly inspect: TextureInspectResult | null

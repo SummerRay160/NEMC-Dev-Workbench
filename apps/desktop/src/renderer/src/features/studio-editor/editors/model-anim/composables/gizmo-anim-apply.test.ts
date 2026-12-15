@@ -38,14 +38,14 @@ import {
 } from '@workbench/mc-model-anim-engine'
 import type * as THREE from 'three'
 import { buildSceneGraphController } from '../rendering'
-import { evaluateComposedAnimPoses } from './animation-pose-eval'
+import { evaluateComposedAnimPoses } from './viewport-eval/animation-pose-eval'
 import {
   applyAnimationGizmoKeyframe,
   applyAnimationPreviewToGraph,
   computeAnimationBonePoseWithDrag
-} from './gizmo-anim-apply'
-import { createRigStanceActions } from './rig-stance-actions'
-import { useRigPhysics } from './use-rig-physics'
+} from './viewport-eval/gizmo-anim-apply'
+import { createRigStanceActions } from './rig/rig-stance-actions'
+import { useRigPhysics } from './rig/use-rig-physics'
 
 function makeRigWithArm(rotation: readonly [number, number, number] = [0, 0, 0]): {
   readonly doc: SceneDocument

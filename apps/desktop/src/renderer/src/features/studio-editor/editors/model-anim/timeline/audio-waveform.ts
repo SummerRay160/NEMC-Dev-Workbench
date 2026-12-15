@@ -1,6 +1,6 @@
 /** 音频波形峰值提取、短片断刮擦试听与音画特效轨 Canvas 绘制。 */
 import type { AnimationClip, EffectChannel } from '@workbench/mc-model-anim-engine'
-import { readCanvasThemeVar, timeToCanvasX } from './dope-sheet-draw'
+import { readCanvasThemeVar, timeToCanvasX } from './dope-sheet/dope-sheet-draw'
 
 export const MAX_SCRUB_SLICE_SEC = 0.25
 export const EFFECT_TRACK_HEIGHT = 52

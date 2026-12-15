@@ -146,4 +146,32 @@ describe('WebGLRendererHost', () => {
       globalThis.document = prevDoc
     }
   })
+
+  it('在未挂载 3D 视口 Canvas 时可通过 ensureRenderer() 按需初始化离屏 WebGLRenderer', () => {
+    const fakeCanvas = {
+      style: { display: '', width: '', height: '' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      remove: vi.fn()
+    }
+    const prevDoc = globalThis.document
+    globalThis.document = {
+      createElement: () => fakeCanvas
+    } as unknown as Document
+    const fakeRenderer = { dispose: vi.fn() } as unknown as THREE.WebGLRenderer
+    const createRenderer = vi.fn(() => fakeRenderer)
+    try {
+      const host = createWebGLRendererHost({ createRenderer })
+      expect(host.getRenderer()).toBeNull()
+      const ensured = host.ensureRenderer()
+      expect(ensured).toBe(fakeRenderer)
+      expect(host.getRenderer()).toBe(fakeRenderer)
+      expect(host.ensureRenderer()).toBe(fakeRenderer)
+      expect(createRenderer).toHaveBeenCalledTimes(1)
+      host.dispose()
+      expect(host.ensureRenderer()).toBeNull()
+    } finally {
+      globalThis.document = prevDoc
+    }
+  })
 })

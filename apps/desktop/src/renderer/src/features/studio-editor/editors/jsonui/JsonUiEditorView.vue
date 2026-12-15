@@ -403,7 +403,7 @@ function onLeftSplitDelta(delta: number): void {
   min-width: 240px;
 }
 .jsonui-editor__status {
-  height: 28px;
+  height: var(--nw-h-sm);
   padding: 0 var(--nw-sp-3);
   background: var(--nw-bg-base);
   border-top: 1px solid var(--nw-border);

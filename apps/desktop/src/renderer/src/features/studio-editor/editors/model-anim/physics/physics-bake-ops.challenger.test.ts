@@ -17,7 +17,48 @@ import {
   type Vec4
 } from '@workbench/mc-model-anim-engine'
 import { describe, expect, it } from 'vitest'
-import { simulateAndBakeBonePhysics } from './physics-bake-ops'
+import { buildPhysicsObbSpecFromBone, simulateAndBakeBonePhysics } from './sim/physics-bake-ops'
+import { createRapierWorldAdapter } from './sim/rapier-world-adapter'
+
+function createGimbalLockPropDoc(): SceneDocument {
+  const base = createEmptySceneDocument({ formatId: 'bedrock_entity', name: 'gimbal_prop' })
+  const prop: BoneGroupNode = {
+    kind: 'group',
+    id: 'g_prop',
+    name: 'prop',
+    parentId: null,
+    origin: [4, 20, -2],
+    rotation: [15, 90, 20],
+    mirrorUv: false,
+    reset: false,
+    colorIndex: 0,
+    visible: true,
+    locked: false,
+    export: true,
+    children: ['c_prop']
+  }
+  const cube: CubeNode = {
+    kind: 'cube',
+    id: 'c_prop',
+    name: 'c_prop',
+    parentId: 'g_prop',
+    from: [2, 18, -4],
+    to: [6, 22, 0],
+    origin: [4, 20, -2],
+    rotation: [0, 0, 0],
+    inflate: 0,
+    stretch: [1, 1, 1],
+    boxUv: true,
+    uvOffset: [0, 0],
+    mirrorUv: false,
+    faces: createEmptyCubeFaces(null, true),
+    colorIndex: 0,
+    visible: true,
+    locked: false,
+    export: true
+  }
+  return { ...base, rootNodes: ['g_prop'], nodes: { g_prop: prop, c_prop: cube } }
+}
 
 function createRotatedPropDoc(): SceneDocument {
   const base = createEmptySceneDocument({ formatId: 'bedrock_entity', name: 'rotated_prop' })
@@ -201,5 +242,58 @@ describe('simulateAndBakeBonePhysics non-zero static bone.rotation regression', 
       if (!propFk) continue
       expect(quatAngleErr(propFk.worldQuat, s.quaternion)).toBeLessThan(1e-2)
     }
+  })
+
+  it('prevents 180-degree gimbal flips across all frames when static bone.rotation sits at [15, 90, 20]', async () => {
+    const doc = createGimbalLockPropDoc()
+    const clip: AnimationClip = {
+      id: 'c_gimbal',
+      name: 'throw_gimbal',
+      length: 1.5,
+      loop: 'once',
+      override: false,
+      snapping: 60,
+      tracks: [],
+      effects: []
+    }
+    const body = buildPhysicsObbSpecFromBone({
+      doc,
+      clip,
+      boneName: 'prop',
+      initialLinearVel: [15, 10, 5],
+      initialAngularVel: [1, 2, 1]
+    })
+    const res = await simulateAndBakeBonePhysics({
+      port: createRapierWorldAdapter(),
+      doc,
+      clip,
+      boneName: 'prop',
+      world: {
+        gravity: [0, -512, 0],
+        groundY: 0,
+        groundFriction: 0.8,
+        groundRestitution: 0.4,
+        substeps: 2
+      },
+      body,
+      maxDurationSec: 1.5,
+      launchTimeSec: 0,
+      posTolerance: 0.15,
+      rotToleranceDeg: 0.8
+    })
+    let maxRotErrDeg = 0
+    let flippedFrames = 0
+    for (const s of res.samples) {
+      const poses = evaluateClipPose(res.updatedClip, s.time, { doc })
+      const fk = solveSceneForwardKinematics(doc, { poses })
+      const propFk = fk.get('g_prop')
+      expect(propFk).toBeDefined()
+      if (!propFk) continue
+      const errDeg = (quatAngleErr(propFk.worldQuat, s.quaternion) * 180) / Math.PI
+      if (errDeg > maxRotErrDeg) maxRotErrDeg = errDeg
+      if (errDeg > 90) flippedFrames += 1
+    }
+    expect(flippedFrames).toBe(0)
+    expect(maxRotErrDeg).toBeLessThan(1.5)
   })
 })

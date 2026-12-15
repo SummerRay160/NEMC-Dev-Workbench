@@ -18,10 +18,7 @@ import {
   type Vec3,
   type Vec4
 } from '@workbench/mc-model-anim-engine'
-import {
-  evaluateComposedAnimPoses,
-  type EvaluatedBonePose
-} from '../composables/animation-pose-eval'
+import { evaluateComposedAnimPoses, type EvaluatedBonePose } from '../composables'
 
 interface SamplePoseKeyframeOptions {
   readonly doc?: SceneDocument | null

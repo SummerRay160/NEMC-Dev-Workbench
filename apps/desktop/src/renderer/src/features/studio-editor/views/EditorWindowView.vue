@@ -37,13 +37,15 @@ import {
 } from '../editors/jsonui/rendering'
 import { studioEditorApi } from '../studio-editor-api'
 import {
+  createWindowAssetOp,
   DEFAULT_AGENT_WIDTH,
   loadAgentWidth,
   MAX_AGENT_WIDTH,
   MIN_AGENT_WIDTH,
   provideWindowWebglHost,
+  renderBackgroundModelAnimSnapshots,
   saveAgentWidth
-} from './editor-window-helpers'
+} from './editor-window-tabs'
 import { bindWindowRendererRpc, provideWindowRpcRegistry } from './editor-window-rpc'
 
 const route = useRoute()
@@ -120,6 +122,13 @@ const activeAgentAdapter = createWindowAgentAdapter({
   active: () => domainAdapter.value,
   domain: () => activeDomain.value,
   openTabs: () => state.value?.tabs ?? [],
+  renderModelAnimSnapshots: (cmp) =>
+    renderBackgroundModelAnimSnapshots({
+      cmp,
+      projectId: windowProjectId.value,
+      webglHost,
+      activeContext: activeRpcContext.value
+    }),
   onActivateTab: async (tabId: string) => {
     if (state.value?.activeTabId === tabId) return true
     if (!state.value?.tabs.some((tab) => tab.tabId === tabId)) return false
@@ -253,28 +262,18 @@ async function handleCreateAsset(payload: {
   readonly fileName: string
   readonly namespace: string
 }): Promise<void> {
-  const projectId = state.value?.projectId
-  if (!projectId) return
   creating.value = true
   try {
-    if (payload.template.isUi && resolvedPackRoot.value) {
-      const res = await run(() =>
-        studioEditorApi.createUiFile({
-          windowId: windowId.value,
-          projectId,
-          packRoot: resolvedPackRoot.value,
-          fileName: payload.fileName,
-          namespace: payload.namespace,
-          template: payload.template.uiTemplate
-        })
-      )
-      if (res) showCreateModal.value = false
-    } else if (payload.template.projectFileKind) {
-      const kind = payload.template.projectFileKind
-      const res = await run(() =>
-        studioEditorApi.createProjectFile({ projectId, kind, fileName: payload.fileName })
-      )
-      if (res) showCreateModal.value = false
+    if (
+      await createWindowAssetOp({
+        run,
+        windowId: windowId.value,
+        projectId: state.value?.projectId ?? null,
+        packRoot: resolvedPackRoot.value,
+        payload
+      })
+    ) {
+      showCreateModal.value = false
     }
   } finally {
     creating.value = false
@@ -283,7 +282,6 @@ async function handleCreateAsset(payload: {
 
 let unsubs: (() => void)[] = []
 onMounted(() => {
-  void loadState()
   unsubs = [
     studioEditorApi.onWindowChanged(
       (e) => e.windowId === windowId.value && (state.value = e.state)
@@ -299,6 +297,7 @@ onMounted(() => {
       activeContext: activeRpcContext
     })
   ]
+  void loadState()
 })
 onBeforeUnmount(() => unsubs.forEach((fn) => fn()))
 </script>

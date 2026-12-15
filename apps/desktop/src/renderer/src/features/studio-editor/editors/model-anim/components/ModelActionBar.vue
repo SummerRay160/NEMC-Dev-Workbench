@@ -19,14 +19,14 @@ import {
 import type { ModelFormatProfile } from '@workbench/mc-model-anim-engine'
 import type { EditorSubmode } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { MovingGroundConfig } from '../composables/use-controller-preview'
-import type { UsePreviewRigReturn } from '../composables/use-preview-rig'
 import {
   ACTION_BAR_VIEWPORT_MODES,
   resolveActionBarGizmoKeys,
   type ActionBarOverlayState,
-  type RigOverlayUiState
-} from '../composables/use-model-anim-workbench-extensions'
+  type RigOverlayUiState,
+  type UsePreviewRigReturn
+} from '../composables'
+import type { MovingGroundConfig } from '../state-machine'
 import type {
   CameraPresetDirection,
   CameraProjection,
@@ -36,11 +36,11 @@ import type {
   ViewportMode
 } from '../rendering/types'
 import type { MotionTrailOverlayConfig, OnionSkinOverlayConfig } from '../viewport'
-import ModelActionBarEndActions from './ModelActionBarEndActions.vue'
 import ModelAnimOverlayPopover from './ModelAnimOverlayPopover.vue'
-import ModelSpacePopover from './ModelSpacePopover.vue'
-import ModelViewportOptionsPopover from './ModelViewportOptionsPopover.vue'
-import PreviewRigPopover from './PreviewRigPopover.vue'
+import ModelActionBarEndActions from './popovers/ModelActionBarEndActions.vue'
+import ModelSpacePopover from './popovers/ModelSpacePopover.vue'
+import ModelViewportOptionsPopover from './popovers/ModelViewportOptionsPopover.vue'
+import PreviewRigPopover from './popovers/PreviewRigPopover.vue'
 
 const props = defineProps<{
   readonly submode: EditorSubmode

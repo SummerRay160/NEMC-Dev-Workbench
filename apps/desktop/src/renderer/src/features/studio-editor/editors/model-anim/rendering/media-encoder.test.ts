@@ -5,7 +5,7 @@ import {
   encodeGifBytes,
   encodeRgbaToPngBytes,
   recordAnimationMedia
-} from './media-encoder'
+} from './encoders/media-encoder'
 
 function readChunkTypes(pngBytes: Uint8Array): string[] {
   const types: string[] = []

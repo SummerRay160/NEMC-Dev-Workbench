@@ -1,0 +1,11 @@
+/** 骨骼装配、预览载体、挂件与侧车 I/O 组合式模块出口。 */
+export * from './display-scene-builder'
+export * from './preview-rig-ranking'
+export * from './preview-rig-skins'
+export * from './rig-sidecar-codec'
+export * from './rig-sidecar-io'
+export * from './rig-stance-actions'
+export * from './rig-stance-sync'
+export * from './use-preview-rig'
+export * from './use-rig-attachments'
+export * from './use-rig-physics'

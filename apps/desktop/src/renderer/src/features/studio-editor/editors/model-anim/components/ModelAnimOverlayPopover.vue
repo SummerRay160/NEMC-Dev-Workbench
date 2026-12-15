@@ -5,10 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NInputNumber, NPopover, NSlider, NSwitch, NTag } from 'naive-ui'
 import { Sparkles } from 'lucide-vue-next'
 import type { MotionTrailOverlayConfig, OnionSkinOverlayConfig } from '../viewport'
-import type { CentralPoseResetScope } from '../composables/ik-pose-reset'
-import type { MovingGroundConfig } from '../composables/use-controller-preview'
+import type { CentralPoseResetScope } from '../composables'
+import type { MovingGroundConfig } from '../state-machine'
 import { RigIkOverlaySection, type RigOverlayUiState } from '../rig'
-import ModelAnimOverlaySection from './ModelAnimOverlaySection.vue'
+import ModelAnimOverlaySection from './popovers/ModelAnimOverlaySection.vue'
 
 const props = withDefaults(
   defineProps<{

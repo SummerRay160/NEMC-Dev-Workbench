@@ -17,16 +17,19 @@ import type {
   AnimationClip,
   BoneChannel,
   IntervalDecayMode,
-  PoseLibraryEntry,
-  Vec3
+  PoseLibraryEntry
 } from '@workbench/mc-model-anim-engine'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { AdditiveLayerEntry, IntervalEditState } from '../composables/use-anim-layers'
+import type { AdditiveLayerEntry, IntervalEditState } from '../composables'
+import {
+  EFFICIENCY_DELTA_AXES as deltaAxes,
+  EFFICIENCY_RANGE_FIELDS as rangeFields,
+  patchIntervalDeltaAxis
+} from './timeline-panel-ops'
 
 const props = defineProps<{
   readonly activeClip: AnimationClip | null
   readonly clips: readonly AnimationClip[]
-  readonly currentTime: number
   readonly selectedBone: string
   readonly selectedChannel: BoneChannel
   readonly intervalEdit: IntervalEditState
@@ -58,30 +61,15 @@ const clipOptions = computed<SelectOption[]>(() =>
 )
 const canOperateBone = computed(() => Boolean(props.activeClip && props.selectedBone))
 
-const rangeFields = [
-  { key: 'startTime' as const, ph: 'startSec' },
-  { key: 'endTime' as const, ph: 'endSec' }
-] as const
-
-const deltaAxes = [
-  { axis: 0 as const, ph: 'deltaX' },
-  { axis: 1 as const, ph: 'deltaY' },
-  { axis: 2 as const, ph: 'deltaZ' }
-] as const
-
 function renderMarqueeLabel(option: SelectOption) {
   const text = String(option.label ?? '')
   return h(MarqueeText, { text, title: text })
 }
 
 function updateDeltaAxis(axis: 0 | 1 | 2, val: number | null): void {
-  const next: [number, number, number] = [
-    props.intervalEdit.delta[0],
-    props.intervalEdit.delta[1],
-    props.intervalEdit.delta[2]
-  ]
-  next[axis] = Number.isFinite(val) ? (val ?? 0) : 0
-  emit('update:intervalEdit', { delta: next as Vec3 })
+  emit('update:intervalEdit', {
+    delta: patchIntervalDeltaAxis(props.intervalEdit.delta, axis, val)
+  })
 }
 
 function handleAddLayer(): void {
@@ -94,6 +82,10 @@ function handleTweenSlide(val: number): void {
   emit('previewTween', val)
 }
 
+function resetTween(): void {
+  emit('update:tweenBias', 0)
+  emit('previewTween', 0)
+}
 const patchInterval = (p: Partial<IntervalEditState>): void => emit('update:intervalEdit', p)
 const patchLayer = (id: string, p: Partial<AdditiveLayerEntry>): void =>
   emit('updateAdditiveLayer', id, p)
@@ -113,6 +105,7 @@ const patchLayer = (id: string, p: Partial<AdditiveLayerEntry>): void =>
       <NTabs
         type="segment"
         size="small"
+        class="eff-seg"
         :value="intervalEdit.decayMode"
         @update:value="(v: string) => patchInterval({ decayMode: v as IntervalDecayMode })"
       >
@@ -178,7 +171,7 @@ const patchLayer = (id: string, p: Partial<AdditiveLayerEntry>): void =>
           quaternary
           class="eff-icon-btn"
           :aria-label="tr('tweenReset')"
-          @click="emit('update:tweenBias', 0)"
+          @click="resetTween"
         >
           <template #icon><RotateCcw :size="13" /></template>
         </NButton>
@@ -321,6 +314,9 @@ const patchLayer = (id: string, p: Partial<AdditiveLayerEntry>): void =>
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+.eff-seg :deep(.n-tabs-rail) {
+  background-color: var(--nw-segment-inset);
 }
 .eff-card__head {
   justify-content: space-between;

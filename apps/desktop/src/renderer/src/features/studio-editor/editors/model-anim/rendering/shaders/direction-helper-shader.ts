@@ -1,13 +1,14 @@
 /** 法线朝向诊断着色器（GLSL ES 3.00）：利用 gl_FrontFacing 区分正面绿与背面红。 */
 import * as THREE from 'three'
 import { buildDqsShaderUniforms, GLSL3_DQS_VERT_PARS } from './dqs-shader-glsl'
-import { GLSL3_HIGHLIGHT_APPLY_FN, GLSL3_MC_LIGHTING_FN } from './shader-common'
+import { GLSL3_HIGHLIGHT_APPLY_FN, GLSL3_MC_LIGHTING_FN } from './shader-prelude'
 
 export interface DirectionHelperShaderOptions {
   readonly shade?: boolean
   readonly lightSide?: number
   readonly frontColor?: THREE.ColorRepresentation
   readonly backColor?: THREE.ColorRepresentation
+  readonly ghostOpacity?: number
   readonly useDqsSkinning?: boolean
 }
 
@@ -41,6 +42,7 @@ void main() {
   const fragmentShader = `
 uniform vec3 uFrontColor;
 uniform vec3 uBackColor;
+uniform float GHOST_OPACITY;
 in float vLight;
 in float vLift;
 in float vHighlightMode;
@@ -52,7 +54,7 @@ void main() {
   vec3 baseSrgb = sRGBTransferOETF(vec4(baseLinear, 1.0)).rgb;
   vec3 litSrgb = baseSrgb * vLight;
   vec3 outSrgb = applyHighlightLift(litSrgb, vLift, vHighlightMode);
-  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), 1.0)));
+  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), GHOST_OPACITY)));
 }
 `
   return { vertexShader, fragmentShader }
@@ -74,6 +76,7 @@ export function createDirectionHelperShaderMaterial(
       LIGHTSIDE: { value: options.lightSide ?? 0 },
       uFrontColor: { value: new THREE.Color(options.frontColor ?? 0x36c76a) },
       uBackColor: { value: new THREE.Color(options.backColor ?? 0xe04848) },
+      GHOST_OPACITY: { value: options.ghostOpacity ?? 1.0 },
       ...buildDqsShaderUniforms(options.useDqsSkinning)
     }
   })

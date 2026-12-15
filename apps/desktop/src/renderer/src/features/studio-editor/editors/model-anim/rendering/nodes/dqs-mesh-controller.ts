@@ -15,7 +15,7 @@ import * as THREE from 'three'
 import {
   resolveEffectiveDeformationMode,
   sanitizeDqsRingCount
-} from '../../composables/rig-physics-helpers'
+} from '../../composables/rig/rig-sidecar-codec'
 import {
   createDqsPoseUniformBlock,
   uploadDqsPoseBlockToMaterial,
@@ -26,12 +26,12 @@ import type { BoneGroupNode, CubeNode, RenderProfileHints, SceneDocumentLike } f
 import {
   buildDqsBufferGeometry,
   computeCoreRangeY,
-  computeSourceBoneBindWorldMatrix,
   hideRigidSplitMeshes,
   syncDqsUniformBlocksForRoot,
   toSkinnedCubeInput,
   updateDqsGeometryHighlight
-} from './pose-binding'
+} from './dqs-pose-binding'
+import { computeSourceBoneBindWorldMatrix } from './pose-binding'
 import { resolveCubeFlipbookMap } from './texture-resolver'
 
 export { syncDqsUniformBlocksForRoot }
@@ -247,10 +247,11 @@ function appendTorsoDqsEntries(
     torsoMeta.torsoSplitMode === 'three_seg'
       ? [torsoMeta.pelvisName, torsoMeta.waistName, torsoMeta.chestName]
       : [torsoMeta.waistName, torsoMeta.chestName]
-  const boneObjs = boneNames.map((n) => findGroupObjByName(ctx.nodeObjects, n))
-  if (boneObjs.some((o) => !o)) return
-  const bonePivotYs = boneObjs.map((o) => o!.matrixWorld.elements[13] ?? 0)
-  const boneBindWorldMatrices = boneObjs.map((o) => new Float32Array(o!.matrixWorld.elements))
+  const rawBoneObjs = boneNames.map((n) => findGroupObjByName(ctx.nodeObjects, n))
+  const boneObjs = rawBoneObjs.filter((o): o is THREE.Group => Boolean(o))
+  if (boneObjs.length !== boneNames.length) return
+  const bonePivotYs = boneObjs.map((o) => o.matrixWorld.elements[13] ?? 0)
+  const boneBindWorldMatrices = boneObjs.map((o) => new Float32Array(o.matrixWorld.elements))
   const parentBindMat = computeSourceBoneBindWorldMatrix(
     ctx.sourceDoc,
     bodyBone,

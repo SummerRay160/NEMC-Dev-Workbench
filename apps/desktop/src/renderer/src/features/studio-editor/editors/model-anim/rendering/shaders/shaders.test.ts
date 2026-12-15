@@ -256,6 +256,30 @@ describe('7 对 MC GLSL ES 3.00 着色器与视口材质工厂', () => {
     uploadDqsPoseBlockToMaterial(dqsMat1, blockB)
     expect((dqsMat1.uniforms.uDqsReal?.value as Float32Array)[0]).toBeCloseTo(-0.25, 5)
 
+    // 全部 5 套主着色器与多层贴图模式均通过正式 GHOST_OPACITY 与 TINT_COLOR uniform 支持半透明虚影
+    const texA = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+    const texB = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+    const layeredGhost = factory.createMaterial({
+      mode: 'textured',
+      layers: [texA, texB, null],
+      ghostTint: [0.2, 0.4, 0.8],
+      ghostOpacity: 0.35
+    })
+    const layeredNormal = factory.createMaterial({
+      mode: 'textured',
+      layers: [texA, texB, null]
+    })
+    expect(layeredGhost).not.toBe(layeredNormal)
+    expect(layeredGhost.uniforms.GHOST_OPACITY?.value).toBeCloseTo(0.35, 4)
+    expect((layeredGhost.uniforms.TINT_COLOR?.value as THREE.Color).b).toBeCloseTo(0.8, 4)
+    for (const mode of ['textured', 'solid', 'uv', 'normal'] as const) {
+      const m = factory.createMaterial({ mode, ghostOpacity: 0.4, ghostTint: [0.5, 0.6, 0.7] })
+      expect(m.uniforms.GHOST_OPACITY?.value).toBeCloseTo(0.4, 4)
+      expect(m.transparent).toBe(true)
+      expect(m.fragmentShader).toContain('uniform float GHOST_OPACITY;')
+    }
+    texA.dispose()
+    texB.dispose()
     factory.dispose()
   })
 })

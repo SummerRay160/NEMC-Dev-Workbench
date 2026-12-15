@@ -10,11 +10,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import type { EditorSubmode } from '../../../../../../shared/dto/studio-editor'
 import { createUseDockLayout, type DockLayoutState } from '../../dock/use-dock-layout'
-import { applyPreviewNodesToGraph, restoreNodesInGraph } from './composables/gizmo-node-apply'
-import { useModelAnimDockSync } from './composables/use-model-anim-dock-sync'
+import {
+  applyPreviewNodesToGraph,
+  restoreNodesInGraph
+} from './composables/viewport-eval/gizmo-node-apply'
+import { useModelAnimDockSync } from './composables/viewport-runtime/use-model-anim-dock-sync'
 import { CustomTransformGizmo } from './gizmo'
 import { buildSceneGraphController, type SceneDocumentLike } from './rendering'
-import { GLSL3_MC_LIGHTING_FN } from './rendering/shaders/shader-common'
+import { GLSL3_MC_LIGHTING_FN } from './rendering/shaders/shader-prelude'
 import type { PerTab3DState } from './rendering/types'
 
 function makeSceneDoc(cube: CubeNode, textures: SceneDocument['textures']): SceneDocument {

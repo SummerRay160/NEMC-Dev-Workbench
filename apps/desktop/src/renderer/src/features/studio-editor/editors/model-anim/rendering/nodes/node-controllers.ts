@@ -138,7 +138,9 @@ function buildCubeMeshObject(
   mesh.visible = node.visible ?? true
   mesh.userData = { nodeId: node.id, nodeKind: 'cube', locked: node.locked ?? false }
   if (state.options.showSurfaceWireframe) {
-    mesh.add(buildCubeSurfaceWireframe(node, parentCtx.groupInflate))
+    mesh.add(
+      buildCubeSurfaceWireframe(node, parentCtx.groupInflate, state.materialCtx.materialFactory)
+    )
   }
   state.cubeGeometries.set(node.id, geometry)
   return mesh

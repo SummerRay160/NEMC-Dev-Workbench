@@ -5,7 +5,7 @@ import { NButton, NSelect, NTab, NTabs, NTooltip, type SelectOption } from 'naiv
 import { AudioLines, Plus, SlidersHorizontal, Trash2 } from 'lucide-vue-next'
 import type { BoneChannel } from '@workbench/mc-model-anim-engine'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import DopeSheetToolbar from './DopeSheetToolbar.vue'
+import DopeSheetToolbar from './dope-sheet/DopeSheetToolbar.vue'
 import type { TimelineWorkspaceMode } from './timeline-ops'
 
 defineProps<{
@@ -159,28 +159,28 @@ const { t } = useI18n()
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  flex-wrap: nowrap;
+  row-gap: 4px;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 .tl-host__tabs {
+  width: auto;
+  max-width: 100%;
   flex-shrink: 0;
 }
 .tl-host__tabs :deep(.n-tabs-tab) {
   padding-inline: var(--nw-sp-2);
 }
 .tl-host__meta {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 3px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tl-host__meta::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
 }
 .tl-host__bone-sel {
   width: 112px;

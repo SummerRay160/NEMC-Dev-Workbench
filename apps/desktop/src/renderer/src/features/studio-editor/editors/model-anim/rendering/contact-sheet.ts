@@ -30,7 +30,7 @@ import {
   uint8ToBase64
 } from './contact-sheet-compose'
 import { createReusableFboSession, type ReusableFboSession } from './fbo-readback'
-import { encodeRgbaToPngBytes } from './media-encoder'
+import { encodeRgbaToPngBytes } from './encoders/media-encoder'
 import {
   buildSceneGraphController,
   resetAndApplyGroupPose,

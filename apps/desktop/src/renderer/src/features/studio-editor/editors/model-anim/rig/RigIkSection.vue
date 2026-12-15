@@ -6,7 +6,7 @@ import { Pin, RotateCcw } from 'lucide-vue-next'
 import type * as eng from '@workbench/mc-model-anim-engine'
 import HelpTip from '../../../../../components/base/HelpTip.vue'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { CentralPoseResetScope } from '../composables/ik-pose-reset'
+import type { CentralPoseResetScope } from '../composables/ik/ik-pose-reset'
 
 withDefaults(
   defineProps<{
@@ -87,7 +87,7 @@ const fmtRatio = (v: number): string => v.toFixed(2)
     <div class="rig-reset-bar">
       <div class="rig-reset-bar__top">
         <NButton
-          size="tiny"
+          size="small"
           secondary
           class="rig-reset-bar__main"
           :title="tr('rigResetCentralPoseHelp')"
@@ -107,7 +107,7 @@ const fmtRatio = (v: number): string => v.toFixed(2)
             { scope: 'pelvis' as const, key: 'rigResetPelvis' }
           ]"
           :key="part.scope"
-          size="tiny"
+          size="small"
           quaternary
           class="rig-reset-bar__part"
           :disabled="!doc || !hasActiveClip"
@@ -120,11 +120,11 @@ const fmtRatio = (v: number): string => v.toFixed(2)
     <div v-if="rigMeta && rigMeta.ikChains.length > 0" class="rig-ik-chains">
       <div v-for="ch in rigMeta.ikChains" :key="ch.id" class="rig-ik-row rig-ik-chain">
         <MarqueeText class="rig-ik-chain__name" :text="ch.name" />
-        <NTag size="tiny" :bordered="false" class="rig-ik-chain__eff">
+        <NTag size="small" :bordered="false" class="rig-ik-chain__eff">
           <MarqueeText :text="ch.effector" />
         </NTag>
         <NButton
-          size="tiny"
+          size="small"
           class="rig-ik-shrink0"
           :type="pinnedChainIds.has(ch.id) ? 'primary' : 'default'"
           :secondary="pinnedChainIds.has(ch.id)"

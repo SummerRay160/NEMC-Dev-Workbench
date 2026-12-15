@@ -8,11 +8,11 @@ import type {
   ModelAnimDraftComparison
 } from '../../../../../../../shared/dto/studio-editor'
 import { useConfirm } from '../../../../../composables/use-confirm'
+import { useRequest } from '../../../../../composables/use-request'
 import { AgentCanvasDiffModal } from '../../../agent/modals'
-import type { EditorAgentCanvasSnapshot, EditorAgentDiffEntry } from '../../../agent/session'
+import type { EditorAgentCanvasSnapshot, EditorAgentDiffEntry } from '../../../agent/adapter'
 import { studioEditorApi } from '../../../studio-editor-api'
-import type { UseModelAnimDraftReturn } from '../composables/use-model-anim-draft'
-import type { useModelAnimWorkbenchExtensions } from '../composables/use-model-anim-workbench-extensions'
+import type { UseModelAnimDraftReturn, useModelAnimWorkbenchExtensions } from '../composables'
 import { PhysicsSimDrawer } from '../physics'
 import { RigSetupDrawer } from '../rig'
 import AnimSaveConfirmDialog from './AnimSaveConfirmDialog.vue'
@@ -39,6 +39,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const message = useMessage()
 const confirm = useConfirm()
+const { failureText } = useRequest()
 
 const saveDialogOpen = ref(false)
 const saveValidation = ref<AnimValidateSaveResult | null>(null)
@@ -82,11 +83,31 @@ async function openValidatedSave(): Promise<void> {
     confirmSave: false
   })
   if (res.kind !== 'ok') {
-    await props.onDirectSave?.()
+    const msg = failureText(res)
+    if (msg) message.error(msg)
     return
   }
   saveValidation.value = res.value
   saveDialogOpen.value = true
+}
+
+async function notifyMcdkReload(mcdkSaveId: string | undefined, triggered: boolean): Promise<void> {
+  if (!mcdkSaveId) return
+  const okReload =
+    triggered || (await studioEditorApi.testingReload(mcdkSaveId, 'resources')).kind === 'ok'
+  message[okReload ? 'success' : 'warning'](
+    t(`studioEditor.modelAnim.saveConfirm.${okReload ? 'reloadDoneToast' : 'reloadFailedToast'}`)
+  )
+}
+
+function warnUnsavedValidation(validation: AnimValidateSaveResult): void {
+  saveValidation.value = validation
+  const errCount = validation.issues.filter((i) => i.severity === 'error').length
+  message.warning(
+    errCount > 0
+      ? t('studioEditor.modelAnim.saveConfirm.validationBlocked', { n: errCount })
+      : t('studioEditor.modelAnim.saveConfirm.pendingDraftHint')
+  )
 }
 
 async function handleConfirmSave(opts: {
@@ -103,24 +124,17 @@ async function handleConfirmSave(opts: {
       includeDraft: opts.includeDraft,
       ...(opts.mcdkSaveId ? { mcdkSaveId: opts.mcdkSaveId } : {})
     })
-    if (res.kind !== 'ok' || !res.value.saved) {
-      if (res.kind === 'ok') saveValidation.value = res.value
+    if (res.kind !== 'ok') {
+      const msg = failureText(res)
+      if (msg) message.error(msg)
       return
     }
+    if (!res.value.saved) return warnUnsavedValidation(res.value)
     saveDialogOpen.value = false
     message.success(
       t('studioEditor.modelAnim.saveConfirm.savedToast', { n: res.value.filesToWrite.length })
     )
-    if (opts.mcdkSaveId) {
-      const okReload =
-        res.value.mcdkReloadTriggered ||
-        (await studioEditorApi.testingReload(opts.mcdkSaveId, 'resources')).kind === 'ok'
-      message[okReload ? 'success' : 'warning'](
-        t(
-          `studioEditor.modelAnim.saveConfirm.${okReload ? 'reloadDoneToast' : 'reloadFailedToast'}`
-        )
-      )
-    }
+    await notifyMcdkReload(opts.mcdkSaveId, res.value.mcdkReloadTriggered)
     await props.onReloadSession?.()
     await props.draft?.refreshDraft()
   } finally {

@@ -32,17 +32,20 @@ const VIRTUAL_BEND_DISPLAY_NAMES = new Set(
   )
 )
 
+function hasBendExpansionNodes(doc: SceneDocument): boolean {
+  if (doc.virtualTorsoMeta) return true
+  return Object.values(doc.nodes).some(
+    (n) => n.id.endsWith('__bend_lower') || n.id.endsWith('__bend_mid')
+  )
+}
+
 export function isVirtualOutlinerNode(
   doc: SceneDocument,
-  node: Pick<FlatOutlinerItem, 'id' | 'name' | 'kind'>,
-  readonly = false
+  node: Pick<FlatOutlinerItem, 'id' | 'name' | 'kind'>
 ): boolean {
-  if (node.id.endsWith('__bend_lower')) return true
+  if (node.id.endsWith('__bend_lower') || node.id.endsWith('__bend_mid')) return true
   if (node.kind !== 'group') return false
-  return (
-    (readonly || Boolean(doc.virtualTorsoMeta)) &&
-    VIRTUAL_BEND_DISPLAY_NAMES.has(node.name.toLowerCase())
-  )
+  return hasBendExpansionNodes(doc) && VIRTUAL_BEND_DISPLAY_NAMES.has(node.name.toLowerCase())
 }
 
 function isContainerNode(node: SceneNode): boolean {
@@ -227,12 +230,7 @@ export function addSceneNode(
 ): { readonly doc: SceneDocument; readonly addedId: string } | null {
   if (!supportsNodeKind(profile, opts.kind)) return null
   const selNode = opts.selectedId ? doc.nodes[opts.selectedId] : null
-  const parentGroupId =
-    opts.kind !== 'group' && selNode
-      ? selNode.kind === 'group'
-        ? selNode.id
-        : selNode.parentId
-      : null
+  const parentGroupId = selNode ? (selNode.kind === 'group' ? selNode.id : selNode.parentId) : null
   const idx = Object.keys(doc.nodes).length + 1
   const created = makeNewNode(opts.kind, parentGroupId, idx)
   const nextNodes: Record<string, SceneNode> = { ...doc.nodes, [created.id]: created }

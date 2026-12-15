@@ -19,17 +19,17 @@ import type {
   ProjectAssetEntry
 } from '../../../../../../../shared/dto/studio-editor'
 import { DockPanel, type DockSlot, type ModelAnimDockPanelId } from '../../../dock'
-import type { AttachmentEntry } from '../composables/display-scene-builder'
-import type { TextureBindTarget } from '../composables/session-texture-helpers'
-import type { UseModelAnimContextReturn } from '../composables/use-model-anim-context'
-import type { DecodedTextureInfo } from '../composables/use-model-anim-session'
 import {
   resolveDockBoneName,
   type AnimLayersApi,
+  type AttachmentEntry,
   type ControllerPreviewApi,
+  type DecodedTextureInfo,
   type EfficiencyActionHandlers,
-  type InspectorRigSummaryProps
-} from '../composables/use-model-anim-workbench-extensions'
+  type InspectorRigSummaryProps,
+  type TextureBindTarget,
+  type UseModelAnimContextReturn
+} from '../composables'
 import type { MannequinVariant } from '../display'
 import ModelInspectorPanel from '../inspector/ModelInspectorPanel.vue'
 import type {
@@ -42,8 +42,8 @@ import { ControllerGraphCanvas, MolangSandboxPanel } from '../state-machine'
 import AnimationTimelinePanel from '../timeline/AnimationTimelinePanel.vue'
 import AnimEfficiencyBar from '../timeline/AnimEfficiencyBar.vue'
 import type { TimelineWorkspaceMode } from '../timeline/timeline-ops'
-import ModelOutlinerPanel from './ModelOutlinerPanel.vue'
-import ModelTextureUvPanel from './ModelTextureUvPanel.vue'
+import ModelOutlinerPanel from './outliner/ModelOutlinerPanel.vue'
+import ModelTextureUvPanel from './texture/ModelTextureUvPanel.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -269,7 +269,6 @@ function handleCombatFramesUpdate(frames: readonly RigCombatFrame[]): void {
           v-if="animLayers && efficiencyActions"
           :active-clip="activeClip"
           :clips="clips"
-          :current-time="tabState.timeline.currentTime"
           :selected-bone="activeBoneName"
           :selected-channel="activeChannel"
           :interval-edit="animLayers.intervalEdit.value"

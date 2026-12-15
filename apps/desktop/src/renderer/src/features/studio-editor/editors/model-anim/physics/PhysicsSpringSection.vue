@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NInputNumber, NSelect, NSlider, NSwitch, type SelectOption } from 'naive-ui'
 import { Wind } from 'lucide-vue-next'
 import type { RigSecondarySpringChain } from '@workbench/mc-model-anim-engine'
-import type { PhysicsSimConfig } from '../composables/use-physics-sim'
+import type { PhysicsSimConfig } from './use-physics-sim'
 import { renderRigMarqueeLabel } from '../rig/rig-drawer-constants'
 
 const props = withDefaults(
@@ -98,7 +98,7 @@ const SPRING_SLIDERS = [
           <NInputNumber
             v-for="ax in [0, 1, 2] as const"
             :key="ax"
-            size="tiny"
+            size="small"
             :step="8"
             :show-button="false"
             :disabled="disabled"

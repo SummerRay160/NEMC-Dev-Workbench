@@ -186,7 +186,7 @@ function submit(): void {
             <section :key="activeTemplate.id" class="wizard__detail">
               <div class="detail__head">
                 <h4>{{ t(activeTemplate.titleKey) }}</h4>
-                <NTag size="tiny" :bordered="false">{{ activeTemplate.ext }}</NTag>
+                <NTag size="small" :bordered="false">{{ activeTemplate.ext }}</NTag>
               </div>
               <p class="detail__desc">{{ t(activeTemplate.descKey) }}</p>
               <div class="detail__meta">

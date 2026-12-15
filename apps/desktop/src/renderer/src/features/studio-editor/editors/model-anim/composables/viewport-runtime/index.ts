@@ -1,0 +1,12 @@
+/** 3D 视口运行时、生命周期、播放时钟、停靠联动与扩展装配出口。 */
+export { createRigPhysicsForEditor } from './rig-ui-bindings'
+export * from './use-blockbench-open'
+export * from './use-model-anim-dock-sync'
+export * from './use-model-anim-view-actions'
+export * from './use-model-anim-viewport'
+export * from './use-model-anim-workbench-extensions'
+export * from './viewport-lifecycle'
+export * from './viewport-media-export'
+export * from './viewport-playback-clock'
+export * from './viewport-render-passes'
+export * from './viewport-scene-runtime'

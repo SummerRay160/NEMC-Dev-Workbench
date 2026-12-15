@@ -8,7 +8,7 @@ import {
 } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_BEND_CONFIG } from '../composables/rig-physics-helpers'
+import { DEFAULT_BEND_CONFIG } from '../composables'
 import { renderContactSheetPng } from './contact-sheet'
 import { createWebGLRendererHost } from './webgl-renderer-host'
 

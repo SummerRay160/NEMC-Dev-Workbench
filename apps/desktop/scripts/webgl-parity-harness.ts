@@ -217,7 +217,7 @@ export function buildParityHarnessSource(paths: HarnessPaths): string {
     `import { getFormatProfile } from '@workbench/mc-model-anim-engine';`,
     `import { GpuTextureCache } from '${root}/gpu-texture-cache';`,
     `import { captureRenderPassesRgba, flipAndUnpremultiplyRgba } from '${root}/fbo-readback';`,
-    `import { encodeRgbaToPngBytes } from '${root}/media-encoder';`,
+    `import { encodeRgbaToPngBytes } from '${root}/encoders/media-encoder';`,
     `import { createSolidShaderMaterial } from '${root}/shaders/solid-shader';`,
     `import { buildSceneGraphController } from '${root}/nodes/node-controllers';`
   ].join('\n')

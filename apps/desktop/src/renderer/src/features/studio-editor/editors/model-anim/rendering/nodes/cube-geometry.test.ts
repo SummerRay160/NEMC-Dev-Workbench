@@ -1,11 +1,14 @@
+import {
+  computeBoxFacePixelRects,
+  insetAndNormalizeRect,
+  rotateFaceUvCorners
+} from '@workbench/mc-model-anim-engine'
 import type * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
+import { createViewportMaterialFactory } from '../shaders'
 import {
   buildCubeBufferGeometry,
-  buildCubeRawData,
   buildCubeSurfaceWireframe,
-  computeBoxUvRects,
-  computeInsetUvQuad,
   updateCubeHighlightAttribute
 } from './cube-geometry'
 import { CUBE_FACE_ORDER, type CubeFaceDir, type CubeNode } from './node-types'
@@ -62,62 +65,56 @@ describe('Cube 与 TextureMesh 几何构建器', () => {
     // Z: (0.001/2 + 0.5) * 1 = 0.5005 half => thickness > 1
     expect(box.max.z - box.min.z).toBeCloseTo(1.001, 4)
 
-    const wire = buildCubeSurfaceWireframe(flatCube)
+    const factory = createViewportMaterialFactory()
+    const wire = buildCubeSurfaceWireframe(flatCube, 0, factory)
+    const wire2 = buildCubeSurfaceWireframe(flatCube, 0, factory)
     expect(wire.geometry.getAttribute('position').count).toBe(24)
+    expect(wire.material).toBe(wire2.material)
+    expect(factory.ownsMaterial(wire.material as THREE.Material)).toBe(true)
     wire.geometry.dispose()
+    wire2.geometry.dispose()
+    factory.dispose()
     geometry.dispose()
   })
 
   it('Box UV 精确计算 6 面矩形与 mirrorUv 东西互换翻转', () => {
-    const rects = computeBoxUvRects({
-      size: [8, 12, 4],
-      uvOffset: [16, 16],
-      mirrorUv: false
+    const rects = computeBoxFacePixelRects([8, 12, 4], [16, 16], {
+      mirrorUv: false,
+      boxUvFloatSize: false
     })
     expect(rects.east).toEqual([16, 20, 20, 32])
     expect(rects.north).toEqual([20, 20, 28, 32])
     expect(rects.up).toEqual([28, 20, 20, 16])
     expect(rects.down).toEqual([36, 16, 28, 20])
 
-    const mirrored = computeBoxUvRects({
-      size: [8, 12, 4],
-      uvOffset: [16, 16],
-      mirrorUv: true
+    const mirrored = computeBoxFacePixelRects([8, 12, 4], [16, 16], {
+      mirrorUv: true,
+      boxUvFloatSize: false
     })
     expect(mirrored.east).toEqual([32, 20, 28, 32])
     expect(mirrored.west).toEqual([20, 20, 16, 32])
 
     // 负尺寸按 Math.floor(v + 1e-7) 计算，不强行取绝对值
-    const negRects = computeBoxUvRects({
-      size: [-1.5, 4, 2],
-      uvOffset: [0, 0],
-      mirrorUv: false
+    const negRects = computeBoxFacePixelRects([-1.5, 4, 2], [0, 0], {
+      mirrorUv: false,
+      boxUvFloatSize: false
     })
     expect(negRects.north).toEqual([2, 2, 0, 6])
   })
 
   it('符号感知 1/64 内缩防溢色对负方向 uv_size 同样向中心收缩，并支持旋转与帧偏移', () => {
-    // 负宽度矩形（如 up 面：[28, 20, 20, 16]）
-    const quad = computeInsetUvQuad([28, 20, 20, 16], {
-      textureWidth: 64,
-      textureHeight: 64
-    })
-    // u1=28 应向中心减 1/64，u2=20 应向中心加 1/64
-    expect(quad[0]).toBeCloseTo((28 - 1 / 64) / 64, 6)
-    expect(quad[2]).toBeCloseTo((20 + 1 / 64) / 64, 6)
-    // v1=20 向中心减 1/64，v2=16 向中心加 1/64
-    expect(quad[1]).toBeCloseTo(1 - (20 - 1 / 64) / 64, 6)
-    expect(quad[5]).toBeCloseTo(1 - (16 + 1 / 64) / 64, 6)
+    const normDown = insetAndNormalizeRect([28, 20, 20, 16], [64, 64])
+    const rotated = rotateFaceUvCorners(normDown, 0, [1, 1])
+    expect(rotated[0][0]).toBeCloseTo((28 - 1 / 64) / 64, 6)
+    expect(rotated[1][0]).toBeCloseTo((20 + 1 / 64) / 64, 6)
+    expect(rotated[0][1]).toBeCloseTo(1 - (20 - 1 / 64) / 64, 6)
+    expect(rotated[2][1]).toBeCloseTo(1 - (16 + 1 / 64) / 64, 6)
 
     // 90 度旋转与 2 帧动态纹理第 1 帧偏移
-    const rot90 = computeInsetUvQuad([0, 0, 16, 16], {
-      textureWidth: 64,
-      textureHeight: 128,
-      rotation: 90,
-      flipbookFrameCount: 2,
-      flipbookFrameIndex: 1
-    })
-    expect(rot90[1]).toBeLessThan(0.5)
+    const rotNorm = insetAndNormalizeRect([0, 0, 16, 16], [64, 128])
+    const rot90 = rotateFaceUvCorners(rotNorm, 90, [1, 1])
+    const mappedV = 1 - (1 + (1 - rot90[0][1])) / 2
+    expect(mappedV).toBeLessThan(0.5)
   })
 
   it('支持单面 highlight 属性更新与多纹理分组排序', () => {
@@ -127,12 +124,14 @@ describe('Cube 与 TextureMesh 几何构建器', () => {
       up: { ...base.faces.up, textureId: 'tex_top' }
     } as Record<CubeFaceDir, CubeNode['faces']['up']>
     const cube = makeBoxCube({ boxUv: false, faces: multiFaces })
-    const raw = buildCubeRawData(cube, { textureWidth: 64, textureHeight: 64 })
-    expect(raw.groups.length).toBe(3)
-    expect(new Set(raw.groups.map((g) => g.materialIndex)).size).toBe(2)
-    expect(raw.groups.map((g) => g.count)).toEqual([12, 6, 18])
+    const { geometry, groups } = buildCubeBufferGeometry(cube, {
+      textureWidth: 64,
+      textureHeight: 64
+    })
+    expect(groups.length).toBe(3)
+    expect(new Set(groups.map((g) => g.materialIndex)).size).toBe(2)
+    expect(groups.map((g) => g.count)).toEqual([12, 6, 18])
 
-    const { geometry } = buildCubeBufferGeometry(cube, { textureWidth: 64, textureHeight: 64 })
     updateCubeHighlightAttribute(geometry, true, 'up')
     const arr = geometry.getAttribute('highlight').array as Uint8Array
     const upIdx = CUBE_FACE_ORDER.indexOf('up') * 4

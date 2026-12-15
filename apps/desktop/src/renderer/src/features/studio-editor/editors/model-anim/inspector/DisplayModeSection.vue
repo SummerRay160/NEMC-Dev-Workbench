@@ -8,7 +8,7 @@ import type { SceneDocument, Vec3 } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import type { ProjectAssetEntry } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import { loadAttachmentFromFile, type AttachmentEntry } from '../composables/display-scene-builder'
+import { loadAttachmentFromFile, type AttachmentEntry } from '../composables'
 import {
   computeGuiFitToFrame,
   createDefaultDisplayTransform,

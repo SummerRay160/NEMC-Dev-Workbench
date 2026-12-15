@@ -18,23 +18,23 @@ import {
 import { fail, ok } from '@workbench/shared'
 import timelineEnUS from '../../../../../i18n/locales/studio-editor-model-anim-timeline.en-US'
 import timelineZhCN from '../../../../../i18n/locales/studio-editor-model-anim-timeline.zh-CN'
-import { evaluateComposedAnimPoses } from '../composables/animation-pose-eval'
 import {
+  evaluateComposedAnimPoses,
+  resolveLoopNextTime,
   stepRegisteredAudioPlayback,
   useTimelineAudioSync,
   type AudioTrackState
-} from '../composables/timeline-audio-sync'
+} from '../composables'
 import type { TimelinePlaybackState } from '../rendering/types'
-import { resolveLoopNextTime } from '../composables/viewport-lifecycle'
 import { dispatchModelAnimShortcut } from '../model-anim-shortcuts'
 import { studioEditorApi } from '../../../studio-editor-api'
 import animationTimelinePanelSource from './AnimationTimelinePanel.vue?raw'
-import dopeSheetCanvasSource from './DopeSheetCanvas.vue?raw'
-import dopeSheetTreeSource from './DopeSheetTree.vue?raw'
-import effectTrackRowSource from './EffectTrackRow.vue?raw'
-import graphEditorRailSource from './GraphEditorRail.vue?raw'
+import dopeSheetCanvasSource from './dope-sheet/DopeSheetCanvas.vue?raw'
+import dopeSheetTreeSource from './dope-sheet/DopeSheetTree.vue?raw'
+import effectTrackRowSource from './effects/EffectTrackRow.vue?raw'
+import graphEditorRailSource from './graph/GraphEditorRail.vue?raw'
 import timelineBodyHostSource from './TimelineBodyHost.vue?raw'
-import timelineKeyframeEditorSource from './TimelineKeyframeEditor.vue?raw'
+import timelineKeyframeEditorSource from './dope-sheet/TimelineKeyframeEditor.vue?raw'
 import {
   createParticlePreviewController,
   type ParticleBurstOptions
@@ -45,23 +45,26 @@ import {
   MAX_SCRUB_SLICE_SEC,
   playScrubSlice
 } from './audio-waveform'
-import { createDopeSheetController } from './dope-sheet-actions'
-import { applySelectionInterpolation, mirrorSelectedKeyframes } from './dope-sheet-context-menu'
-import { drawDopeSheetCanvas, type DopeSheetPalette } from './dope-sheet-draw'
+import { createDopeSheetController } from './dope-sheet/dope-sheet-actions'
+import {
+  applySelectionInterpolation,
+  mirrorSelectedKeyframes
+} from './dope-sheet/dope-sheet-context-menu'
+import { drawDopeSheetCanvas, type DopeSheetPalette } from './dope-sheet/dope-sheet-draw'
 import {
   computeNextWheelView,
   hitDopeSheetKeyframe,
   hitLoopRangeHandle
-} from './dope-sheet-pointer'
-import { createEffectTrackPointer, hitTestEffectMarker } from './effect-track-pointer'
-import { drawGraphEditorCanvas } from './graph-editor-draw'
-import { computeGraphValueRange } from './graph-editor-draw'
-import { patchDraggedKeyframeValue, stepGraphDragClip } from './graph-editor-drag'
+} from './dope-sheet/dope-sheet-pointer'
+import { createEffectTrackPointer, hitTestEffectMarker } from './effects/effect-track-pointer'
+import { drawGraphEditorCanvas } from './graph/graph-editor-draw'
+import { computeGraphValueRange } from './graph/graph-editor-draw'
+import { patchDraggedKeyframeValue, stepGraphDragClip } from './graph/graph-editor-drag'
 import {
   applyGraphEasingPreset,
   patchKeyframeBezierHandles,
   sampleChannelCurvePoints
-} from './timeline-graph-ops'
+} from './graph/timeline-graph-ops'
 import {
   buildDopeSheetRows,
   computeVisibleRowRange,
@@ -1605,5 +1608,125 @@ describe('时间轴交互重构：轨道树汇总、姿态采样插帧、缩放�
     )
     expect(patched2.dataPoints[0]?.post?.[0]).toBeCloseTo(46, 3)
     expect(patched2.dataPoints[0]?.pre?.[0]).toBeCloseTo(31, 3)
+  })
+
+  it('部分选中汇总行多关键帧后点击或右键该汇总点会补全选中同组全部关键帧', () => {
+    const clip: AnimationClip = {
+      id: 'c_sum_sel',
+      name: 'sum_sel',
+      loop: 'once',
+      override: false,
+      length: 2,
+      snapping: 24,
+      tracks: [
+        {
+          boneName: 'arm',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'kf_r',
+              time: 0.5,
+              interpolation: 'linear',
+              uniform: true,
+              dataPoints: [{ pre: [10, 0, 0], post: [10, 0, 0] }]
+            }
+          ]
+        },
+        {
+          boneName: 'arm',
+          channel: 'position',
+          keyframes: [
+            {
+              id: 'kf_p',
+              time: 0.5,
+              interpolation: 'linear',
+              uniform: true,
+              dataPoints: [{ pre: [1, 2, 3], post: [1, 2, 3] }]
+            }
+          ]
+        }
+      ],
+      effects: []
+    }
+    const timeline: TimelinePlaybackState = {
+      clipId: clip.id,
+      playing: false,
+      currentTime: 0,
+      duration: 2,
+      fps: 24,
+      playbackRate: 1,
+      loopMode: 'once'
+    }
+    const selectedIds = ref(new Set<string>(['kf_r']))
+    const rows = computed(() => [
+      {
+        kind: 'summary' as const,
+        id: 'summary',
+        boneName: '',
+        channel: 'rotation' as const,
+        trackKey: ''
+      }
+    ])
+    const ctxMenu = ref({ show: false, x: 0, y: 0 })
+    const fakeCanvas = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 120 })
+    } as unknown as HTMLCanvasElement
+    const ctrl = createDopeSheetController({
+      canvasRef: ref(fakeCanvas),
+      canvasSize: ref({ width: 400, height: 120 }),
+      scrollTop: ref(0),
+      dragDeltaTime: ref(0),
+      marquee: ref(null),
+      ctxMenu,
+      rows,
+      selectedIds,
+      clipboard: ref<readonly KeyframeClipboardItem[]>([]),
+      bookmarks: ref<number[]>([]),
+      clipDuration: computed(() => 2),
+      effectiveFps: computed(() => 24),
+      getProps: () => ({
+        doc: null,
+        clip,
+        clips: [clip],
+        molangVars: {},
+        selectedBone: 'arm',
+        selectedBoneName: 'arm',
+        selectedChannel: 'rotation',
+        selectedKfId: 'kf_r',
+        timeline,
+        snapEnabled: false,
+        tMin: 0,
+        tMax: 2
+      }),
+      emitUpdateClips: vi.fn(),
+      emitUpdateTimeline: vi.fn(),
+      emitSelectBone: vi.fn(),
+      emitSelectChannel: vi.fn(),
+      emitSelectKfId: vi.fn(),
+      emitViewWindow: vi.fn(),
+      emitAudition: vi.fn(),
+      syncTreeScroll: vi.fn()
+    })
+
+    // 汇总行中心在 y=35（DOPE_RULER_HEIGHT + half row），t=0.5 对应 x=100
+    ctrl.onPointerDown({
+      button: 0,
+      clientX: 100,
+      clientY: 35,
+      shiftKey: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      pointerId: 1
+    } as unknown as PointerEvent)
+    expect(selectedIds.value.has('kf_r')).toBe(true)
+    expect(selectedIds.value.has('kf_p')).toBe(true)
+
+    // 重置为仅选中 kf_r，再通过右键触发补全选中
+    selectedIds.value = new Set(['kf_r'])
+    ctrl.onContextMenu({ clientX: 100, clientY: 35 } as unknown as MouseEvent)
+    expect(selectedIds.value.has('kf_r')).toBe(true)
+    expect(selectedIds.value.has('kf_p')).toBe(true)
+    expect(ctxMenu.value.show).toBe(true)
   })
 })

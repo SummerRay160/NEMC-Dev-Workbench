@@ -8,7 +8,7 @@ import {
   GLSL3_CLIPPING_VERT_PARS,
   GLSL3_HIGHLIGHT_APPLY_FN,
   GLSL3_MC_LIGHTING_FN
-} from './shader-common'
+} from './shader-prelude'
 
 export interface SolidShaderOptions {
   readonly baseColor?: THREE.ColorRepresentation
@@ -19,6 +19,7 @@ export interface SolidShaderOptions {
   readonly side?: THREE.Side
   readonly clipping?: boolean
   readonly clippingPlanes?: THREE.Plane[]
+  readonly ghostOpacity?: number
   readonly useDqsSkinning?: boolean
 }
 
@@ -56,6 +57,7 @@ void main() {
 uniform vec3 base;
 uniform float BRIGHTNESS;
 uniform vec3 LIGHTCOLOR;
+uniform float GHOST_OPACITY;
 in float vLight;
 in float vLift;
 in float vHighlightMode;
@@ -69,7 +71,7 @@ void main() {
   vec3 lightColorSrgb = sRGBTransferOETF(vec4(LIGHTCOLOR, 1.0)).rgb;
   vec3 litSrgb = baseSrgb * BRIGHTNESS * lightColorSrgb * vLight;
   vec3 outSrgb = applySolidHighlightLift(litSrgb, vLift, vHighlightMode);
-  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), 1.0)));
+  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), GHOST_OPACITY)));
 }
 `
   return { vertexShader, fragmentShader }
@@ -90,6 +92,7 @@ export function createSolidShaderMaterial(options: SolidShaderOptions = {}): THR
       SHADE: { value: options.shade ?? true },
       LIGHTSIDE: { value: options.lightSide ?? 0 },
       LIGHTCOLOR: { value: new THREE.Color(options.lightColor ?? 0xffffff) },
+      GHOST_OPACITY: { value: options.ghostOpacity ?? 1.0 },
       ...buildDqsShaderUniforms(options.useDqsSkinning)
     }
   })

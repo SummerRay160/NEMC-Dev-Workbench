@@ -7,14 +7,14 @@ import type {
   JsonUiSceneView
 } from '../../../../../../../shared/dto/studio-editor'
 import type { TextureProvider } from '../rendering'
-import type { DragDelta } from './canvas-geometry'
+import type { DragDelta } from './math/canvas-geometry'
 import {
   collectHitStack,
   hitTestNextUnderCursor,
   hitTestSceneNode,
   type HitCandidate,
   type HitTestOptions
-} from './canvas-hit-test'
+} from './math/canvas-hit-test'
 import { CONTROL_DRAG_MIME } from '../jsonui-shortcuts'
 
 export interface CanvasLayerMenuState {

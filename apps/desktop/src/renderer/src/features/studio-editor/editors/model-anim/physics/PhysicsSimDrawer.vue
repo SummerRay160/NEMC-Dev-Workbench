@@ -11,8 +11,8 @@ import type {
   Vec3
 } from '@workbench/mc-model-anim-engine'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import { createDelayedFlag } from '../composables/physics-space-ops'
-import type { PhysicsSimConfig, PhysicsSpaceKind } from '../composables/use-physics-sim'
+import { createDelayedFlag } from './physics-space-ops'
+import type { PhysicsSimConfig, PhysicsSpaceKind } from './use-physics-sim'
 import { buildBoneSelectOptions, renderRigMarqueeLabel } from '../rig/rig-drawer-constants'
 import { useRigDrawerDrag } from '../rig/use-rig-drawer-drag'
 import PhysicsSpaceSection from './PhysicsSpaceSection.vue'
@@ -92,7 +92,7 @@ onBeforeUnmount(() => simDelayFlag.dispose())
         </span>
         <div class="phys-inline phys-shrink0">
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             :title="tp(floating ? 'dockViewport' : 'undockFloat')"
             :aria-label="tp(floating ? 'dockViewport' : 'undockFloat')"
@@ -103,7 +103,7 @@ onBeforeUnmount(() => simDelayFlag.dispose())
               <PictureInPicture2 v-else :size="13" />
             </template>
           </NButton>
-          <NButton size="tiny" quaternary :aria-label="tp('closeDrawer')" @click="emit('close')">
+          <NButton size="small" quaternary :aria-label="tp('closeDrawer')" @click="emit('close')">
             <template #icon><X :size="14" /></template>
           </NButton>
         </div>

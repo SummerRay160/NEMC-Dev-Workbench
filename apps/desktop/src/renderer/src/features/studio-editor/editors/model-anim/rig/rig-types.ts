@@ -1,6 +1,6 @@
 /** 模型装配与 IK 界面共享 Props / Overlay 契约类型定义。 */
 import type { DeformationMode, RigSkeletonKind } from '@workbench/mc-model-anim-engine'
-import type { MovingGroundConfig } from '../composables/use-controller-preview'
+import type { MovingGroundConfig } from '../state-machine/use-controller-preview'
 import type { MotionTrailOverlayConfig, OnionSkinOverlayConfig } from '../viewport'
 
 export interface RigOverlayUiState {

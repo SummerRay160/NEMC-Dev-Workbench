@@ -72,7 +72,12 @@ function updateStiffness(val: number): void {
   <div class="jlim">
     <div class="jlim__head">
       <span class="jlim__title">{{ tr('rigLimitTitle') }}</span>
-      <NButton size="tiny" quaternary :disabled="readonly || !boneName" @click="emit('resetLimit')">
+      <NButton
+        size="small"
+        quaternary
+        :disabled="readonly || !boneName"
+        @click="emit('resetLimit')"
+      >
         {{ tr('rigLimitReset') }}
       </NButton>
     </div>

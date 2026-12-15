@@ -29,10 +29,10 @@ import {
   readPreviewPrefsEntry,
   resolveBuiltinPlayerGeoDoc,
   writePreviewPrefsEntry
-} from './preview-rig-ranking'
-import { useModelAnimContext, type ModelAnimSessionApi } from './use-model-anim-context'
-import { usePreviewRig } from './use-preview-rig'
-import { useRigAttachments } from './use-rig-attachments'
+} from './rig/preview-rig-ranking'
+import { useModelAnimContext, type ModelAnimSessionApi } from './session/use-model-anim-context'
+import { usePreviewRig } from './rig/use-preview-rig'
+import { useRigAttachments } from './rig/use-rig-attachments'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key, te: () => true })
@@ -702,6 +702,74 @@ describe('preview-rig-ranking & local preferences', () => {
     expect(att?.doc.textures.length).toBe(1)
     expect(att?.doc.textures[0]?.id).toBe('textures/items/sword')
     if (att) expect(resolveMappedTextureAsset(null, att.doc, att.texturesById)).not.toBeNull()
+
+    scope.stop()
+    texCache.dispose()
+    vi.restoreAllMocks()
+  })
+
+  it('aborts superseded builtin restore, tracks external rawText/hash, and clears lastExternalModel on reset (HIGH-09, HIGH-11, MED-16)', async () => {
+    const extGeo = JSON.stringify({
+      format_version: '1.12.0',
+      'minecraft:geometry': [
+        {
+          description: { identifier: 'geometry.ext', texture_width: 64, texture_height: 64 },
+          bones: [
+            {
+              name: 'root',
+              pivot: [0, 0, 0],
+              cubes: [{ origin: [-1, 0, -1], size: [2, 2, 2], uv: [0, 0] }]
+            }
+          ]
+        }
+      ]
+    })
+    let resolveVanilla!: (v: Result<{ available: false }>) => void
+    vi.spyOn(studioEditorApi, 'vanillaPlayerAssets').mockImplementation(
+      () => new Promise((r) => (resolveVanilla = r as never))
+    )
+    vi.spyOn(studioEditorApi, 'pickExternalPreviewModel').mockResolvedValue(
+      ok({ name: 'ext.geo.json', assetKind: 'model', text: extGeo })
+    )
+    writePreviewPrefsEntry('proj_race', 'animations/a.animation.json', {
+      rig: { kind: 'builtin', variant: 'steve' }
+    })
+
+    const texCache = new GpuTextureCache()
+    const hostRel = ref<string | null>('animations/a.animation.json')
+    const scope = effectScope()
+    const rig = scope.run(() =>
+      usePreviewRig({
+        projectId: ref('proj_race'),
+        hostAssetKind: computed(() => 'animation' as const),
+        hostRelativePath: computed(() => hostRel.value),
+        hostDoc: ref<SceneDocument | null>(null),
+        hostClips: computed(() => []),
+        hostControllers: computed(() => []),
+        hostContext: computed(() => null),
+        activeClip: computed(() => null),
+        windowId: () => 'win_1',
+        textureCache: texCache,
+        projectFiles: ref([])
+      })
+    )!
+
+    await rig.pickExternalPreviewModel()
+    expect(rig.rigSource.value.kind).toBe('external')
+    if (rig.rigSource.value.kind === 'external') {
+      expect(rig.rigSource.value.contentHash.length).toBe(64)
+      expect(rig.rigSource.value.rawText).toBe(extGeo)
+      expect(rig.rigSource.value.fileExt).toBe('.geo.json')
+    }
+    expect(rig.lastExternalModel.value?.text).toBe(extGeo)
+
+    resolveVanilla(ok({ available: false }))
+    await new Promise((r) => setTimeout(r, 15))
+    expect(rig.rigSource.value.kind).toBe('external')
+
+    rig.clearPreviewRig()
+    expect(rig.lastExternalModel.value).toBeNull()
+    expect(rig.rigSource.value.kind).toBe('none')
 
     scope.stop()
     texCache.dispose()

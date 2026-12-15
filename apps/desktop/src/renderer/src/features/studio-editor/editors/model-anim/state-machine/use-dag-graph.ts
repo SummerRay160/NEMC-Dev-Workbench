@@ -1,8 +1,10 @@
 /** 状态机 DAG 画布节点拖拽、自动布局同步与状态/跳转草稿编辑绑定。 */
 import { computed, ref, watch, type Ref } from 'vue'
 import type { AnimationController } from '@workbench/mc-model-anim-engine'
-import * as dag from './controller-graph-layout'
-import type { ControllerInspectorDraft, DagPoint } from './controller-graph-layout'
+import * as dagLayout from './controller-dag-layout'
+import * as dagCrud from './controller-crud'
+import type { DagPoint } from './controller-dag-layout'
+import type { ControllerInspectorDraft } from './controller-crud'
 
 interface DagDragState {
   readonly name: string
@@ -64,23 +66,26 @@ export function useDagGraphBindings(opts: {
   watch(
     activeCtrl,
     (ctrl) => {
-      nodePositions.value = ctrl ? dag.computeAutoDagLayout(ctrl, nodePositions.value) : {}
+      nodePositions.value = ctrl ? dagLayout.computeAutoDagLayout(ctrl, nodePositions.value) : {}
       draft.value = null
     },
     { immediate: true }
   )
-  const editTarget = (target: Parameters<typeof dag.buildInspectorDraft>[1]) => {
-    if (activeCtrl.value) draft.value = dag.buildInspectorDraft(activeCtrl.value, target)
+  const editTarget = (target: Parameters<typeof dagCrud.buildInspectorDraft>[1]) => {
+    if (activeCtrl.value) draft.value = dagCrud.buildInspectorDraft(activeCtrl.value, target)
   }
   const commitDraft = (del: boolean) => {
     const ctrl = activeCtrl.value
     if (!ctrl || !draft.value) return
-    const next = (del ? dag.deleteControllerDraft : dag.applyControllerDraft)(ctrl, draft.value)
+    const next = (del ? dagCrud.deleteControllerDraft : dagCrud.applyControllerDraft)(
+      ctrl,
+      draft.value
+    )
     opts.onUpdateControllers(opts.controllers().map((c) => (c.id === next.id ? next : c)))
     draft.value = null
   }
   const handleCreate = () => {
-    const c = dag.createStarterController(opts.controllers().length + 1)
+    const c = dagCrud.createStarterController(opts.controllers().length + 1)
     opts.onUpdateControllers([...opts.controllers(), c])
     opts.onSelectController(c.id)
   }
@@ -90,9 +95,11 @@ export function useDagGraphBindings(opts: {
     activeCtrl,
     stateNames: computed(() => (activeCtrl.value ? Object.keys(activeCtrl.value.states) : [])),
     edges: computed(() =>
-      activeCtrl.value ? dag.buildControllerDagEdges(activeCtrl.value, nodePositions.value) : []
+      activeCtrl.value
+        ? dagLayout.buildControllerDagEdges(activeCtrl.value, nodePositions.value)
+        : []
     ),
-    bounds: computed(() => dag.computeDagCanvasBounds(nodePositions.value)),
+    bounds: computed(() => dagLayout.computeDagCanvasBounds(nodePositions.value)),
     editTarget,
     commitDraft,
     handleCreate,
@@ -100,8 +107,8 @@ export function useDagGraphBindings(opts: {
     nodeStyle: (n: string) => ({
       left: `${nodePositions.value[n]?.x ?? 16}px`,
       top: `${nodePositions.value[n]?.y ?? 16}px`,
-      width: `${dag.DAG_NODE_WIDTH}px`,
-      height: `${dag.DAG_NODE_HEIGHT}px`
+      width: `${dagLayout.DAG_NODE_WIDTH}px`,
+      height: `${dagLayout.DAG_NODE_HEIGHT}px`
     })
   }
 }

@@ -4,10 +4,7 @@ import { computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NTag, NTooltip } from 'naive-ui'
 import type { ProjectAssetEntry } from '../../../../../shared/dto/studio-editor'
-import {
-  AGENT_FILE_DRAG_MIME,
-  type AgentDragFilePayload
-} from '../agent/session/editor-agent-adapter'
+import { AGENT_FILE_DRAG_MIME, type AgentDragFilePayload } from '../agent/adapter'
 import {
   ASSET_KIND_COLOR,
   ASSET_KIND_ICONS,

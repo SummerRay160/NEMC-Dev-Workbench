@@ -1,5 +1,5 @@
 /** 纹理检视像素画布绘制：棋盘格底纹、最近邻像素渲染、Flipbook 框选与九宫格辅助线。 */
-import type { DecodedRgbaBuffer, NineSliceConfig } from './texture-sidecar-helpers'
+import type { DecodedRgbaBuffer, NineSliceConfig } from './texture-sidecar-ops'
 
 function readThemeVar(varName: string, fallback: string): string {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return fallback

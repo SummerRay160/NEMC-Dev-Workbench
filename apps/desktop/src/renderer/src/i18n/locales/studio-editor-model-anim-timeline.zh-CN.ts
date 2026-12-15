@@ -79,6 +79,10 @@ export default {
     combatExportConfirm: '确认导出',
     combatCancel: '取消',
     combatExportDone: '已导出 {count} 个战斗帧到 {path}',
-    combatNoSession: '当前标签页缺少活动会话，无法写入项目文件'
+    combatNoSession: '当前标签页缺少活动会话，无法写入项目文件',
+    combatIssueEmptyLabel: '动作帧标签不能为空',
+    combatIssueNegativeDuration: '动作帧起止时间不能为负数',
+    combatIssueInvertedRange: '动作帧结束时间不能早于开始时间',
+    combatIssueOverlap: '存在同类型战斗帧区间时间重叠'
   }
 }

@@ -7,7 +7,7 @@ import type {
   JsonUiSceneView
 } from '../../../../../../../shared/dto/studio-editor'
 import { studioEditorApi, type RenderParams } from '../../../studio-editor-api'
-import { paintDrawOpsList } from '../canvas/canvas-paint'
+import { paintDrawOpsList } from '../canvas/math/canvas-paint'
 import type { FontProvider, TextureProvider } from '../rendering'
 
 export interface AnchorBox {

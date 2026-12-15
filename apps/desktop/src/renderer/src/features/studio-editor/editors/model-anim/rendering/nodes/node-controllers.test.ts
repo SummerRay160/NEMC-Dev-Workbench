@@ -11,7 +11,7 @@ import {
   DEFAULT_BEND_CONFIG,
   resolveEffectiveDeformationMode,
   sanitizeBendConfig
-} from '../../composables/rig-physics-helpers'
+} from '../../composables/rig/rig-sidecar-codec'
 import {
   alignAttachedBoneToTarget,
   applyLinearBlendSkinning,

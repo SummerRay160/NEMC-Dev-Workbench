@@ -178,6 +178,7 @@ export class CustomTransformGizmo {
   }
 
   pickAxis(ndcX: number, ndcY: number, camera: THREE.Camera): GizmoAxis | null {
+    if (!this.root.visible) return null
     this.root.updateMatrixWorld(true)
     const raycaster = new THREE.Raycaster()
     raycaster.camera = camera

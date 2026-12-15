@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NDropdown, NInput, NTag } from 'naive-ui'
 import { AlertTriangle, FolderOpen, Plus } from 'lucide-vue-next'
 import type { JsonUiDiagnostic, ProjectAssetEntry } from '../../../../../shared/dto/studio-editor'
-import type { EditorAgentAttachment } from '../agent/session/editor-agent-adapter'
+import type { EditorAgentAttachment } from '../agent/adapter'
 import {
   buildFileMenuOptions,
   matchesCategoryFilter,

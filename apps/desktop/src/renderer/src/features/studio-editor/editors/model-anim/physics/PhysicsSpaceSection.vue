@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NInputNumber, NSelect, NTab, NTabs, NTag, type SelectOption } from 'naive-ui'
 import { ArrowLeftRight, Lock } from 'lucide-vue-next'
 import type { Vec3 } from '@workbench/mc-model-anim-engine'
-import type { PhysicsSimConfig, PhysicsSpaceKind } from '../composables/use-physics-sim'
+import type { PhysicsSimConfig, PhysicsSpaceKind } from './use-physics-sim'
 import { renderRigMarqueeLabel } from '../rig/rig-drawer-constants'
 
 const props = defineProps<{
@@ -69,7 +69,7 @@ const readoutText = computed(() => {
     <div class="phys-row">
       <span class="phys-card__title">{{ tp('spaceSectionTitle') }}</span>
       <NTag
-        size="tiny"
+        size="small"
         :bordered="false"
         :type="config.activeSpace === 'local' ? 'default' : 'info'"
       >
@@ -133,7 +133,7 @@ const readoutText = computed(() => {
     </div>
     <div class="phys-actions">
       <NButton
-        size="tiny"
+        size="small"
         secondary
         class="phys-act"
         :disabled="switchDisabled"
@@ -143,7 +143,7 @@ const readoutText = computed(() => {
         {{ tp('switchPreservePose') }}
       </NButton>
       <NButton
-        size="tiny"
+        size="small"
         secondary
         class="phys-act"
         :disabled="

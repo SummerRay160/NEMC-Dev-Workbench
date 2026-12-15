@@ -11,7 +11,7 @@ import {
 import * as THREE from 'three'
 import { addSceneNode, renameSceneNode } from '../components/outliner-ops'
 import { dispatchModelAnimShortcut, type ModelAnimShortcutHandlers } from '../model-anim-shortcuts'
-import type { PerTab3DState } from '../rendering/types'
+import { createDefaultTab3DState, type PerTab3DState } from '../rendering'
 import { createStarterClip } from '../timeline/timeline-ops'
 import { StudioOrbitControls } from '../viewport'
 import {
@@ -19,14 +19,14 @@ import {
   applyGizmoDragToDocument,
   applyPreviewNodesToGraph,
   restoreNodesInGraph
-} from './gizmo-node-apply'
+} from './viewport-eval/gizmo-node-apply'
 import { buildSceneGraphController } from '../rendering'
 import {
   createViewportPointerController,
   resolveClickSelection,
   resolvePointerDragMode,
   type PointerControllerHost
-} from './viewport-pointer-controller'
+} from './pointer/viewport-pointer-controller'
 
 function makeBaseDocWithCube() {
   const profile = getFormatProfile('bedrock_entity')
@@ -459,5 +459,51 @@ describe('gizmo-node-apply', () => {
     expect(obj.scale.z).toBeCloseTo(expectedScale.z, 4)
     graph.dispose()
     graph90.dispose()
+  })
+
+  it('blocks gizmo drag start while displayModeActive is enabled (MED-21)', () => {
+    const controls = new StudioOrbitControls()
+    const tabState: PerTab3DState = {
+      ...createDefaultTab3DState('tab_1'),
+      selectedNodeIds: ['cube_1'],
+      displayModeActive: true
+    }
+    const host: PointerControllerHost = {
+      getContainer: () => null,
+      getSlots: () => [
+        {
+          index: 0,
+          id: 'main',
+          x: 0,
+          y: 0,
+          cssLeft: 0,
+          cssTop: 0,
+          width: 400,
+          height: 300,
+          aspect: 4 / 3,
+          defaultPreset: 'free'
+        }
+      ],
+      getControls: () => controls,
+      getSceneRoot: () => new THREE.Group(),
+      getNodeObjects: () => new Map(),
+      getGizmo: () =>
+        ({
+          pickAxis: () => 'x',
+          beginDrag: () => true,
+          updateDrag: () => null,
+          endDrag: vi.fn()
+        }) as unknown as ReturnType<PointerControllerHost['getGizmo']>,
+      getTabState: () => tabState,
+      getDoc: () => null,
+      onActiveSlotChange: vi.fn(),
+      onSelectNodes: vi.fn(),
+      onPreviewDrag: vi.fn(),
+      onCommitDrag: vi.fn(),
+      onCancelDrag: vi.fn()
+    }
+    const slot = host.getSlots()[0]!
+    const ev = { button: 0, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
+    expect(resolvePointerDragMode(host, { slot, coords: { x: 100, y: 100 }, e: ev })).toBe('orbit')
   })
 })

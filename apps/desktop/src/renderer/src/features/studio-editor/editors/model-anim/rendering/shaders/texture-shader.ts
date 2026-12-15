@@ -9,7 +9,7 @@ import {
   GLSL3_CLIPPING_VERT_PARS,
   GLSL3_HIGHLIGHT_APPLY_FN,
   GLSL3_MC_LIGHTING_FN
-} from './shader-common'
+} from './shader-prelude'
 
 export interface TextureShaderOptions {
   readonly map?: THREE.Texture | null
@@ -27,6 +27,7 @@ export interface TextureShaderOptions {
   readonly blending?: THREE.Blending
   readonly clipping?: boolean
   readonly clippingPlanes?: THREE.Plane[]
+  readonly ghostOpacity?: number
 }
 
 function buildTextureVertexShader(outDecl: string, useDqsSkinning = false): string {
@@ -69,6 +70,7 @@ uniform bool EMISSIVE;
 uniform float AO_SHADE;
 uniform vec3 TINT_COLOR;
 uniform float LIGHT_EMISSION;
+uniform float GHOST_OPACITY;
 ${inDecl}
 in float vLight;
 in float vLift;
@@ -100,7 +102,7 @@ void main() {
     outAlpha = color.a;
   }
   vec3 outSrgb = applyHighlightLift(litSrgb, vLift, vHighlightMode);
-  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), outAlpha)));
+  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), outAlpha * GHOST_OPACITY)));
 }
 `
 }
@@ -130,6 +132,7 @@ function buildTextureUniforms(options: TextureShaderOptions): Record<string, THR
     AO_SHADE: { value: options.aoShade ?? 1.0 },
     TINT_COLOR: { value: new THREE.Color(options.tintColor ?? 0xffffff) },
     LIGHT_EMISSION: { value: options.lightEmission ?? 0.0 },
+    GHOST_OPACITY: { value: options.ghostOpacity ?? 1.0 },
     ...buildDqsShaderUniforms(options.useDqsSkinning)
   }
 }

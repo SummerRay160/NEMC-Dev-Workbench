@@ -158,6 +158,13 @@ export class GpuTextureCache {
     return tex
   }
 
+  async getOrLoadFromBytes(desc: TextureLoadDescriptor): Promise<THREE.Texture | null> {
+    if (this.disposed) return null
+    const cached = this.get(desc.key)
+    if (cached) return cached
+    return this.loadFromBytes(desc)
+  }
+
   async loadFromBytes(desc: TextureLoadDescriptor): Promise<THREE.Texture | null> {
     if (this.disposed) return null
     const startEpoch = this.epoch

@@ -4,20 +4,20 @@ export {
   type IkRigHandleHit,
   type IkRigOverlayConfig,
   type IkRigOverlayController
-} from './ik-rig-overlay'
+} from './ik/ik-rig-overlay'
 export { buildMcReferenceGrids, findOutOfBoundsCubeIds } from './mc-grids'
 export {
   createMotionTrailOverlay,
   type MotionTrailOverlayConfig,
   type MotionTrailOverlayController,
   type TrailHandleHit
-} from './motion-trail-overlay'
+} from './motion-trail/motion-trail-overlay'
 export {
   MAX_TRAIL_BONES,
   sampleBoneTrailPoints,
   solveTrailKeyframeDrag,
   solveTrailTangentDrag
-} from './motion-trail-solve'
+} from './motion-trail/motion-trail-solve'
 export {
   computeMultiViewportLayout,
   hitTestViewportSlot,

@@ -45,13 +45,16 @@ vi.mock('../../../studio-editor-api', () => ({
 import controllerZh from '../../../../../i18n/locales/studio-editor-model-anim-controller.zh-CN'
 import controllerEn from '../../../../../i18n/locales/studio-editor-model-anim-controller.en-US'
 import controllerEnRaw from '../../../../../i18n/locales/studio-editor-model-anim-controller.en-US.ts?raw'
-import { buildParsedModelSession, serializeParsedSession } from '../composables/scene-codec-bridge'
+import {
+  buildParsedModelSession,
+  serializeParsedSession
+} from '../composables/session/scene-codec-bridge'
 import {
   createDagNodeDrag,
   MAX_CONTROLLER_LOG_ENTRIES,
   useControllerPreview
-} from '../composables/use-controller-preview'
-import { useModelAnimSession } from '../composables/use-model-anim-session'
+} from './use-controller-preview'
+import { useModelAnimSession } from '../composables/session/use-model-anim-session'
 import { GpuTextureCache } from '../rendering'
 import {
   createMovingGround,
@@ -60,15 +63,9 @@ import {
 } from '../viewport/moving-ground'
 import {
   applyControllerDraft,
-  buildControllerDagEdges,
   buildInspectorDraft,
   canDeleteControllerDraft,
-  computeAutoDagLayout,
-  computeDagCanvasBounds,
-  computeEdgeGeometry,
   createStarterController,
-  DAG_NODE_HEIGHT,
-  DAG_NODE_WIDTH,
   deleteControllerDraft,
   formatStateAnimSummary,
   parseStateAnimsInput,
@@ -76,7 +73,15 @@ import {
   removeControllerTransition,
   upsertControllerState,
   upsertControllerTransition
-} from './controller-graph-layout'
+} from './controller-crud'
+import {
+  buildControllerDagEdges,
+  computeAutoDagLayout,
+  computeDagCanvasBounds,
+  computeEdgeGeometry,
+  DAG_NODE_HEIGHT,
+  DAG_NODE_WIDTH
+} from './controller-dag-layout'
 import controllerGraphSource from './ControllerGraphCanvas.vue?raw'
 import molangSandboxSource from './MolangSandboxPanel.vue?raw'
 import stateMachineIndexSource from './index?raw'

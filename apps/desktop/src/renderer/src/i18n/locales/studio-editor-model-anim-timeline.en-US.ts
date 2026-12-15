@@ -81,7 +81,11 @@ const timelineLocale: typeof zhCN = {
     combatExportConfirm: 'Export',
     combatCancel: 'Cancel',
     combatExportDone: 'Exported {count} combat frame(s) to {path}',
-    combatNoSession: 'No active editor session tab to write project file'
+    combatNoSession: 'No active editor session tab to write project file',
+    combatIssueEmptyLabel: 'Combat frame label cannot be empty',
+    combatIssueNegativeDuration: 'Combat frame start and end times cannot be negative',
+    combatIssueInvertedRange: 'Combat frame end time cannot be earlier than start time',
+    combatIssueOverlap: 'Overlapping combat frame windows of the same kind'
   }
 }
 

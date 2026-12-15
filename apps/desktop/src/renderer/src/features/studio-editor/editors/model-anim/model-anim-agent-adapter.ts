@@ -22,7 +22,7 @@ import type {
   EditorAgentDiffEntry,
   EditorAgentDraftComparison,
   EditorAgentMentionItem
-} from '../../agent/session'
+} from '../../agent/adapter'
 import { studioEditorApi } from '../../studio-editor-api'
 
 interface DraftSnapshotSide {
@@ -34,14 +34,6 @@ interface DraftSnapshotPair {
   readonly before: DraftSnapshotSide
   readonly after: DraftSnapshotSide
 }
-import type { AnimLayersApi } from './composables/anim-efficiency-handlers'
-import type {
-  ModelAnimSessionApi,
-  UseModelAnimContextReturn
-} from './composables/use-model-anim-context'
-import type { UseModelAnimDraftReturn } from './composables/use-model-anim-draft'
-import type { useModelAnimViewport } from './composables/use-model-anim-viewport'
-import type { UseRigPhysicsReturn } from './composables/use-rig-physics'
 
 export interface ModelAnimAdapterInput {
   readonly projectId: () => string | null
@@ -342,58 +334,6 @@ export function createModelAnimAgentAdapter(input: ModelAnimAdapterInput): Edito
     openFile: (filePath) => input.onOpenFile(filePath),
     revealFile: (filePath) => input.onRevealFile(filePath)
   }
-}
-
-export function createRichModelAnimAdapter(opts: {
-  readonly props: {
-    readonly projectId: string | null
-    readonly tabId: string
-    readonly activeFilePath: string | null
-    readonly projectFiles: readonly ProjectAssetEntry[]
-  }
-  readonly session: ModelAnimSessionApi
-  readonly ctx: UseModelAnimContextReturn
-  readonly rigPhysics: UseRigPhysicsReturn
-  readonly vp: ReturnType<typeof useModelAnimViewport>
-  readonly animLayers: AnimLayersApi
-  readonly draft: UseModelAnimDraftReturn
-  readonly fallbackAdapter: EditorAgentAdapter
-  readonly onOpenFile: (fp: string) => void
-  readonly onRevealFile: (fp: string) => void
-}): EditorAgentAdapter {
-  return createModelAnimAgentAdapter({
-    projectId: () => opts.props.projectId,
-    tabId: () => opts.props.tabId,
-    activeFilePath: () => opts.props.activeFilePath,
-    submode: () => opts.session.submode.value,
-    doc: () => opts.ctx.effectiveDoc.value,
-    canEditModel: () => opts.ctx.canEditModel.value,
-    selectedNodeIds: () => opts.vp.tabState.value.selectedNodeIds,
-    projectFiles: () => opts.props.projectFiles,
-    dirty: () => opts.ctx.dirty.value,
-    mountedAnimPath: () => opts.ctx.mountedAnim.targetRelativePath.value,
-    clips: () => opts.ctx.effectiveClips.value,
-    activeClipId: () => opts.vp.tabState.value.timeline.clipId,
-    currentTime: () => opts.vp.tabState.value.timeline.currentTime,
-    fps: () => opts.vp.tabState.value.timeline.fps,
-    rigMeta: () => opts.rigPhysics.effectiveRenderMeta.value ?? opts.rigPhysics.baseRigMeta.value,
-    bendConfig: () => opts.rigPhysics.bendConfig.value,
-    stanceBasePose: () => opts.rigPhysics.stanceBasePose.value,
-    attachmentsCount: () => opts.ctx.rigAttachments.attachments.value.length,
-    combatFramesByClip: () => opts.animLayers.combatFramesByClip.value,
-    hasDraft: () => opts.draft.hasDraft.value,
-    onFlushMountedSync: () => opts.ctx.mountedAnim.flushSyncToMain(),
-    onApplyDraft: (ow) => opts.draft.applyDraft(ow),
-    onDiscardDraft: () => opts.draft.discardDraft(),
-    renderDraftSnapshots: (cmp) => opts.draft.renderLiveVsDraftSnapshots(cmp),
-    getLatestCanvasShot: () => {
-      const att = opts.fallbackAdapter.captureCanvas?.()
-      return att?.kind === 'image' ? att : null
-    },
-    onSelectNode: (id) => opts.fallbackAdapter.selectNode?.(id) ?? false,
-    onOpenFile: opts.onOpenFile,
-    onRevealFile: opts.onRevealFile
-  })
 }
 
 export async function openModelAnimAgent(opts: {

@@ -5,7 +5,7 @@ import { NButton, NSlider, NSwitch, NTab, NTabs } from 'naive-ui'
 import { RotateCcw, SlidersHorizontal } from 'lucide-vue-next'
 import type { DeformationMode } from '@workbench/mc-model-anim-engine'
 import HelpTip from '../../../../../components/base/HelpTip.vue'
-import type { CentralPoseResetScope } from '../composables/ik-pose-reset'
+import type { CentralPoseResetScope } from '../composables/ik/ik-pose-reset'
 import type { RigOverlayUiState } from './rig-types'
 
 withDefaults(
@@ -36,7 +36,7 @@ const tr = (key: string): string => t(`studioEditor.modelAnim.tools.${key}`)
         <span class="ma-ov-pop__title">{{ tr('rigIkSection') }}</span>
         <HelpTip :text="tr('rigIkHelp')" />
       </div>
-      <NButton size="tiny" secondary :disabled="!hasModel" @click="emit('openRigSetup')">
+      <NButton size="small" secondary :disabled="!hasModel" @click="emit('openRigSetup')">
         <template #icon><SlidersHorizontal :size="12" /></template>
         {{ tr('rigSetupOpen') }}
       </NButton>
@@ -121,7 +121,7 @@ const tr = (key: string): string => t(`studioEditor.modelAnim.tools.${key}`)
     <div class="rig-reset-bar">
       <div class="rig-reset-bar__top">
         <NButton
-          size="tiny"
+          size="small"
           secondary
           class="rig-reset-bar__main"
           :title="tr('rigResetCentralPoseHelp')"
@@ -141,7 +141,7 @@ const tr = (key: string): string => t(`studioEditor.modelAnim.tools.${key}`)
             { scope: 'pelvis' as const, key: 'rigResetPelvis' }
           ]"
           :key="part.scope"
-          size="tiny"
+          size="small"
           quaternary
           class="rig-reset-bar__part"
           :disabled="!hasModel || !hasActiveClip"

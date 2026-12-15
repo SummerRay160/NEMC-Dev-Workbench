@@ -14,12 +14,18 @@ import type {
 } from '@workbench/mc-model-anim-engine'
 import type { ProjectAssetEntry } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import { useTimelineAudioSync } from '../composables/timeline-audio-sync'
+import { useTimelineAudioSync } from '../composables'
 import type { TimelinePlaybackState } from '../rendering/types'
-import CreateAnimationDialog from './CreateAnimationDialog.vue'
+import CreateAnimationDialog from './dope-sheet/CreateAnimationDialog.vue'
 import TimelineBodyHost, { type TimelineWorkspaceMode } from './TimelineBodyHost.vue'
 import TimelineTransportBar from './TimelineTransportBar.vue'
+import { prewarmClipEffectAudio } from './audio-sync-engine'
 import { createStarterClip } from './timeline-ops'
+import {
+  collectSceneBoneOptions,
+  findBoneNodeId,
+  resolveSelectedBoneName
+} from './timeline-panel-ops'
 
 const props = withDefaults(
   defineProps<{
@@ -140,33 +146,25 @@ const audioSync = useTimelineAudioSync({
   onUpdateAudioTrack: (next) => emit('update:audioTrack', next)
 })
 
-const boneOptions = computed(() => {
-  const names = new Set<string>()
-  if (props.doc) {
-    for (const node of Object.values(props.doc.nodes)) {
-      if (node.kind === 'group') names.add(node.name)
-    }
-  }
-  for (const tr of activeClip.value?.tracks ?? []) names.add(tr.boneName)
-  return [...names].map((n) => ({ label: n, value: n }))
-})
+watch(
+  [() => props.projectId, () => audioSync.audioEntries.value, activeClip],
+  ([pid, entries, clip]) => {
+    prewarmClipEffectAudio(audioSync.eng, {
+      projectId: pid ?? null,
+      entries,
+      state: audioSync.audioState.value,
+      clip
+    })
+  },
+  { immediate: true }
+)
 
-function resolveSelectedBoneName(ids: readonly string[]): string | null {
-  if (!props.doc || ids.length === 0) return null
-  for (const id of ids) {
-    let cur = props.doc.nodes[id]
-    while (cur) {
-      if (cur.kind === 'group') return cur.name
-      cur = cur.parentId ? props.doc.nodes[cur.parentId] : undefined
-    }
-  }
-  return null
-}
+const boneOptions = computed(() => collectSceneBoneOptions(props.doc, activeClip.value))
 
 watch(
   () => props.selectedIds,
   (ids) => {
-    const boneName = resolveSelectedBoneName(ids)
+    const boneName = resolveSelectedBoneName(props.doc, ids)
     if (!boneName) return
     const match = boneOptions.value.find((b) => b.value.toLowerCase() === boneName.toLowerCase())
     if (match) selectedBone.value = match.value
@@ -187,12 +185,8 @@ watch(
 
 function handleBoneSelect(boneName: string): void {
   selectedBone.value = boneName
-  if (!props.doc) return
-  const lower = boneName.toLowerCase()
-  const match = Object.values(props.doc.nodes).find(
-    (n) => n.kind === 'group' && n.name.toLowerCase() === lower
-  )
-  if (match) emit('selectBoneNode', match.id)
+  const nodeId = findBoneNodeId(props.doc, boneName)
+  if (nodeId) emit('selectBoneNode', nodeId)
 }
 
 function handleCreateClip(): void {

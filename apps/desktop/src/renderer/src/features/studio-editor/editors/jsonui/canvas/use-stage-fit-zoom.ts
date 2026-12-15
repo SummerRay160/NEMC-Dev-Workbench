@@ -1,7 +1,7 @@
 /** 舞台自适应缩放监听：随容器尺寸与场景逻辑分辨率自动计算并节流上报 fitZoom。 */
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import type { JsonUiSceneView } from '../../../../../../../shared/dto/studio-editor'
-import { computeFitZoom } from './canvas-geometry'
+import { computeFitZoom } from './math/canvas-geometry'
 
 export function useStageFitZoom(
   stageRef: Ref<HTMLElement | null>,

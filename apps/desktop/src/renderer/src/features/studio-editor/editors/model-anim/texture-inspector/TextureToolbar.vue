@@ -17,8 +17,8 @@ import {
   ZoomIn,
   ZoomOut
 } from 'lucide-vue-next'
-import type { TexturePixelTool } from '../composables/use-texture-inspector'
-import OpenBlockbenchButton from '../components/OpenBlockbenchButton.vue'
+import type { TexturePixelTool } from '../composables'
+import OpenBlockbenchButton from '../components/popovers/OpenBlockbenchButton.vue'
 
 defineProps<{
   readonly canUndo: boolean

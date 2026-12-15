@@ -2,8 +2,8 @@
 /** 动画控制器状态机 DAG 编辑器：状态节点拖拽、有向跳转边高亮、状态/跳转编辑与实时跳转日志。 */
 import { h, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput, NInputNumber, NSelect, NSwitch, NTag, type SelectOption } from 'naive-ui'
-import { ArrowRightLeft, History, Plus, RotateCcw, StepForward, Trash2 } from 'lucide-vue-next'
+import { NButton, NSelect, NTag, type SelectOption } from 'naive-ui'
+import { ArrowRightLeft, History, Plus, RotateCcw, StepForward } from 'lucide-vue-next'
 import type {
   AnimationClip,
   AnimationController,
@@ -13,16 +13,13 @@ import type {
 import type { ProjectAssetEntry } from '../../../../../../../shared/dto/studio-editor'
 import EmptyState from '../../../../../components/base/EmptyState.vue'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import { collapseTransition } from '../../../../../lib/collapse-transition'
-import {
-  useDagGraphBindings,
-  type TransitionFlashState
-} from '../composables/use-controller-preview'
-import type { MountedControllerAnimFile } from '../composables/use-preview-rig'
+import { useDagGraphBindings, type TransitionFlashState } from './use-controller-preview'
+import type { MountedControllerAnimFile } from '../composables/rig/preview-rig-controller'
 import ControllerContextBar from './ControllerContextBar.vue'
+import ControllerNodeInspector from './ControllerNodeInspector.vue'
 import ControllerTransitionLog from './ControllerTransitionLog.vue'
-import * as dag from './controller-graph-layout'
-import type { DagEdgeModel } from './controller-graph-layout'
+import { formatStateAnimSummary } from './controller-crud'
+import type { DagEdgeModel } from './controller-dag-layout'
 
 const props = withDefaults(
   defineProps<{
@@ -87,6 +84,15 @@ const iconFn = (Icon: Component) => () => h(Icon, { size: 12 })
 const isFlash = (e: DagEdgeModel): boolean =>
   props.lastTransitionFlash?.fromState === e.fromState &&
   props.lastTransitionFlash?.toState === e.toState
+
+function endNodeDrag(name: string, ev: PointerEvent): void {
+  try {
+    ;(ev.currentTarget as HTMLElement | null)?.releasePointerCapture?.(ev.pointerId)
+  } catch {
+    // 忽略未捕获指针释放异常
+  }
+  nodeDrag.end(name)
+}
 </script>
 
 <template>
@@ -209,7 +215,8 @@ const isFlash = (e: DagEdgeModel): boolean =>
           :style="nodeStyle(String(sName))"
           @pointerdown="(ev) => nodeDrag.start(String(sName), ev)"
           @pointermove="nodeDrag.move"
-          @pointerup="nodeDrag.end(String(sName))"
+          @pointerup="(ev) => endNodeDrag(String(sName), ev)"
+          @pointercancel="(ev) => endNodeDrag(String(sName), ev)"
         >
           <div class="sm-head">
             <MarqueeText class="sm-title" :text="String(sName)" />
@@ -217,80 +224,26 @@ const isFlash = (e: DagEdgeModel): boolean =>
               L('initialBadge')
             }}</NTag>
           </div>
-          <MarqueeText class="sm-sub" :text="dag.formatStateAnimSummary(st) || L('noAnimRef')" />
+          <MarqueeText class="sm-sub" :text="formatStateAnimSummary(st) || L('noAnimRef')" />
         </div>
       </div>
     </div>
-    <EmptyState v-else style="padding: 16px" :title="L('emptyTitle')" :description="L('emptyDesc')">
-      <template #action
-        ><NButton size="small" type="primary" @click="handleCreate">{{
-          L('createController')
-        }}</NButton></template
-      >
-    </EmptyState>
+    <div v-else class="sm-empty-wrap">
+      <EmptyState :title="L('emptyTitle')" :description="L('emptyDesc')">
+        <template #action
+          ><NButton size="small" type="primary" @click="handleCreate">{{
+            L('createController')
+          }}</NButton></template
+        >
+      </EmptyState>
+    </div>
 
-    <Transition name="nw-collapse" v-bind="collapseTransition">
-      <div v-if="draft" class="sm-edit">
-        <template v-if="draft.kind === 'state'">
-          <span class="sm-title">{{ L('inspectorStateTitle') }}</span>
-          <NInput
-            v-for="[k, ph, st] in [
-              ['name', 'stateName', 'width: 112px'],
-              ['anims', 'stateAnims', 'flex: 1 1 130px; min-width: 100px']
-            ] as const"
-            :key="k"
-            v-model:value="draft[k]"
-            size="small"
-            :style="st"
-            :placeholder="L(ph)"
-          />
-          <NInputNumber
-            v-model:value="draft.blendTransition"
-            size="small"
-            style="width: 76px"
-            :min="0"
-            :max="5"
-            :step="0.05"
-          />
-          <NSwitch v-model:value="draft.shortestPath" size="small" /><span>{{
-            L('shortestPath')
-          }}</span>
-          <NSwitch v-model:value="draft.makeInitial" size="small" /><span>{{
-            L('setInitial')
-          }}</span>
-        </template>
-        <template v-else>
-          <span class="sm-title">{{ L('inspectorTransitionTitle') }}</span>
-          <NSelect
-            v-for="k in ['fromState', 'toState'] as const"
-            :key="k"
-            v-model:value="draft[k]"
-            size="small"
-            style="width: 112px"
-            :options="stateNames.map((n) => ({ label: n, value: n }))"
-            :consistent-menu-width="false"
-            :disabled="k === 'fromState' && draft.index !== null"
-          />
-          <NInput
-            v-model:value="draft.condition"
-            size="small"
-            style="flex: 1 1 130px; min-width: 100px"
-            :placeholder="L('condition')"
-          />
-        </template>
-        <NButton size="small" type="primary" @click="commitDraft(false)">{{
-          L(draft.kind === 'state' ? 'saveState' : 'saveTransition')
-        }}</NButton>
-        <NButton
-          v-if="dag.canDeleteControllerDraft(activeCtrl, draft)"
-          size="small"
-          quaternary
-          :render-icon="iconFn(Trash2)"
-          @click="commitDraft(true)"
-        />
-        <NButton size="small" quaternary @click="draft = null">{{ L('cancelEdit') }}</NButton>
-      </div>
-    </Transition>
+    <ControllerNodeInspector
+      v-model:draft="draft"
+      :active-ctrl="activeCtrl"
+      :state-names="stateNames"
+      @commit="commitDraft"
+    />
 
     <ControllerTransitionLog v-if="showLog && activeCtrl" :transition-log="transitionLog" />
   </div>
@@ -308,7 +261,6 @@ const isFlash = (e: DagEdgeModel): boolean =>
   color: var(--nw-text-2);
 }
 .sm-bar,
-.sm-edit,
 .sm-head {
   display: flex;
   align-items: center;
@@ -324,15 +276,6 @@ const isFlash = (e: DagEdgeModel): boolean =>
 .sm-bar > * {
   flex-shrink: 0;
 }
-.sm-edit {
-  flex-wrap: wrap;
-  flex-shrink: 0;
-  padding: 6px 8px;
-  background: var(--nw-bg-raised);
-}
-.sm-edit :deep(.n-input-number-input) {
-  font-variant-numeric: tabular-nums;
-}
 .sm-head {
   justify-content: space-between;
   min-width: 0;
@@ -342,11 +285,24 @@ const isFlash = (e: DagEdgeModel): boolean =>
   min-height: 84px;
   overflow: auto;
   background: var(--nw-bg-base);
-}
-.sm-canvas,
-.sm-edit {
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-sm);
+}
+.sm-empty-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sm-empty-wrap :deep(.empty) {
+  padding: 6px 12px;
+  gap: 4px;
+}
+.sm-empty-wrap :deep(.empty__art) {
+  width: 32px;
+  height: 32px;
 }
 .sm-chip,
 .sm-node {

@@ -7,7 +7,7 @@ import {
 } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BEND_CONFIG } from '../composables/rig-physics-helpers'
+import { DEFAULT_BEND_CONFIG } from '../composables'
 import { buildSceneGraphController } from '../rendering'
 import { buildCubeBufferGeometry } from '../rendering/nodes/cube-geometry'
 import type { CubeNode } from '../rendering/nodes/node-types'

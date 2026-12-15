@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { JsonUiSceneNode } from '../../../../../../../shared/dto/studio-editor'
-import { previewNodeRect, type computeAnchorLine, type DragDelta } from './canvas-geometry'
+import { previewNodeRect, type computeAnchorLine, type DragDelta } from './math/canvas-geometry'
 
 type AnchorLine = NonNullable<ReturnType<typeof computeAnchorLine>>
 

@@ -28,7 +28,7 @@ import maEnUS from '../../../../i18n/locales/studio-editor-model-anim.en-US'
 import maZhCN from '../../../../i18n/locales/studio-editor-model-anim.zh-CN'
 import diffModalRaw from '../../agent/modals/AgentCanvasDiffModal.vue?raw'
 import diffStageRaw from '../../agent/modals/AgentCanvasDiffVisualStage.vue?raw'
-import actionBarEndRaw from './components/ModelActionBarEndActions.vue?raw'
+import actionBarEndRaw from './components/popovers/ModelActionBarEndActions.vue?raw'
 import draftBannerRaw from './components/ModelAnimDraftBanner.vue?raw'
 import editorOverlaysRaw from './components/ModelAnimEditorOverlays.vue?raw'
 import saveConfirmRaw from './components/AnimSaveConfirmDialog.vue?raw'
@@ -71,9 +71,23 @@ const apiMocks = vi.hoisted(() => ({
   animDraftApply: vi.fn(async () => ({ kind: 'ok' as const, value: { applied: true } })),
   animDraftDiscard: vi.fn(async () => ({ kind: 'ok' as const, value: { discarded: true } })),
   testingOverview: vi.fn(async () => ({ kind: 'ok' as const, value: { saves: [] } })),
+  animValidateSave: vi.fn(),
   syncMountedAnim: vi.fn(async () => ({ kind: 'ok' as const, value: { synced: true } })),
   modelLoad: vi.fn(),
   loadPreviewRig: vi.fn(),
+  vanillaPlayerAssets: vi.fn(async () => ({
+    kind: 'fail' as const,
+    code: 'not_found',
+    message: 'mock'
+  })),
+  loadRigMeta: vi.fn(async () => ({
+    kind: 'ok' as const,
+    value: { sidecar: null, storageMode: 'memory_only' as const }
+  })),
+  saveRigMeta: vi.fn(async () => ({
+    kind: 'ok' as const,
+    value: { storageMode: 'memory_only' as const }
+  })),
   readProjectText: vi.fn(async () => ({
     kind: 'ok' as const,
     value: {
@@ -102,12 +116,16 @@ vi.mock('../../studio-editor-api', () => ({
     animDraftDiscard: apiMocks.animDraftDiscard,
     testingOverview: apiMocks.testingOverview,
     testingReload: vi.fn(async () => ({ kind: 'ok' as const, value: { reloaded: true } })),
-    animValidateSave: vi.fn(),
+    animValidateSave: apiMocks.animValidateSave,
     syncMountedAnim: apiMocks.syncMountedAnim,
     modelLoad: apiMocks.modelLoad,
     loadPreviewRig: apiMocks.loadPreviewRig,
+    vanillaPlayerAssets: apiMocks.vanillaPlayerAssets,
+    loadRigMeta: apiMocks.loadRigMeta,
+    saveRigMeta: apiMocks.saveRigMeta,
     readProjectText: apiMocks.readProjectText,
     onSceneChanged: vi.fn(() => () => undefined),
+    onExternalChange: vi.fn(() => () => undefined),
     onRendererRpcRequest: apiMocks.onRendererRpcRequest,
     replyRendererRpc: apiMocks.replyRendererRpc
   }
@@ -119,13 +137,18 @@ import {
   pngBytesToAttachment
 } from './model-anim-agent-adapter'
 import { bindWindowRendererRpc } from '../../views/editor-window-rpc'
+import { createWindowAgentAdapter } from '../../agent/adapter'
+import { applyDraftTurnOp } from '../../agent/session/agent-chat-draft'
+import { makeTurnMessage } from '../../agent/session/agent-chat-state'
 import {
   scheduleSyncMainBuffer,
   syncMainBufferIfChanged,
   type MountedSyncTargetState
-} from './composables/mounted-animation-sync'
-import { useMountedAnimation } from './composables/use-mounted-animation'
-import type { AssembledSceneGraph } from './rendering'
+} from './composables/session/mounted-animation-sync'
+import { useModelAnimContext } from './composables/session/use-model-anim-context'
+import { useModelAnimSession } from './composables/session/use-model-anim-session'
+import { useMountedAnimation } from './composables/session/use-mounted-animation'
+import { GpuTextureCache, type AssembledSceneGraph } from './rendering'
 import {
   createDraftGhostOverlay,
   DRAFT_GHOST_OPACITY,
@@ -767,7 +790,12 @@ describe('ModelAnim 草稿/确认弹窗/差异弹窗 Vue SFC 规范、极端文�
       projectId: vueRuntime.ref('proj_1'),
       webglHost: {
         getRenderer: () => null,
-        textureCache: { getOrLoad: vi.fn() } as never
+        ensureRenderer: () => null,
+        textureCache: {
+          getOrLoad: vi.fn(),
+          getOrLoadFromBytes: vi.fn(),
+          setFromRgba: vi.fn(() => new THREE.DataTexture())
+        } as never
       } as never,
       activeContext: vueRuntime.ref(null)
     })
@@ -818,5 +846,487 @@ describe('ModelAnim 草稿/确认弹窗/差异弹窗 Vue SFC 规范、极端文�
         result: expect.objectContaining({ samples: expect.any(Array) })
       })
     )
+  })
+
+  it('回归: external rawText RPC 解码、ensureRenderer 触发、mountedAnimSnapshot 水合、本地剪辑撤销与 draft_applied 不重载模型 (HIGH-04, HIGH-07, HIGH-11, MED-11, MED-17, MED-18)', async () => {
+    apiMocks.replyRendererRpc.mockClear()
+    const ensureRenderer = vi.fn(() => null)
+    const off = bindWindowRendererRpc({
+      windowId: vueRuntime.ref('win_ext'),
+      projectId: vueRuntime.ref('proj_1'),
+      webglHost: {
+        getRenderer: () => null,
+        ensureRenderer,
+        textureCache: { getOrLoad: vi.fn(), getOrLoadFromBytes: vi.fn(async () => null) } as never
+      } as never,
+      activeContext: vueRuntime.ref(null)
+    })
+
+    const extGeo = JSON.stringify({
+      format_version: '1.12.0',
+      'minecraft:geometry': [
+        {
+          description: { identifier: 'geometry.ext_npc', texture_width: 64, texture_height: 64 },
+          bones: [
+            {
+              name: 'sword',
+              pivot: [0, 8, 0],
+              cubes: [{ origin: [-1, 0, -1], size: [2, 8, 2], uv: [0, 0] }]
+            }
+          ]
+        }
+      ]
+    })
+
+    apiMocks.rpcListener?.({
+      requestId: 'rpc_ext_1',
+      windowId: 'win_ext',
+      tabId: 'tab_anim_ext',
+      method: 'model-anim:simulate-physics',
+      params: {
+        tabId: 'tab_anim_ext',
+        mode: 'obb_bounce',
+        boneName: 'sword',
+        startTimeSec: 0,
+        endTimeSec: 0.2,
+        animText: null,
+        sidecarJson: null,
+        previewModel: {
+          kind: 'external',
+          name: 'ext_npc.geo.json',
+          contentHash: 'abc123',
+          rawText: extGeo,
+          fileExt: '.geo.json'
+        }
+      }
+    })
+    apiMocks.rpcListener?.({
+      requestId: 'rpc_cs_1',
+      windowId: 'win_ext',
+      tabId: 'tab_anim_ext',
+      method: 'model-anim:render-contact-sheet',
+      params: {
+        tabId: 'tab_anim_ext',
+        targetMode: 'live',
+        timestamps: [0],
+        views: ['front'],
+        cellWidth: 128,
+        cellHeight: 128,
+        showGuides: false,
+        animText: null,
+        draftAnimText: null,
+        sidecarJson: null,
+        draftSidecarJson: null,
+        previewModel: {
+          kind: 'external',
+          name: 'ext_npc.geo.json',
+          contentHash: 'abc123',
+          rawText: extGeo,
+          fileExt: '.geo.json'
+        },
+        attachments: []
+      }
+    })
+    await new Promise((r) => setTimeout(r, 60))
+    off()
+
+    expect(apiMocks.replyRendererRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'rpc_ext_1',
+        ok: true,
+        result: expect.objectContaining({ samples: expect.any(Array) })
+      })
+    )
+    expect(ensureRenderer).toHaveBeenCalledTimes(1)
+    expect(apiMocks.replyRendererRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'rpc_cs_1',
+        ok: false,
+        errorMessage: 'WebGL renderer unavailable'
+      })
+    )
+
+    // HIGH-07 & MED-17: hydrate mountedAnim from snapshot + local clip undo/redo when mountedKind === 'none'
+    apiMocks.syncMountedAnim.mockClear()
+    const snapText = JSON.stringify({
+      format_version: '1.8.0',
+      animations: { 'animation.hero.snap': { animation_length: 1.5, bones: {} } }
+    })
+    let mountedApi!: ReturnType<typeof useMountedAnimation>
+    const snapRef = vueRuntime.ref<{
+      filePath: string
+      relativePath: string
+      savedText: string
+      currentText: string
+    } | null>({
+      filePath: 'C:/proj/animations/snap.animation.json',
+      relativePath: 'animations/snap.animation.json',
+      savedText: '{}',
+      currentText: snapText
+    })
+    const SnapHost: Component = {
+      setup() {
+        mountedApi = useMountedAnimation({
+          tabId: vueRuntime.ref('tab_snap'),
+          projectId: vueRuntime.ref('p1'),
+          hostAssetKind: vueRuntime.computed(() => 'model' as const),
+          hostRelativePath: vueRuntime.computed(() => 'models/hero.geo.json'),
+          contextAnimations: vueRuntime.computed(() => []),
+          mountedAnimSnapshot: vueRuntime.computed(() => snapRef.value),
+          projectFiles: vueRuntime.ref([]),
+          getTimeline: () => ({
+            clipId: null,
+            currentTime: 0,
+            playing: false,
+            fps: 24,
+            duration: 1,
+            playbackRate: 1,
+            loopMode: 'once'
+          }),
+          updateTimeline: vi.fn()
+        })
+        return () => h('div')
+      }
+    }
+    const ssrWrap: Component = {
+      render: () =>
+        h(naiveUiRuntime.NMessageProvider, null, {
+          default: () => h(naiveUiRuntime.NDialogProvider, null, { default: () => h(SnapHost) })
+        })
+    }
+    await renderToString(createSSRApp(ssrWrap).use(makeTestI18n('zh-CN')))
+    expect(mountedApi.targetFilePath.value).toBe('C:/proj/animations/snap.animation.json')
+    expect(mountedApi.dirty.value).toBe(true)
+    expect(apiMocks.syncMountedAnim).not.toHaveBeenCalled()
+
+    mountedApi.clearTarget()
+    expect(mountedApi.mountedKind.value).toBe('none')
+    const clipA = makeTestClip()
+    mountedApi.commitClips([clipA])
+    expect(mountedApi.hasPendingUnsavedEdits.value).toBe(true)
+    expect(mountedApi.canUndo.value).toBe(true)
+    mountedApi.undo()
+    expect(mountedApi.clips.value.length).toBe(0)
+    expect(mountedApi.canRedo.value).toBe(true)
+    mountedApi.redo()
+    expect(mountedApi.clips.value.length).toBe(1)
+
+    // MED-18 & MED-17 in context + session: draft_applied on model tab must not reload session
+    const listeners: ((ev: { tabId: string; scope?: string; reason: string }) => void)[] = []
+    vi.mocked(studioEditorApi.onSceneChanged).mockImplementation((cb) => {
+      listeners.push(cb as never)
+      return () => undefined
+    })
+    apiMocks.modelLoad.mockResolvedValue({
+      kind: 'ok',
+      value: {
+        tabId: 'tab_model_s',
+        filePath: 'C:/proj/models/hero.geo.json',
+        relativePath: 'models/hero.geo.json',
+        assetKind: 'model',
+        submode: 'animation',
+        text: extGeo,
+        dirty: false,
+        externalChanged: false,
+        canUndo: false,
+        canRedo: false,
+        undoCount: 0,
+        selectedPath: null,
+        context: {
+          formatFlavor: 'bedrock',
+          resolvedModelPath: null,
+          resolvedModelText: null,
+          textures: [],
+          animations: [],
+          controllers: [],
+          entities: []
+        },
+        mountedAnim: null
+      }
+    })
+    const texCache = new GpuTextureCache()
+    let ctxApi!: ReturnType<typeof useModelAnimContext>
+    const SessionHost: Component = {
+      setup() {
+        const tabId = vueRuntime.ref('tab_model_s')
+        const projectId = vueRuntime.ref<string | null>('p1')
+        const submode = vueRuntime.ref<'model' | 'animation' | 'texture_inspector'>('animation')
+        const session = useModelAnimSession({
+          tabId,
+          projectId,
+          initialSubmode: submode,
+          textureCache: texCache
+        })
+        ctxApi = useModelAnimContext({
+          tabId,
+          projectId,
+          projectFiles: vueRuntime.ref([]),
+          activeFilePath: vueRuntime.ref('C:/proj/models/hero.geo.json'),
+          session,
+          webglHost: {
+            textureCache: texCache,
+            getTabState: () => ({
+              timeline: {
+                clipId: null,
+                playing: false,
+                currentTime: 0,
+                duration: 1,
+                fps: 24,
+                playbackRate: 1,
+                loopMode: 'once'
+              }
+            }),
+            setTabState: vi.fn()
+          } as never
+        })
+        return () => h('div')
+      }
+    }
+    const appWrap: Component = {
+      render: () =>
+        h(naiveUiRuntime.NMessageProvider, null, {
+          default: () => h(naiveUiRuntime.NDialogProvider, null, { default: () => h(SessionHost) })
+        })
+    }
+    await renderToString(createSSRApp(appWrap).use(makeTestI18n('zh-CN')))
+    await new Promise((r) => setTimeout(r, 20))
+    const loadCallsAfterInit = apiMocks.modelLoad.mock.calls.length
+    expect(loadCallsAfterInit).toBeGreaterThan(0)
+    listeners.forEach((fn) => fn({ tabId: 'tab_model_s', scope: 'scene', reason: 'draft_applied' }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(apiMocks.modelLoad.mock.calls.length).toBe(loadCallsAfterInit)
+
+    await ctxApi.commitClips([clipA])
+    expect(ctxApi.dirty.value).toBe(true)
+    expect(ctxApi.canUndo.value).toBe(true)
+    await ctxApi.undo()
+    expect(ctxApi.effectiveClips.value.length).toBe(0)
+    texCache.dispose()
+  })
+
+  it('回归: animValidateSave 失败/未保存时中止直存并弹出错误或警告反馈', async () => {
+    const i18n = makeTestI18n('zh-CN')
+    const msgSpy = { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
+    const directSave = vi.fn(async () => undefined)
+    let exposed: { openValidatedSave: () => Promise<void> } | null = null
+    const confirmStub = { name: 'AnimSaveConfirmDialog' }
+
+    const overlaysComp = await compileTestSfc(editorOverlaysRaw, 'ModelAnimEditorOverlays.vue', {
+      'vue-i18n': {
+        useI18n: () => ({
+          t: (k: string, p?: Record<string, unknown>) => i18n.global.t(k, p ?? {})
+        })
+      },
+      'naive-ui': { ...naiveUiRuntime, useMessage: () => msgSpy },
+      '../../../../../composables/use-confirm': { useConfirm: () => vi.fn(async () => true) },
+      '../../../../../composables/use-request': {
+        useRequest: () => ({
+          failureText: (r: { kind: string; message?: string }) =>
+            r.kind === 'err' ? (r.message ?? '请求失败') : ''
+        })
+      },
+      '../../../agent/modals': {
+        AgentCanvasDiffModal: { name: 'AgentCanvasDiffModal' }
+      },
+      '../../../agent/adapter': {},
+      '../physics': { PhysicsSimDrawer: { name: 'PhysicsSimDrawer' } },
+      '../rig': { RigSetupDrawer: { name: 'RigSetupDrawer' } },
+      './AnimSaveConfirmDialog.vue': confirmStub
+    })
+
+    const overlaysSfc = overlaysComp as {
+      setup?: (
+        p: Record<string, unknown>,
+        c: {
+          expose: (e: unknown) => void
+          emit: (...args: unknown[]) => void
+          slots: Record<string, unknown>
+          attrs: Record<string, unknown>
+        }
+      ) => (_ctx?: unknown, _cache?: unknown[]) => { children?: unknown[] }
+    }
+    const scope = vueRuntime.effectScope()
+    const renderFn = scope.run(() =>
+      overlaysSfc.setup!(
+        {
+          placement: 'floating',
+          tabId: 'tab_ma',
+          projectId: 'proj_1',
+          rigDrawerFloating: false,
+          canSaveValidated: true,
+          onDirectSave: directSave,
+          ext: {
+            rigDrawerOpen: vueRuntime.ref(false),
+            physicsDrawerOpen: vueRuntime.ref(false),
+            physicsDrawerFloating: vueRuntime.ref(false),
+            rigDrawerProps: vueRuntime.ref({}),
+            rigDrawerEvents: {},
+            physicsDrawerProps: vueRuntime.ref({}),
+            physicsDrawerEvents: {}
+          }
+        },
+        {
+          expose: (e) => {
+            exposed = e as typeof exposed
+          },
+          emit: vi.fn(),
+          slots: {},
+          attrs: {}
+        }
+      )
+    )!
+
+    const cache: unknown[] = []
+    const findConfirmProps = () => {
+      const root = renderFn({}, cache)
+      const nodes = (Array.isArray(root.children) ? root.children : [root]) as Array<{
+        type?: unknown
+        props?: Record<string, unknown>
+      }>
+      return nodes.find((n) => n?.type === confirmStub)?.props as
+        | {
+            show: boolean
+            validation: AnimValidateSaveResult | null
+            onConfirm?: (opts: { includeDraft: boolean; mcdkSaveId?: string }) => Promise<void>
+          }
+        | undefined
+    }
+
+    // 1. 预校验 RPC 失败 -> 错误提示且绝不回落到 onDirectSave
+    apiMocks.animValidateSave.mockResolvedValueOnce({
+      kind: 'err',
+      code: 'ipc_error',
+      message: '校验通道失败'
+    })
+    await exposed!.openValidatedSave()
+    expect(msgSpy.error).toHaveBeenCalledWith('校验通道失败')
+    expect(directSave).not.toHaveBeenCalled()
+
+    // 2. 预校验通过 -> 确认阶段 RPC 失败与 saved:false 均不误报保存成功
+    const dryValidation: AnimValidateSaveResult = {
+      tabId: 'tab_ma',
+      validated: true,
+      readyToSave: true,
+      saved: false,
+      pendingDraft: false,
+      filesToWrite: ['animations/hero.animation.json'],
+      issues: [],
+      mcdkReloadTriggered: false
+    }
+    apiMocks.animValidateSave.mockResolvedValueOnce({ kind: 'ok', value: dryValidation })
+    await exposed!.openValidatedSave()
+    expect(findConfirmProps()?.show).toBe(true)
+
+    apiMocks.animValidateSave.mockResolvedValueOnce({
+      kind: 'err',
+      code: 'io_error',
+      message: '磁盘只读'
+    })
+    await findConfirmProps()?.onConfirm?.({ includeDraft: false })
+    expect(msgSpy.error).toHaveBeenCalledWith('磁盘只读')
+    expect(msgSpy.success).not.toHaveBeenCalled()
+
+    const blockedValidation: AnimValidateSaveResult = {
+      ...dryValidation,
+      readyToSave: false,
+      issues: [{ severity: 'error', code: 'invalid_clip', message: 'broken' }]
+    }
+    apiMocks.animValidateSave.mockResolvedValueOnce({ kind: 'ok', value: blockedValidation })
+    await findConfirmProps()?.onConfirm?.({ includeDraft: false })
+    expect(findConfirmProps()?.validation).toEqual(blockedValidation)
+    expect(msgSpy.warning).toHaveBeenCalledTimes(1)
+    expect(msgSpy.success).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('回归: 后台 model_anim 标签渲染离屏草稿对比快照且 applyDraftTurnOp 在点击时刷新 baseChanged', async () => {
+    const renderShots = vi.fn(async () => ({
+      before: { dataUrl: 'data:image/png;base64,LIVE', width: 64, height: 64, propsByPath: {} },
+      after: { dataUrl: 'data:image/png;base64,DRAFT', width: 64, height: 64, propsByPath: {} }
+    }))
+    const winAdapter = createWindowAgentAdapter({
+      fallback: {
+        domain: 'workspace',
+        supportsCheckpoint: false,
+        supportsCapture: false,
+        supportsDraft: false,
+        supportsVisualDiff: false,
+        projectId: () => 'proj_1',
+        tabId: () => 'tab_ui_active',
+        buildContextSummary: () => '',
+        mentionItems: () => [],
+        diagnostics: () => [],
+        selectedNodeInfo: () => null
+      },
+      active: () => null,
+      domain: () => 'jsonui',
+      openTabs: () => [
+        {
+          tabId: 'tab_ma_bg',
+          kind: 'model_anim',
+          projectId: 'proj_1',
+          projectName: 'Proj',
+          title: 'hero.geo.json',
+          filePath: 'models/hero.geo.json',
+          relativePath: 'models/hero.geo.json',
+          dirty: false,
+          externalChanged: false,
+          canUndo: false,
+          canRedo: false,
+          undoCount: 0
+        }
+      ],
+      renderModelAnimSnapshots: renderShots
+    })
+
+    const cmp = await winAdapter.fetchDraftComparison?.('tab_ma_bg')
+    expect(renderShots).toHaveBeenCalledTimes(1)
+    expect(cmp?.before.dataUrl).toBe('data:image/png;base64,LIVE')
+    expect(cmp?.after.dataUrl).toBe('data:image/png;base64,DRAFT')
+
+    // 回合结束时 baseChanged 为 false，随后用户点击应用前基础文档发生变化
+    apiMocks.animDraftPreview.mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        tabId: 'tab_ma_bg',
+        hasDraft: true,
+        draftId: 'anim_dr_2',
+        draftLabel: 'PoseIK',
+        createdAt: 2000,
+        baseChanged: true,
+        targetSource: 'mounted_anim',
+        mountedFilePath: 'animations/hero.animation.json',
+        baseAnimText: '{}',
+        draftAnimText: '{}',
+        baseSidecarJson: null,
+        draftSidecarJson: null,
+        summary: {
+          affectedClips: [],
+          affectedBones: [],
+          keyframeDelta: 0,
+          trackDelta: 0,
+          hasSidecarChanges: false
+        },
+        diffs: []
+      }
+    })
+    const msg = makeTurnMessage({
+      id: 'm_bg_apply',
+      role: 'assistant',
+      text: 'ready',
+      attachments: [],
+      tabId: 'tab_ma_bg',
+      checkpointId: null,
+      beforeSnapshot: null,
+      streaming: false
+    })
+    msg.draftPending = true
+    msg.draftBaseChanged = false
+    const confirmOverwrite = vi.fn(async () => false)
+    const outcome = await applyDraftTurnOp(msg, winAdapter, confirmOverwrite)
+    expect(confirmOverwrite).toHaveBeenCalledTimes(1)
+    expect(msg.draftBaseChanged).toBe(true)
+    expect(msg.draftId).toBe('anim_dr_2')
+    expect(outcome).toBe('cancelled')
   })
 })

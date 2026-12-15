@@ -15,7 +15,7 @@ import { collapseTransition } from '../../../../../lib/collapse-transition'
 import {
   resolveEffectiveDeformationMode,
   resolveEffectiveTorsoSplitMode
-} from '../composables/rig-physics-helpers'
+} from '../composables/rig/rig-sidecar-codec'
 import { RIG_BEND_SLIDERS } from './rig-drawer-constants'
 
 const props = withDefaults(
@@ -87,7 +87,7 @@ function toggleTorsoSplit(splitTorso: boolean): void {
       }}</span>
       <NButton
         v-if="canSwitchToAnimMode"
-        size="tiny"
+        size="small"
         secondary
         type="warning"
         class="rig-card__switch-btn"
@@ -150,7 +150,7 @@ function toggleTorsoSplit(splitTorso: boolean): void {
         </NTab>
       </NTabs>
     </div>
-    <NButton size="tiny" quaternary class="rig-adv-btn" @click="advancedOpen = !advancedOpen">
+    <NButton size="small" quaternary class="rig-adv-btn" @click="advancedOpen = !advancedOpen">
       <template #icon>
         <ChevronRight :size="12" class="rig-adv-btn__chev" :class="{ 'is-open': advancedOpen }" />
       </template>

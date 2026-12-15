@@ -1,0 +1,12 @@
+/** 模型与动作会话、上下文路由、挂载动作、草稿协同与纹理注册表模块出口。 */
+export * from './model-anim-meta-sync'
+export * from './model-anim-rpc-context'
+export * from './mounted-animation-sync'
+export * from './scene-codec-bridge'
+export * from './session-texture-ingest'
+export * from './session-texture-registry'
+export * from './use-model-anim-context'
+export * from './use-model-anim-draft'
+export * from './use-model-anim-session'
+export * from './use-mounted-animation'
+export * from './use-texture-inspector'

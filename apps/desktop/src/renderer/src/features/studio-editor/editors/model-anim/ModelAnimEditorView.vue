@@ -16,24 +16,22 @@ import ModelAnimDraftBanner from './components/ModelAnimDraftBanner.vue'
 import ModelAnimEditorOverlays from './components/ModelAnimEditorOverlays.vue'
 import ModelStatusFooter from './components/ModelStatusFooter.vue'
 import ModelViewportCanvas from './components/ModelViewportCanvas.vue'
-import { useAnimLayers } from './composables/use-anim-layers'
-import { useBlockbenchOpen } from './composables/use-blockbench-open'
-import { useControllerPreview } from './composables/use-controller-preview'
-import { useModelAnimContext } from './composables/use-model-anim-context'
-import {
-  useModelAnimDockSync,
-  useModelAnimViewBindings
-} from './composables/use-model-anim-dock-sync'
-import { useModelAnimDraft } from './composables/use-model-anim-draft'
-import { useModelAnimSession } from './composables/use-model-anim-session'
-import { useModelAnimViewActions } from './composables/use-model-anim-view-actions'
-import { useModelAnimViewport } from './composables/use-model-anim-viewport'
 import {
   createPhysicsViewportBridge,
   createRigPhysicsForEditor,
   createViewportExtensionsInput,
+  useAnimLayers,
+  useBlockbenchOpen,
+  useModelAnimContext,
+  useModelAnimDockSync,
+  useModelAnimDraft,
+  useModelAnimSession,
+  useModelAnimViewActions,
+  useModelAnimViewBindings,
+  useModelAnimViewport,
   useModelAnimWorkbenchExtensions
-} from './composables/use-model-anim-workbench-extensions'
+} from './composables'
+import { useControllerPreview } from './state-machine'
 import {
   createWebGLRendererHost,
   STUDIO_WEBGL_HOST_KEY,

@@ -12,7 +12,7 @@ import {
   syncReferenceVideoElement,
   type ViewportSlotRect
 } from '../viewport'
-import type { MarqueeOverlayBox } from '../composables/viewport-pointer-controller'
+import type { MarqueeOverlayBox } from '../composables'
 import EmptyViewportGuide from './EmptyViewportGuide.vue'
 
 const props = withDefaults(

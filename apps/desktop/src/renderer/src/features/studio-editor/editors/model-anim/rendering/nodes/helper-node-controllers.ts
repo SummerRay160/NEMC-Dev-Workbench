@@ -1,4 +1,5 @@
 /** 辅助 3D 节点控制器：Locator、NullObject、TextureMesh 与 BoundingBox。 */
+import { DEG_TO_RAD } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import type {
   BoundingBoxNode,
@@ -9,8 +10,6 @@ import type {
   Vec3
 } from './node-types'
 import { buildTextureMeshGeometry } from './texture-mesh-geometry'
-
-const DEG_TO_RAD = Math.PI / 180
 
 function createLocatorCrosshairTexture(): THREE.DataTexture {
   const size = 16

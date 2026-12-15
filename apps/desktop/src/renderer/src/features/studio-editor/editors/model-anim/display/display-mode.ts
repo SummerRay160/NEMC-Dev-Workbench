@@ -1,4 +1,5 @@
 /** 双端 9 槽位 Display Mode、程序化 MIT 参考人偶、多模型挂件装配与 1P/3P 分屏预览。 */
+import { DEG_TO_RAD } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import { buildCubeBufferGeometry } from '../rendering/nodes/cube-geometry'
 import type { CubeNode } from '../rendering/nodes/node-types'
@@ -12,8 +13,6 @@ import type {
   Vec3Tuple,
   ViewportRenderPass
 } from '../rendering/types'
-
-const DEG_TO_RAD = Math.PI / 180
 
 export const DISPLAY_SLOT_IDS: readonly DisplaySlotId[] = [
   'thirdperson_righthand',
@@ -284,21 +283,22 @@ export function buildProceduralMannequin(
 export function buildDisplaySlotReferenceProp(slot: DisplaySlotId): THREE.Group {
   const group = new THREE.Group()
   group.name = `display_prop_${slot}`
-  const mat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 })
+  const makeMat = () =>
+    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 })
   if (slot === 'gui') {
     const plane = new THREE.EdgesGeometry(new THREE.BoxGeometry(16, 16, 0.2))
-    group.add(new THREE.LineSegments(plane, mat))
+    group.add(new THREE.LineSegments(plane, makeMat()))
   } else if (slot === 'fixed') {
     const frame = new THREE.EdgesGeometry(new THREE.BoxGeometry(12, 12, 1))
-    group.add(new THREE.LineSegments(frame, mat))
+    group.add(new THREE.LineSegments(frame, makeMat()))
   } else if (slot === 'on_shelf') {
     const shelf = new THREE.EdgesGeometry(new THREE.BoxGeometry(16, 4, 8))
-    const lines = new THREE.LineSegments(shelf, mat)
+    const lines = new THREE.LineSegments(shelf, makeMat())
     lines.position.set(0, -4, 0)
     group.add(lines)
   } else if (slot === 'ground') {
     const base = new THREE.EdgesGeometry(new THREE.BoxGeometry(16, 0.2, 16))
-    group.add(new THREE.LineSegments(base, mat))
+    group.add(new THREE.LineSegments(base, makeMat()))
   }
   return group
 }

@@ -1,7 +1,7 @@
 /** 画布右键重叠图层菜单辅助：固定每页 10 项分页与复用节点树预览卡的展示节点转换。 */
 import type { JsonUiSceneNode } from '../../../../../../../shared/dto/studio-editor'
 import type { TreeDisplayNode } from '../tree/tree-display'
-import type { HitCandidate } from './canvas-hit-test'
+import type { HitCandidate } from './math/canvas-hit-test'
 
 export const LAYER_MENU_PAGE_SIZE = 10
 

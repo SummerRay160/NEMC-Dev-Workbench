@@ -71,7 +71,10 @@ import {
   type DockLayoutFactoryOptions,
   type DockLayoutState
 } from '../../dock/use-dock-layout'
-import { extractModelNameHints, rankTextureCandidates } from './components/texture-match-rank'
+import {
+  extractModelNameHints,
+  rankTextureCandidates
+} from './components/texture/texture-match-rank'
 import {
   addSceneNode,
   batchSetNodesLocked,
@@ -80,6 +83,7 @@ import {
   duplicateSceneNodes,
   filterOutlinerTree,
   flattenOutlinerTree,
+  isVirtualOutlinerNode,
   renameSceneNode,
   resolveRangeSelection,
   toggleSceneNodeLocked,
@@ -87,27 +91,23 @@ import {
 } from './components/outliner-ops'
 import {
   applyEvaluatedPosesToGraph,
-  collectClipMolangVars,
-  evaluateClipPoses
-} from './composables/animation-pose-eval'
-import { createModelAnimAgentAdapter, pngBytesToAttachment } from './model-anim-agent-adapter'
-import {
   assignTextureToCube,
+  collectClipMolangVars,
+  createViewportRuntimeContext,
   decodeDataImageUri,
+  disposeViewportRuntime,
   ensureTextureInDoc,
+  evaluateClipPoses,
+  rebuildRuntimeSceneGraph,
   resolveEmbeddedTextureSource
-} from './composables/session-texture-helpers'
+} from './composables'
+import { createModelAnimAgentAdapter, pngBytesToAttachment } from './model-anim-agent-adapter'
 import { buildSceneGraphController } from './rendering'
 import {
   hitTestUvCanvasFace,
   drawUvPreviewCanvas,
   resolveBoundTextureChips
-} from './components/uv-canvas-draw'
-import {
-  createViewportRuntimeContext,
-  disposeViewportRuntime,
-  rebuildRuntimeSceneGraph
-} from './composables/viewport-scene-runtime'
+} from './components/texture/uv-canvas-draw'
 import type { PerTab3DState } from './rendering/types'
 import {
   cropCenterSquareRgba,
@@ -116,7 +116,7 @@ import {
   parseNineSliceJson,
   parsePbrTextureSet,
   serializeNineSliceJson
-} from './texture-inspector/texture-sidecar-helpers'
+} from './texture-inspector/texture-sidecar-ops'
 import {
   createStarterClip,
   makeDefaultKeyframe,
@@ -125,20 +125,20 @@ import {
   upsertKeyframeOnClip
 } from './timeline/timeline-ops'
 import modelActionBarSource from './components/ModelActionBar.vue?raw'
-import modelActionBarEndActionsSource from './components/ModelActionBarEndActions.vue?raw'
+import modelActionBarEndActionsSource from './components/popovers/ModelActionBarEndActions.vue?raw'
 import modelAnimEditorOverlaysSource from './components/ModelAnimEditorOverlays.vue?raw'
 import modelAnimDockSlotSource from './components/ModelAnimDockSlot.vue?raw'
 import modelAnimOverlayPopoverSource from './components/ModelAnimOverlayPopover.vue?raw'
-import modelViewportOptionsPopoverSource from './components/ModelViewportOptionsPopover.vue?raw'
-import useModelAnimDockSyncSource from './composables/use-model-anim-dock-sync.ts?raw'
-import modelExportMenuSource from './components/ModelExportMenu.vue?raw'
-import previewRigPopoverSource from './components/PreviewRigPopover.vue?raw'
+import modelViewportOptionsPopoverSource from './components/popovers/ModelViewportOptionsPopover.vue?raw'
+import useModelAnimDockSyncSource from './composables/viewport-runtime/use-model-anim-dock-sync.ts?raw'
+import modelExportMenuSource from './components/popovers/ModelExportMenu.vue?raw'
+import previewRigPopoverSource from './components/popovers/PreviewRigPopover.vue?raw'
 import emptyViewportGuideSource from './components/EmptyViewportGuide.vue?raw'
 import modelViewportCanvasSource from './components/ModelViewportCanvas.vue?raw'
-import rigAttachmentsSectionSource from './components/RigAttachmentsSection.vue?raw'
-import modelOutlinerPanelSource from './components/ModelOutlinerPanel.vue?raw'
-import modelOutlinerRowSource from './components/ModelOutlinerRow.vue?raw'
-import modelTextureListTabSource from './components/ModelTextureListTab.vue?raw'
+import rigAttachmentsSectionSource from './components/outliner/RigAttachmentsSection.vue?raw'
+import modelOutlinerPanelSource from './components/outliner/ModelOutlinerPanel.vue?raw'
+import modelOutlinerRowSource from './components/outliner/ModelOutlinerRow.vue?raw'
+import modelTextureListTabSource from './components/texture/ModelTextureListTab.vue?raw'
 import modelStatusFooterSource from './components/ModelStatusFooter.vue?raw'
 import inspectorMultiSelectBarSource from './inspector/InspectorMultiSelectBar.vue?raw'
 import inspectorTransformSectionSource from './inspector/InspectorTransformSection.vue?raw'
@@ -146,14 +146,22 @@ import inspectorUvSectionSource from './inspector/InspectorUvSection.vue?raw'
 import modelInspectorPanelSource from './inspector/ModelInspectorPanel.vue?raw'
 import animationTimelinePanelSource from './timeline/AnimationTimelinePanel.vue?raw'
 import timelineTransportBarSource from './timeline/TimelineTransportBar.vue?raw'
-import createAnimationDialogSource from './timeline/CreateAnimationDialog.vue?raw'
+import createAnimationDialogSource from './timeline/dope-sheet/CreateAnimationDialog.vue?raw'
 import controllerContextBarSource from './state-machine/ControllerContextBar.vue?raw'
 import controllerTransitionLogSource from './state-machine/ControllerTransitionLog.vue?raw'
 import controllerGraphCanvasSource from './state-machine/ControllerGraphCanvas.vue?raw'
+import controllerNodeInspectorSource from './state-machine/ControllerNodeInspector.vue?raw'
 import modelAnimEditorViewSource from './ModelAnimEditorView.vue?raw'
 import timelineBodyHostSource from './timeline/TimelineBodyHost.vue?raw'
 import timelineModeHeaderSource from './timeline/TimelineModeHeader.vue?raw'
-import openBlockbenchButtonSource from './components/OpenBlockbenchButton.vue?raw'
+import animEfficiencyBarSource from './timeline/AnimEfficiencyBar.vue?raw'
+import timelineKeyframeEditorSource from './timeline/dope-sheet/TimelineKeyframeEditor.vue?raw'
+import combatExportDialogSource from './timeline/effects/CombatExportDialog.vue?raw'
+import combatFrameTrackSource from './timeline/effects/CombatFrameTrack.vue?raw'
+import modelSpacePopoverSource from './components/popovers/ModelSpacePopover.vue?raw'
+import modelTextureUvPanelSource from './components/texture/ModelTextureUvPanel.vue?raw'
+import jsonUiEditorViewSource from '../jsonui/JsonUiEditorView.vue?raw'
+import openBlockbenchButtonSource from './components/popovers/OpenBlockbenchButton.vue?raw'
 import textureToolbarSource from './texture-inspector/TextureToolbar.vue?raw'
 import textureInspectorSource from './texture-inspector/TextureInspectorView.vue?raw'
 import rigSetupDrawerSource from './rig/RigSetupDrawer.vue?raw'
@@ -166,10 +174,9 @@ import inspectorRigSummarySource from './rig/InspectorRigSummary.vue?raw'
 import * as useRigDrawerDragMod from './rig/use-rig-drawer-drag'
 import * as rigDrawerConstants from './rig/rig-drawer-constants'
 import { collapseTransition } from '../../../../lib/collapse-transition'
-import * as rigPhysicsHelpers from './composables/rig-physics-helpers'
-import { useBlockbenchOpen } from './composables/use-blockbench-open'
-import { useControllerPreview } from './composables/use-controller-preview'
-import { useModelAnimSession } from './composables/use-model-anim-session'
+import * as rigPhysicsHelpers from './composables/rig/rig-sidecar-codec'
+import { useBlockbenchOpen, useModelAnimSession } from './composables'
+import { useControllerPreview } from './state-machine/use-controller-preview'
 import { GpuTextureCache } from './rendering/gpu-texture-cache'
 import modelAnimZhCN from '../../../../i18n/locales/studio-editor-model-anim.zh-CN'
 import modelAnimEnUS from '../../../../i18n/locales/studio-editor-model-anim.en-US'
@@ -217,6 +224,36 @@ describe('outliner-ops', () => {
 
     const deleted = deleteSceneNode(batchLock, gRes!.addedId)
     expect(Object.keys(deleted.nodes)).toHaveLength(0)
+
+    // 选中骨骼 group 时允许在其下创建嵌套子骨骼；未展开单段弯折的只读模型不得误标为虚拟骨骼
+    const parentGroup = addSceneNode(baseDoc, profile, { kind: 'group', selectedId: null })!
+    const nestedGroup = addSceneNode(parentGroup.doc, profile, {
+      kind: 'group',
+      selectedId: parentGroup.addedId
+    })!
+    expect(nestedGroup.doc.nodes[nestedGroup.addedId]?.parentId).toBe(parentGroup.addedId)
+
+    const rigDoc = engineRuntime.buildProceduralPlayerRigDocument('steve')
+    const chestNode = Object.values(rigDoc.nodes).find((n) => n.name === 'body')
+    expect(
+      isVirtualOutlinerNode(rigDoc, {
+        id: chestNode?.id ?? 'pelvis',
+        name: 'pelvis',
+        kind: 'group'
+      })
+    ).toBe(false)
+    const waistRes = engineRuntime.expandSingleSegmentBendRig(
+      rigDoc,
+      engineRuntime.inferRigPhysicsMeta(rigDoc),
+      {
+        enabled: true,
+        splitTorso: true,
+        torsoSplitMode: 'three_seg'
+      }
+    )
+    expect(
+      isVirtualOutlinerNode(waistRes.doc, { id: 'pelvis', name: 'pelvis', kind: 'group' })
+    ).toBe(true)
   })
 })
 
@@ -1039,6 +1076,48 @@ describe('useBlockbenchOpen & OpenBlockbenchButton', () => {
     expect(Object.keys(modelAnimZhCN.attachments)).toEqual(Object.keys(modelAnimEnUS.attachments))
     expect(Object.keys(modelAnimZhCN.mountedAnim)).toEqual(Object.keys(modelAnimEnUS.mountedAnim))
     expect(Object.keys(controllerZhCN.controller)).toEqual(Object.keys(controllerEnUS.controller))
+
+    // 分段切换条样式、时间轴页签自适应、指针取消释放、无障碍标签、战斗问题 i18n 与控件尺寸统一回归校验
+    expect(timelineModeHeaderSource).toMatch(/\.tl-host__head\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(timelineModeHeaderSource).toMatch(/\.tl-host__tabs\s*\{[^}]*width:\s*auto/)
+    expect(timelineModeHeaderSource).toMatch(/\.tl-host__tabs\s*\{[^}]*max-width:\s*100%/)
+    expect(timelineModeHeaderSource).toMatch(/\.tl-host__tabs\s*\{[^}]*flex-shrink:\s*0/)
+    expect(timelineModeHeaderSource).toMatch(/\.tl-host__meta\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(timelineModeHeaderSource).toMatch(
+      /\.tl-host__meta\s*\{[^}]*justify-content:\s*flex-start/
+    )
+    expect(timelineModeHeaderSource).not.toMatch(
+      /\.tl-host__meta\s*\{[^}]*justify-content:\s*flex-end/
+    )
+    expect(timelineModeHeaderSource).not.toMatch(/\.tl-host__meta\s*\{[^}]*overflow-x:\s*auto/)
+    for (const segSrc of [
+      animEfficiencyBarSource,
+      modelSpacePopoverSource,
+      combatExportDialogSource
+    ]) {
+      expect(segSrc).toContain('--nw-segment-inset')
+    }
+    expect(controllerGraphCanvasSource).toContain('@pointercancel=')
+    expect(combatFrameTrackSource).toContain('@pointercancel=')
+    expect(timelineKeyframeEditorSource).toContain('@pointercancel=')
+    expect(controllerNodeInspectorSource).toContain(':aria-label=')
+    expect(combatExportDialogSource).toContain('combatIssue')
+    expect(combatFrameTrackSource).toContain('combatIssue')
+    expect(animEfficiencyBarSource).toContain("emit('previewTween', 0)")
+    expect(animEfficiencyBarSource).not.toContain('readonly currentTime')
+    expect(jsonUiEditorViewSource).toContain('var(--nw-h-sm)')
+    expect(modelTextureUvPanelSource).toContain('item.tex.id')
+    expect(modelTextureListTabSource).toContain('item.textureRef')
+
+    const studioVueModules = import.meta.glob('../../**/*.vue', {
+      query: '?raw',
+      import: 'default',
+      eager: true
+    }) as Record<string, string>
+    expect(Object.keys(studioVueModules).length).toBeGreaterThan(0)
+    for (const [file, content] of Object.entries(studioVueModules)) {
+      expect(content, file).not.toMatch(/size=["']tiny["']|size:\s*["']tiny["']/)
+    }
   })
 
   it('drives stepControllerRuntime + Hermite blend_transition + movingGround via autoMatchControllerShortNames and useControllerPreview', () => {
@@ -1264,7 +1343,9 @@ async function compileRigSfc(
     './rig-drawer-constants': rigDrawerConstants,
     './rig-types': {},
     '../../../../../lib/collapse-transition': { collapseTransition },
-    '../composables/rig-physics-helpers': rigPhysicsHelpers,
+    '../composables': rigPhysicsHelpers,
+    '../composables/ik/ik-pose-reset': {},
+    '../composables/rig/rig-sidecar-codec': rigPhysicsHelpers,
     ...extraModules
   }
   const factory = new Function('__req', transformed) as (req: (id: string) => unknown) => Component

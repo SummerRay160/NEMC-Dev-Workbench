@@ -18,19 +18,19 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 import toolsEnUS from '../../../../../i18n/locales/studio-editor-model-anim-tools.en-US'
 import toolsZhCN from '../../../../../i18n/locales/studio-editor-model-anim-tools.zh-CN'
-import { DEFAULT_BEND_CONFIG } from '../composables/rig-physics-helpers'
-import { createMotionTrailOverlayHook } from '../composables/pointer-overlay-hook'
-import { buildLimitConeObject, isBoneNearLimit } from './ik-rig-builders'
+import { DEFAULT_BEND_CONFIG } from '../composables/rig/rig-sidecar-codec'
+import { createMotionTrailOverlayHook } from '../composables/pointer/pointer-overlay-hook'
+import { buildLimitConeObject, isBoneNearLimit } from './ik/ik-rig-builders'
 import { createDraftGhostOverlay } from './draft-ghost-overlay'
 import {
   finishPointerSession,
   resolvePointerDragMode,
   type DragSessionState,
   type PointerSessionHost
-} from '../composables/pointer-session-ops'
-import { useAnimLayers } from '../composables/use-anim-layers'
-import { createViewportOverlayRuntime } from '../composables/viewport-overlay-runtime'
-import { tryIncrementalScenePatch } from '../composables/viewport-scene-diff'
+} from '../composables/pointer/pointer-session-ops'
+import { useAnimLayers } from '../composables/timeline/use-anim-layers'
+import { createViewportOverlayRuntime } from '../composables/viewport-eval/viewport-overlay-runtime'
+import { tryIncrementalScenePatch } from '../composables/viewport-eval/scene-diff-apply'
 import { CustomTransformGizmo } from '../gizmo'
 import { buildSceneGraphController } from '../rendering'
 import { createViewportMaterialFactory } from '../rendering/shaders'
@@ -701,7 +701,7 @@ describe('use-anim-layers, pointer-overlay-hook, pointer-session-ops & viewport-
       getClipId: () => 'clip_swing',
       getVars: () => ({}),
       onPreviewClips: (next) => {
-        curClips = next
+        if (next) curClips = next
       },
       onCommitClips: (next) => {
         committed.push(next)

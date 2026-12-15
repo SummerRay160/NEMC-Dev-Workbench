@@ -1,10 +1,8 @@
 /** 纯 Three.js 主视口骨骼挂件装配与增量变换同步：零 IPC/API 依赖，可供离屏渲染直接复用。 */
-import { getFormatProfile, type SceneDocument } from '@workbench/mc-model-anim-engine'
+import { DEG_TO_RAD, getFormatProfile, type SceneDocument } from '@workbench/mc-model-anim-engine'
 import * as THREE from 'three'
 import { buildSceneGraphController, type AssembledSceneGraph } from './nodes'
 import type { DisplaySlotId, Vec3Tuple, ViewportMode } from './types'
-
-const DEG_TO_RAD = Math.PI / 180
 
 export interface AttachmentEntry {
   readonly id: string

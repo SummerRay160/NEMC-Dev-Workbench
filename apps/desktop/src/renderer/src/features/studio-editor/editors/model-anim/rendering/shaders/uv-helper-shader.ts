@@ -9,7 +9,7 @@ import {
   GLSL3_CLIPPING_VERT_PARS,
   GLSL3_HIGHLIGHT_APPLY_FN,
   GLSL3_MC_LIGHTING_FN
-} from './shader-common'
+} from './shader-prelude'
 
 export interface UvHelperShaderOptions {
   readonly useCentroid?: boolean
@@ -18,6 +18,7 @@ export interface UvHelperShaderOptions {
   readonly shade?: boolean
   readonly lightSide?: number
   readonly side?: THREE.Side
+  readonly ghostOpacity?: number
 }
 
 export function buildUvHelperShaderSource(
@@ -58,6 +59,7 @@ void main() {
 `
   const fragmentShader = `
 uniform float uGridSize;
+uniform float GHOST_OPACITY;
 ${uv.inDecl}
 in float vLight;
 in float vLift;
@@ -75,7 +77,7 @@ void main() {
   vec3 checkerColor = mix(cA, cB, checker);
   vec3 litSrgb = checkerColor * vLight;
   vec3 outSrgb = applyHighlightLift(litSrgb, vLift, vHighlightMode);
-  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), 1.0)));
+  fragColor = linearToOutputTexel(sRGBTransferEOTF(vec4(clamp(outSrgb, 0.0, 1.0), GHOST_OPACITY)));
 }
 `
   return { vertexShader, fragmentShader }
@@ -97,6 +99,7 @@ export function createUvHelperShaderMaterial(
       uGridSize: { value: options.gridSize ?? 16.0 },
       SHADE: { value: options.shade ?? true },
       LIGHTSIDE: { value: options.lightSide ?? 0 },
+      GHOST_OPACITY: { value: options.ghostOpacity ?? 1.0 },
       ...buildDqsShaderUniforms(options.useDqsSkinning)
     }
   })

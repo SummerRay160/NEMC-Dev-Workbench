@@ -39,6 +39,7 @@ export interface InternalPlaybackEngine {
   disposed: boolean
   readonly effectBuffers: Map<string, AudioBuffer>
   readonly loadingEffects: Set<string>
+  readonly failedEffects: Set<string>
 }
 
 const STORAGE_KEY = 'nw.modelAnim.audioTrackByClip.v1'
@@ -87,10 +88,11 @@ export function createAudioPlaybackEngine(): InternalPlaybackEngine {
     activeRate: 1,
     loadedFilePath: null,
     loadToken: 0,
-    lastScrubMs: 0,
+    lastScrubMs: -Infinity,
     disposed: false,
     effectBuffers: new Map(),
-    loadingEffects: new Set()
+    loadingEffects: new Set(),
+    failedEffects: new Set()
   }
 }
 
@@ -215,21 +217,64 @@ function loadAudioBytesForEffect(
   state: AudioTrackState,
   ctx: { readonly projectId: string; readonly filePath: string }
 ): void {
-  if (eng.disposed) return
+  if (eng.disposed || eng.loadingEffects.has(ctx.filePath) || eng.failedEffects.has(ctx.filePath)) {
+    return
+  }
   const token = eng.loadToken
   eng.loadingEffects.add(ctx.filePath)
   void studioEditorApi
     .readProjectAudio(ctx.projectId, ctx.filePath)
     .then(async (res) => {
-      if (closeDisposedEffectCtx(eng) || token !== eng.loadToken || !isOk(res)) return
+      if (closeDisposedEffectCtx(eng) || token !== eng.loadToken) return
+      if (!isOk(res)) {
+        eng.failedEffects.add(ctx.filePath)
+        return
+      }
       const audioCtx = ensureAudioCtx(eng, state)
       if (!audioCtx) return
       const decoded = await decodeAudioBytes(audioCtx, res.value.bytes)
       if (closeDisposedEffectCtx(eng) || token !== eng.loadToken) return
       eng.effectBuffers.set(ctx.filePath, decoded.buffer)
     })
-    .catch(() => undefined)
+    .catch(() => {
+      if (!eng.disposed && token === eng.loadToken) eng.failedEffects.add(ctx.filePath)
+    })
     .finally(() => eng.loadingEffects.delete(ctx.filePath))
+}
+
+function findMatchedAudioEntry(
+  entries: readonly ProjectAudioEntry[],
+  effectKey: string
+): ProjectAudioEntry | undefined {
+  const norm = effectKey.trim().toLowerCase()
+  if (!norm) return undefined
+  return entries.find(
+    (e) =>
+      e.resourceKey.toLowerCase() === norm ||
+      e.filePath.toLowerCase() === norm ||
+      e.filePath.toLowerCase().endsWith(`/${norm}`)
+  )
+}
+
+/** 在加载剪辑或项目音频清单时预热活跃剪辑引用的音效缓冲区，避免首帧触发竞态丢音。 */
+export function prewarmClipEffectAudio(
+  eng: InternalPlaybackEngine,
+  ctxData: {
+    readonly projectId: string | null
+    readonly entries: readonly ProjectAudioEntry[]
+    readonly state: AudioTrackState
+    readonly clip: AnimationClip | null
+  }
+): void {
+  const { projectId, entries, state, clip } = ctxData
+  if (!projectId || !clip || entries.length === 0 || eng.disposed) return
+  const soundTrack = clip.effects.find((ef) => ef.channel === 'sound')
+  if (!soundTrack?.keyframes.length) return
+  for (const kf of soundTrack.keyframes) {
+    const entry = findMatchedAudioEntry(entries, kf.effect)
+    if (!entry || eng.effectBuffers.has(entry.filePath)) continue
+    loadAudioBytesForEffect(eng, state, { projectId, filePath: entry.filePath })
+  }
 }
 
 export function triggerEffectSounds(
@@ -247,18 +292,10 @@ export function triggerEffectSounds(
   if (!soundTrack?.keyframes.length) return
   for (const kf of soundTrack.keyframes) {
     if (!isTimeCrossed(kf.time, tick)) continue
-    const norm = kf.effect.trim().toLowerCase()
-    const entry = entries.find(
-      (e) =>
-        e.resourceKey.toLowerCase() === norm ||
-        e.filePath.toLowerCase() === norm ||
-        e.filePath.toLowerCase().endsWith(`/${norm}`)
-    )
+    const entry = findMatchedAudioEntry(entries, kf.effect)
     if (!entry) continue
     const cached = eng.effectBuffers.get(entry.filePath)
     if (cached) playOneShotBuffer(eng, state, { buf: cached, rate: tick.playbackRate })
-    else if (projectId && !eng.loadingEffects.has(entry.filePath)) {
-      loadAudioBytesForEffect(eng, state, { projectId, filePath: entry.filePath })
-    }
+    else if (projectId) loadAudioBytesForEffect(eng, state, { projectId, filePath: entry.filePath })
   }
 }

@@ -1,9 +1,6 @@
 /** 节点树拖拽辅助：解析拖拽载荷、计算投放位置（前/中/后）与校验合法性（禁止拖动画布进子层级）。 */
 import type { JsonUiControlKind } from '../../../../../../../shared/dto/studio-editor'
-import {
-  AGENT_NODE_DRAG_MIME,
-  type AgentDragNodePayload
-} from '../../../agent/session/editor-agent-adapter'
+import { AGENT_NODE_DRAG_MIME, type AgentDragNodePayload } from '../../../agent/adapter'
 import { CONTROL_DRAG_MIME } from '../jsonui-shortcuts'
 
 export type NodeDropPosition = 'before' | 'inside' | 'after'

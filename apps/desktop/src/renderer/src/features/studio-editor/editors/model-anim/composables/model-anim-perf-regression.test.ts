@@ -35,23 +35,25 @@ import {
   type MotionTrailOverlayConfig,
   type OnionSkinOverlayConfig
 } from '../viewport'
-import type { AttachmentEntry } from './display-scene-builder'
-import { DEFAULT_BEND_CONFIG } from './rig-physics-helpers'
-import { prepareFbikSession, snapshotGroundedLegTargets, solveFbikUpdate } from './ik-fbik-drag'
-import { useModelAnimViewport } from './use-model-anim-viewport'
+import type { AttachmentEntry } from './rig/display-scene-builder'
+import { DEFAULT_BEND_CONFIG } from './rig/rig-sidecar-codec'
+import { prepareFbikSession, snapshotGroundedLegTargets, solveFbikUpdate } from './ik/ik-fbik-drag'
+import { useModelAnimViewport } from './viewport-runtime/use-model-anim-viewport'
 import {
   createEvalMemo,
   resolveExportBlendLayers,
   resolveMemoClipDataEpoch,
   type ViewportOpts
-} from './viewport-exporters'
+} from './viewport-eval/viewport-exporters'
 import {
-  buildRuntimePasses,
   createViewportRuntimeContext,
   disposeViewportRuntime,
   rebuildRuntimeSceneGraph,
   syncRuntimeSceneGraph
-} from './viewport-scene-runtime'
+} from './viewport-runtime/viewport-scene-runtime'
+import { buildRuntimePasses } from './viewport-runtime/viewport-render-passes'
+import { resolveLoopNextTime } from './viewport-runtime/viewport-playback-clock'
+import { tryIncrementalScenePatch } from './viewport-eval/scene-diff-apply'
 
 function createSyntheticRigDoc(cubeCount = 200, boneCount = 80): SceneDocument {
   const base = createEmptySceneDocument({ formatId: 'bedrock_entity', name: 'bench_mob' })
@@ -211,6 +213,7 @@ function createMockHost(initialPreset: PerTab3DState['camera']['preset'] = 'free
   const host: ExtendedWebGLRendererHost = {
     textureCache,
     getRenderer: () => null,
+    ensureRenderer: () => null,
     getCanvas: () => canvasEl as unknown as HTMLCanvasElement,
     attachCanvas: (container) => {
       canvasEl.parentElement = container
@@ -1691,5 +1694,65 @@ describe('model-anim viewport performance & reactivity regression', () => {
     vp.unmountViewport(stubs.container)
     scope.stop()
     host.dispose()
+  })
+
+  it('forces rebuild on DQS cube patch_transform and wraps negative playbackRate cleanly (MED-23b, MED-26c)', () => {
+    const doc = createSyntheticRigDoc(2, 2)
+    const cubeId = Object.keys(doc.nodes).find((id) => doc.nodes[id]?.kind === 'cube')!
+    const cube = doc.nodes[cubeId] as CubeNode
+    const nextDoc: SceneDocument = {
+      ...doc,
+      nodes: { ...doc.nodes, [cubeId]: { ...cube, rotation: [12, 0, 0] } }
+    }
+    const nodeObjects = new Map<string, THREE.Object3D>()
+    for (const id of Object.keys(doc.nodes)) nodeObjects.set(id, new THREE.Group())
+    const fakeGraph = {
+      nodeObjects,
+      syncDocReference: vi.fn(),
+      rebuildCubeNode: vi.fn(),
+      dqsController: { entryByCubeId: new Map([[cubeId, {}]]) }
+    }
+    const patchRes = tryIncrementalScenePatch({
+      prevDoc: doc,
+      nextDoc,
+      profile: getFormatProfile('bedrock_entity'),
+      graph: fakeGraph as never,
+      displayModeActive: false
+    })
+    expect(patchRes.handled).toBe(false)
+
+    const clip: AnimationClip = { ...createSyntheticClip(2), length: 2 }
+    const rangeWrapped = resolveLoopNextTime(
+      0.22,
+      {
+        clipId: clip.id,
+        playing: true,
+        currentTime: 0.22,
+        duration: 2,
+        fps: 24,
+        playbackRate: -1,
+        loopMode: 'loop',
+        loopRange: { enabled: true, start: 0.2, end: 0.8 }
+      },
+      { clips: [clip], dt: 0.05 }
+    )
+    expect(rangeWrapped.wrapped).toBe(true)
+    expect(rangeWrapped.nextTime).toBeCloseTo(0.77, 2)
+
+    const fullWrapped = resolveLoopNextTime(
+      0.02,
+      {
+        clipId: clip.id,
+        playing: true,
+        currentTime: 0.02,
+        duration: 2,
+        fps: 24,
+        playbackRate: -1,
+        loopMode: 'loop'
+      },
+      { clips: [clip], dt: 0.05 }
+    )
+    expect(fullWrapped.wrapped).toBe(true)
+    expect(fullWrapped.nextTime).toBeGreaterThan(1.9)
   })
 })
