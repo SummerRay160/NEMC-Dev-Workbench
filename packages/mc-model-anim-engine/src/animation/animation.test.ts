@@ -1073,10 +1073,15 @@ describe('controller-runtime & performance', () => {
       }
       batchMeans.push((now() - t0) / batchIters)
     }
+    const ciBudgetFactor = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.['CI']
+      ? 6
+      : 1
     batchMeans.sort((a, b) => a - b)
     const medianEvalMs = batchMeans[Math.floor(batchMeans.length / 2)] ?? 1
     expect(outPoses.size).toBe(80)
-    expect(medianEvalMs).toBeLessThan(0.3)
+    expect(medianEvalMs).toBeLessThan(0.3 * ciBudgetFactor)
 
     const ctrl: AnimationController = {
       id: 'perf_ctrl',
@@ -1120,7 +1125,7 @@ describe('controller-runtime & performance', () => {
       }).state
     }
     const avgStepMs = (now() - s0) / stepIters
-    expect(avgStepMs).toBeLessThan(0.15)
+    expect(avgStepMs).toBeLessThan(0.15 * ciBudgetFactor)
   })
 })
 

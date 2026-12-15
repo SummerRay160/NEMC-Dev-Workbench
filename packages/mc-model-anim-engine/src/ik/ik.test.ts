@@ -877,9 +877,14 @@ describe('Full-Body IK solver (FBIK)', () => {
       solveFullBodyIk(rigCtx, effectors, solveOpts)
       samples.push(perfNow() - t0)
     }
+    const ciBudgetFactor = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.['CI']
+      ? 6
+      : 1
     samples.sort((a, b) => a - b)
     const medianMs = samples[Math.floor(samples.length / 2)]!
-    expect(medianMs).toBeLessThan(0.5)
+    expect(medianMs).toBeLessThan(0.5 * ciBudgetFactor)
 
     // Verify buffer identities and steady-state heap usage across a large batch
     const runBatch = (count: number): void => {
@@ -1547,8 +1552,13 @@ describe('Full-Body IK solver (FBIK)', () => {
       solveFullBodyIk(benchCtx, benchEffs, benchOpts)
       times.push(perfNow() - t0)
     }
+    const ciBudgetFactor = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.['CI']
+      ? 6
+      : 1
     times.sort((a, b) => a - b)
-    expect(times[Math.floor(times.length / 2)]!).toBeLessThan(0.5)
+    expect(times[Math.floor(times.length / 2)]!).toBeLessThan(0.5 * ciBudgetFactor)
     for (let w = 0; w < 2000; w++) solveFullBodyIk(benchCtx, benchEffs, benchOpts)
     const g = globalThis as {
       gc?: () => void

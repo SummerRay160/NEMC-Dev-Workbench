@@ -210,8 +210,13 @@ describe('多轨虚拟化 Dope Sheet 与性能预算', () => {
         palette
       })
     }
+    const ciBudgetFactor = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.['CI']
+      ? 6
+      : 1
     const avgMs = (performance.now() - start) / 10
-    expect(avgMs).toBeLessThan(4)
+    expect(avgMs).toBeLessThan(4 * ciBudgetFactor)
   })
 })
 

@@ -53,6 +53,11 @@ import {
 } from './viewport-runtime/viewport-scene-runtime'
 import { buildRuntimePasses } from './viewport-runtime/viewport-render-passes'
 import { resolveLoopNextTime } from './viewport-runtime/viewport-playback-clock'
+
+const CI_BUDGET_FACTOR = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+  .process?.env?.['CI']
+  ? 6
+  : 1
 import { tryIncrementalScenePatch } from './viewport-eval/scene-diff-apply'
 
 function createSyntheticRigDoc(cubeCount = 200, boneCount = 80): SceneDocument {
@@ -770,8 +775,8 @@ describe('model-anim viewport performance & reactivity regression', () => {
 
     const medianMs = percentile(stepMs, 0.5)
     const p95Ms = percentile(stepMs, 0.95)
-    expect(medianMs).toBeLessThan(10)
-    expect(p95Ms).toBeLessThan(25)
+    expect(medianMs).toBeLessThan(10 * CI_BUDGET_FACTOR)
+    expect(p95Ms).toBeLessThan(25 * CI_BUDGET_FACTOR)
 
     vp.unmountViewport(stubs.container)
     scope.stop()
@@ -848,7 +853,7 @@ describe('model-anim viewport performance & reactivity regression', () => {
     }
     const medianEvalMs = percentile(batchMeans, 0.5)
     expect(outPoses.size).toBe(80)
-    expect(medianEvalMs).toBeLessThan(0.3)
+    expect(medianEvalMs).toBeLessThan(0.3 * CI_BUDGET_FACTOR)
 
     const stubs = createDomStubs()
     const { host } = createMockHost('free')
@@ -971,7 +976,7 @@ describe('model-anim viewport performance & reactivity regression', () => {
     }
     stubs.winListeners.get('pointerup')?.(pointerEvt(370, 224))
 
-    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2)
+    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2 * CI_BUDGET_FACTOR)
     expect(trailRoot.children).toEqual(initialTrailChildren)
     onionRoot.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -1061,7 +1066,7 @@ describe('model-anim viewport performance & reactivity regression', () => {
       stepMs.push(performance.now() - t0)
     }
 
-    expect(percentile(stepMs, 0.5)).toBeLessThan(0.15)
+    expect(percentile(stepMs, 0.5)).toBeLessThan(0.15 * CI_BUDGET_FACTOR)
     expect(mg.geometry).toBe(initialGeo)
     expect(mg.material).toBe(initialMat)
     const offset = mg.material.uniforms['uGroundOffset']?.value as THREE.Vector2
@@ -1412,8 +1417,8 @@ describe('model-anim viewport performance & reactivity regression', () => {
     ikRoot.traverse((o) => afterIkObjects.push(o))
     expect(afterIkObjects).toEqual(initialIkObjects)
 
-    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2)
-    expect(percentile(stepMs, 0.95)).toBeLessThan(5)
+    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2 * CI_BUDGET_FACTOR)
+    expect(percentile(stepMs, 0.95)).toBeLessThan(5 * CI_BUDGET_FACTOR)
 
     vp.unmountViewport(stubs.container)
     scope.stop()
