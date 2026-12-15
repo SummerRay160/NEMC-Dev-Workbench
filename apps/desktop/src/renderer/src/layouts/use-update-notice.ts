@@ -1,30 +1,10 @@
-import { h, onMounted, watch, type VNode } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { NButton, NSpace, useNotification } from 'naive-ui'
+import { useNotification } from 'naive-ui'
 import { useRequest } from '../composables/use-request'
 import { useUpdaterStore } from '../stores/updater.store'
-
-/** 提示里的按钮：[文字, 点击后做什么, 是否主按钮]；点任一按钮都先关闭这条提示。 */
-type NoticeAction = readonly [string, () => void, boolean]
-
-const renderActions = (items: readonly NoticeAction[], close: () => void) => (): VNode =>
-  h(NSpace, { size: 8, justify: 'end' }, () =>
-    items.map(([label, act, primary]) =>
-      h(
-        NButton,
-        {
-          size: 'small',
-          type: primary ? 'primary' : 'default',
-          onClick: () => {
-            close()
-            act()
-          }
-        },
-        () => label
-      )
-    )
-  )
+import { showActionNotice } from './notice-actions'
 
 /**
  * 全局的更新提示：检查到新版本时直接在主界面弹出更新日志窗口（已跳过的版本在自动检查时不重复弹出）；
@@ -39,21 +19,17 @@ export function useUpdateNotice(): void {
   let autoPrompted: string | null = null
 
   const onAbout = () => route.name === 'settings' && route.query['tab'] === 'about'
-  const notify = (title: string, content: string, actions: readonly NoticeAction[]) => {
-    const notice = notification.create({ title, content })
-    notice.action = renderActions(actions, () => notice.destroy())
-  }
 
   function announceDownloaded(version: string): void {
     if (store.changelogOpen || onAbout()) return
-    notify(
-      t('settings.updates.notice.downloadedTitle', { version }),
-      t('settings.updates.notice.downloadedBody'),
-      [
+    showActionNotice(notification, {
+      title: t('settings.updates.notice.downloadedTitle', { version }),
+      content: t('settings.updates.notice.downloadedBody'),
+      actions: [
         [t('settings.updates.notice.later'), () => undefined, false],
         [t('settings.updates.restart'), () => void run(store.install), true]
       ]
-    )
+    })
   }
 
   watch(

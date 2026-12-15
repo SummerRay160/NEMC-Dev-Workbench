@@ -117,6 +117,27 @@ export default {
     choose: 'Choose python.exe',
     reset: 'Use automatic detection'
   },
+  devpacks: {
+    title: 'Dev packs',
+    help: 'Applies only to dev packs downloaded by the workbench; MC Studio folders always remain read-only.',
+    goToPage: 'Go to Dev packs',
+    autoCheck: 'Check for updates automatically',
+    autoCheckHint:
+      'Silently checks official dev pack channels after startup, prompts when a new version is found, and shows a badge in the sidebar and Dev packs page.',
+    autoCleanup: 'Clean old versions after download',
+    autoCleanupHint:
+      'Only cleans old versions in the workbench download folder; the default and running versions are always kept.',
+    keepCount: 'Versions to keep',
+    keepCountHint:
+      'Minimum number of newest complete versions to keep during automatic or manual cleanup (1–20); default and running versions are also kept.',
+    downloadDir: 'Dev pack download folder',
+    downloadDirCustom: 'Custom',
+    downloadDirDefault: 'Default',
+    changeDir: 'Change location…',
+    resetDir: 'Use default',
+    openDir: 'Open folder',
+    unsupported: 'Dev pack management is only available on Windows.'
+  },
   storage: {
     title: 'Storage',
     help: 'Test saves (each with its own worlds and packs), run logs and the downloaded dev kit (toolkits) are stored here, in the resource library by default, and move together. A project can choose its own location for test data from its overview.',
@@ -288,6 +309,9 @@ export default {
       downloadedBody:
         'Restart to finish updating, or do it later: it installs automatically when you quit the app.',
       later: 'Later'
-    }
+    },
+    devpacks: 'Dev pack updates',
+    devpacksDesc: 'ModPC auto-check, download folder, and old-version cleanup',
+    goToTools: 'Go to Dev kit settings'
   }
 }

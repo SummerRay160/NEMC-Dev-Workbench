@@ -8,6 +8,7 @@ import McpApprovalDialog from '../components/domain/McpApprovalDialog.vue'
 import { useRequest } from '../composables/use-request'
 import { MACHINE_TRANSLATED } from '../i18n'
 import { subscribe } from '../ipc/client'
+import { useDevPacksStore } from '../stores/devpacks.store'
 import { useMcpApprovalsStore } from '../stores/mcp-approvals.store'
 import { useSessionStore } from '../stores/session.store'
 import { useSettingsStore } from '../stores/settings.store'
@@ -19,9 +20,11 @@ import { accountFallback } from './nav'
 import QuitConfirmDialog from './QuitConfirmDialog.vue'
 import SideNav from './SideNav.vue'
 import TitleBar from './TitleBar.vue'
+import { useDevPackUpdateNotice } from './use-devpack-update-notice'
 import { useSiderCollapse } from './use-sider-collapse'
 import { useUpdateNotice } from './use-update-notice'
 
+const DevPackUpdateDialog = defineAsyncComponent(() => import('./DevPackUpdateDialog.vue'))
 const UpdateChangelogDialog = defineAsyncComponent(() => import('./UpdateChangelogDialog.vue'))
 
 const settings = useSettingsStore()
@@ -48,7 +51,9 @@ onMounted(() => void approvals.start())
 
 // 更新提示同样只在主窗口出现
 const updater = useUpdaterStore()
+const devpacks = useDevPacksStore()
 useUpdateNotice()
+useDevPackUpdateNotice()
 
 // 退出应用时仍有开发测试在运行：在主窗口弹出应用内确认框
 const quitRunning = ref(0)
@@ -119,6 +124,7 @@ watch(
       @decide="decideQuit"
     />
     <UpdateChangelogDialog v-if="updater.changelogOpen" />
+    <DevPackUpdateDialog v-if="devpacks.updatePromptOpen" />
     <CommandPalette
       :open="palette.isOpen.value"
       :query="palette.query.value"

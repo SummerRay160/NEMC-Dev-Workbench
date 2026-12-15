@@ -1,5 +1,5 @@
 /**
- * devpacks 功能：本机开发包（开发版游戏客户端）的概览、默认版本、目录与完整性校验。
- * 不负责：扫描与校验（主进程 devpacks 模块）；下载与在线更新（docs/architecture/devpacks.md §6）。
+ * devpacks 功能：开发包（开发版游戏客户端）的本机版本列表、官方渠道下载、存储设置与完整性校验。
+ * 不负责：底层扫描、下载与清理执行（主进程 devpacks 模块与工作线程）。
  */
 export { devpacksRoutes } from './routes'

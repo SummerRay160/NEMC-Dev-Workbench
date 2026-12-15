@@ -102,6 +102,25 @@ export default {
     choose: '选择 python.exe',
     reset: '恢复自动检测'
   },
+  devpacks: {
+    title: '开发包',
+    help: '仅作用于工作台下载的开发包；MC Studio 目录始终保持只读。',
+    goToPage: '前往开发包页',
+    autoCheck: '启动后自动检查更新',
+    autoCheckHint: '启动后静默检查官方开发包渠道，发现新版本会弹窗提示并在侧栏和开发包页标记。',
+    autoCleanup: '下载后自动清理旧版本',
+    autoCleanupHint: '仅清理工作台下载目录中的旧版本；默认版本与运行中的版本始终保留。',
+    keepCount: '保留版本数量',
+    keepCountHint:
+      '自动或手动清理时至少保留的最新完整版本数量（1–20）；默认版本与运行中的版本额外保留。',
+    downloadDir: '开发包下载目录',
+    downloadDirCustom: '自定义',
+    downloadDirDefault: '默认',
+    changeDir: '更改位置…',
+    resetDir: '恢复默认',
+    openDir: '打开目录',
+    unsupported: '开发包管理仅支持 Windows。'
+  },
   storage: {
     title: '存储',
     help: '测试存档（每个存档独享的世界与包目录）、运行日志与下载的开发套件（toolkits）放在这里，默认在资源库中；迁移时一起搬走。项目可以在概览里为测试数据单独指定位置。',
@@ -256,6 +275,9 @@ export default {
       downloadedTitle: '新版本 {version} 已下载',
       downloadedBody: '重启即可完成更新；也可以稍后，退出应用时会自动安装。',
       later: '稍后'
-    }
+    },
+    devpacks: '开发包更新',
+    devpacksDesc: 'ModPC 自动检查、下载目录与旧包清理',
+    goToTools: '前往开发套件设置'
   }
 }
