@@ -91,6 +91,75 @@ export function memberValue(text: string, objectStart: number, key: string): Val
   return null
 }
 
+function locateObjectMember(
+  text: string,
+  objectStart: number,
+  key: string
+): {
+  readonly keyStart: number
+  readonly end: number
+  readonly prevComma: number
+  readonly nextToken: number
+} | null {
+  if (text[objectStart] !== '{') return null
+  let i = objectStart + 1
+  let prevComma = -1
+  while (i < text.length) {
+    const keyStart = skip(text, i)
+    if (text[keyStart] !== '"') return null
+    const keyEnd = stringEnd(text, keyStart)
+    const name = parseJsonStringKey(text.slice(keyStart, keyEnd))
+    const colon = skip(text, keyEnd)
+    if (name === null || text[colon] !== ':') return null
+    const start = skip(text, colon + 1)
+    const end = valueEnd(text, start)
+    const nextToken = skip(text, end)
+    if (name === key) return { keyStart, end, prevComma, nextToken }
+    if (text[nextToken] !== ',') return null
+    prevComma = nextToken
+    i = nextToken + 1
+  }
+  return null
+}
+
+function expandMemberLineBounds(
+  text: string,
+  start: number,
+  end: number
+): { readonly start: number; readonly end: number } {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1
+  if (!/^[ \t]*$/.test(text.slice(lineStart, start))) return { start, end }
+  const nlMatch = /^[ \t]*\r?\n/.exec(text.slice(end))
+  return nlMatch ? { start: lineStart, end: end + nlMatch[0].length } : { start, end }
+}
+
+/** 删除对象（从 { 开始）中的指定键及其逗号与整行缩进，保留周围注释。 */
+export function removeObjectMember(
+  text: string,
+  objectStart: number,
+  key: string
+): TextEdit[] | null {
+  const loc = locateObjectMember(text, objectStart, key)
+  if (!loc) return null
+  const hasComma = text[loc.nextToken] === ','
+  if (!hasComma && text[loc.nextToken] !== '}') return null
+  const afterComma = hasComma ? skip(text, loc.nextToken + 1) : loc.nextToken
+  if (hasComma && text[afterComma] !== '}') {
+    const range = expandMemberLineBounds(text, loc.keyStart, loc.nextToken + 1)
+    return [{ start: range.start, end: range.end, text: '' }]
+  }
+  const range = expandMemberLineBounds(text, loc.keyStart, hasComma ? loc.nextToken + 1 : loc.end)
+  if (loc.prevComma < 0) return [{ start: range.start, end: range.end, text: '' }]
+  const between = text.slice(loc.prevComma + 1, range.start)
+  if (range.start > loc.prevComma + 1 && !/^[ \t]*$/.test(between)) {
+    return [
+      { start: loc.prevComma, end: loc.prevComma + 1, text: '' },
+      { start: range.start, end: range.end, text: '' }
+    ]
+  }
+  return [{ start: loc.prevComma, end: range.end, text: '' }]
+}
+
 /** 数组（从它的 [ 开始）中各元素的区间。 */
 export function arrayItems(text: string, arrayStart: number): ValueSpan[] {
   if (text[arrayStart] !== '[') return []

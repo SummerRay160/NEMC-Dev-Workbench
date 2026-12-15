@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { crc32 } from '../crc32'
-import { applyEdits, lastBefore, memberValue, rootStart } from './json-span'
+import { applyEdits, lastBefore, memberValue, removeObjectMember, rootStart } from './json-span'
 import { parseJsonc } from './jsonc'
 
 describe('parseJsonc', () => {
@@ -82,6 +82,35 @@ describe('json-span 边界安全修复', () => {
         { start: 2, end: 4, text: 'CD' }
       ])
     ).toBe('ABCDef')
+  })
+
+  it('removeObjectMember 删除任意位置的键并保留周围注释与合法 JSONC', () => {
+    const multi = `{
+  "a": 1,
+  "b": {
+    "x": 2
+  },
+  // 保留 c 的注释
+  "c": 3
+}`
+    const delMiddle = applyEdits(multi, removeObjectMember(multi, rootStart(multi), 'b') ?? [])
+    expect(delMiddle).toContain('// 保留 c 的注释')
+    expect(parseJsonc(delMiddle)).toEqual({ a: 1, c: 3 })
+
+    const withCommentBeforeLast = '{\n  "a": 1, // a 注释\n  "b": 2\n}'
+    const delLast = applyEdits(
+      withCommentBeforeLast,
+      removeObjectMember(withCommentBeforeLast, rootStart(withCommentBeforeLast), 'b') ?? []
+    )
+    expect(delLast).toContain('// a 注释')
+    expect(parseJsonc(delLast)).toEqual({ a: 1 })
+
+    const inline = '{"a": 1, "b": 2, "c": 3}'
+    expect(parseJsonc(applyEdits(inline, removeObjectMember(inline, 0, 'c') ?? []))).toEqual({
+      a: 1,
+      b: 2
+    })
+    expect(removeObjectMember(inline, 0, 'missing')).toBeNull()
   })
 })
 

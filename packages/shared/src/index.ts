@@ -27,6 +27,7 @@ export type {
   WorldType
 } from './project-kinds'
 export { crc32, CRC_TABLE } from './crc32'
+export { sha256Hex } from './sha256'
 export {
   applyEdits,
   arrayItems,

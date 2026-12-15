@@ -9,6 +9,7 @@ export {
   lastBefore,
   lineIndent,
   memberValue,
+  removeObjectMember,
   rootStart,
   skip
 } from './json-span'
