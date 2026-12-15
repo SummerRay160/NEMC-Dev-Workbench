@@ -12,10 +12,6 @@
     "packages/*": {
       "entry": ["src/testing/index.ts", "src/demo/index.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.ts"]
-    },
-    "packages/mc-model-anim-engine": {
-      "entry": ["src/**/*.test.ts"],
-      "project": ["src/**/*.ts"]
     }
   },
   "ignore": ["**/*.gen.ts"]

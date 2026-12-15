@@ -52,10 +52,10 @@ module.exports = {
       name: 'mc-model-anim-engine-boundary',
       severity: 'error',
       comment:
-        'mc-model-anim-engine 不依赖 Electron、Three.js、Vue、Naive UI、Pinia、应用代码与其他工作区包',
+        'mc-model-anim-engine 不依赖 Electron、Three.js、Rapier3D、Vue、Naive UI、Pinia、应用代码与其他工作区包',
       from: { path: '^packages/mc-model-anim-engine/src' },
       to: {
-        path: '(^|/)node_modules/(electron|three|@types/three|vue|naive-ui|pinia)/|^(electron|three|@types/three|vue|naive-ui|pinia)$|^packages/(?!mc-model-anim-engine/|shared/)|^apps/'
+        path: '(^|/)node_modules/(electron|three|@types/three|@dimforge/rapier3d-compat|vue|naive-ui|pinia)/|^(electron|three|@types/three|@dimforge/rapier3d-compat|vue|naive-ui|pinia)$|^packages/(?!mc-model-anim-engine/|shared/)|^apps/'
       }
     },
     {
@@ -64,6 +64,24 @@ module.exports = {
       comment: 'mc-model-anim-engine 仅使用纯 TypeScript 标准库，不依赖 Node 内置模块',
       from: { path: '^packages/mc-model-anim-engine/src' },
       to: NODE_CORE
+    },
+    {
+      name: 'engine-core-leaves-no-high-level',
+      severity: 'error',
+      comment:
+        'mc-model-anim-engine 基础层（ir/profile/molang/math/animation）不反向依赖高层（rig/physics/ik）',
+      from: {
+        path: '^packages/mc-model-anim-engine/src/(ir|profile|molang|math|animation)/',
+        pathNot: '\\.test\\.ts$'
+      },
+      to: { path: '^packages/mc-model-anim-engine/src/(rig|physics|ik)/' }
+    },
+    {
+      name: 'engine-rig-no-physics-or-codec',
+      severity: 'error',
+      comment: 'mc-model-anim-engine rig 层不反向依赖 physics 与 codec',
+      from: { path: '^packages/mc-model-anim-engine/src/rig/', pathNot: '\\.test\\.ts$' },
+      to: { path: '^packages/mc-model-anim-engine/src/(physics|codec)/' }
     },
     {
       name: 'mcp-server-is-protocol-only',
@@ -168,6 +186,16 @@ module.exports = {
       }
     },
     {
+      name: 'main-studio-editor-sessions-not-windows',
+      severity: 'error',
+      comment: 'studio-editor 会话与模型/动作/纹理子域不反向导入 windows/',
+      from: {
+        path: `${DESKTOP}/main/modules/studio-editor/(sessions|model-anim|anim-ops|rig-meta|textures|audio)/`,
+        pathNot: '\\.test\\.ts$'
+      },
+      to: { path: `${DESKTOP}/main/modules/studio-editor/windows/` }
+    },
+    {
       name: 'preload-boundary',
       severity: 'error',
       from: { path: `${DESKTOP}/preload` },
@@ -230,6 +258,16 @@ module.exports = {
       to: { path: `${RENDERER}/features/` }
     },
     {
+      name: 'renderer-studio-editor-editors-not-views',
+      severity: 'error',
+      comment: 'studio-editor editors/ 不反向导入 views/',
+      from: {
+        path: `${RENDERER}/features/studio-editor/editors/`,
+        pathNot: '\\.test\\.ts$'
+      },
+      to: { path: `${RENDERER}/features/studio-editor/views/` }
+    },
+    {
       name: 'renderer-invoke-only-in-api',
       severity: 'error',
       comment: '渲染进程只有 *-api.ts 与 stores 调用 IPC 通道；组件与组合式函数经由它们访问主进程',
@@ -242,9 +280,12 @@ module.exports = {
     {
       name: 'no-deep-package-imports',
       severity: 'error',
-      comment: '只能从包的公开出口导入',
+      comment: '只能从包的公开出口或声明的子路径桶导入',
       from: { path: '^(apps|tools)/' },
-      to: { path: '^packages/[^/]+/src/(?!index\\.ts$|testing/index\\.ts$|demo/index\\.ts$)' }
+      to: {
+        path: '^packages/[^/]+/src/(?!index\\.ts$|testing/index\\.ts$|demo/index\\.ts$)',
+        pathNot: '^packages/mc-model-anim-engine/src/[^/]+/index\\.ts$'
+      }
     },
     {
       name: 'no-orphans',
@@ -256,6 +297,7 @@ module.exports = {
           '\\.(test|d)\\.ts$',
           '(^|/)(index|main|bootstrap)\\.ts$',
           'electron\\.vite\\.config\\.ts$',
+          'vitest\\.config\\.ts$',
           '^tools/',
           '\\.json$'
         ]

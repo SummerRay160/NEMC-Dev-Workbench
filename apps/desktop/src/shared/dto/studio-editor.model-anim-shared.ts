@@ -15,6 +15,9 @@ export interface SessionPreviewModelState {
   readonly filePath?: string | null
   readonly relativePath?: string | null
   readonly name?: string | null
+  readonly contentHash?: string | null
+  readonly rawText?: string | null
+  readonly fileExt?: '.geo.json' | '.bbmodel' | null
 }
 
 export interface SessionAttachmentState {

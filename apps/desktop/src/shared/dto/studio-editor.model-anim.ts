@@ -65,6 +65,7 @@ export interface ModelLoadResult {
   readonly undoCount: number
   readonly selectedPath: string | null
   readonly context: ModelContextBundle
+  readonly mountedAnim?: MountedAnimBufferSnapshot | null
 }
 
 export interface ModelCommitResult {
@@ -243,6 +244,7 @@ export interface ExternalPreviewModelResult {
   readonly name: string
   readonly assetKind: 'model' | 'bbmodel'
   readonly text: string
+  readonly contentHash?: string
 }
 
 export interface AnimationFileCreateInput {

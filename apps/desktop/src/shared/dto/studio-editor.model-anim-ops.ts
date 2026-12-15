@@ -70,7 +70,7 @@ export interface AnimInspectInput {
 export interface AnimInspectResult {
   readonly tabId: string
   readonly target: 'live' | 'draft'
-  readonly targetSource: 'session_text' | 'mounted_anim' | null
+  readonly targetSource: 'session_text' | 'mounted_anim' | 'sidecar_only' | null
   readonly filePath: string
   readonly mountedAnimPath: string | null
   readonly timeSec: number
