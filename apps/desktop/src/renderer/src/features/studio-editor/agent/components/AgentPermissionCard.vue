@@ -18,7 +18,7 @@ const { t } = useI18n()
     <header class="perm__head">
       <ShieldAlert :size="14" class="perm__icon" />
       <span class="perm__title">{{ t('studioEditor.agentChat.permissionTitle') }}</span>
-      <NTag size="tiny" :bordered="false" type="warning">{{ perm.kind }}</NTag>
+      <NTag size="small" :bordered="false" type="warning">{{ perm.kind }}</NTag>
     </header>
     <div class="perm__name">{{ perm.title }}</div>
     <div v-if="perm.locations && perm.locations.length > 0" class="perm__locs">
@@ -42,14 +42,14 @@ const { t } = useI18n()
       <NButton
         v-for="opt in perm.options"
         :key="opt.optionId"
-        size="tiny"
+        size="small"
         :type="opt.kind.includes('allow') ? 'primary' : 'default'"
         secondary
         @click="emit('answer', perm.requestId, opt.optionId)"
       >
         {{ opt.name }}
       </NButton>
-      <NButton size="tiny" quaternary @click="emit('answer', perm.requestId, null)">
+      <NButton size="small" quaternary @click="emit('answer', perm.requestId, null)">
         {{ t('studioEditor.agentChat.permissionCancel') }}
       </NButton>
     </div>

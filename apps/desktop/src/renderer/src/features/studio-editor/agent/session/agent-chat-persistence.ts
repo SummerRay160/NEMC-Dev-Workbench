@@ -7,7 +7,7 @@ import type {
   AgentChatSavedMessage
 } from '../../../../../../shared/dto/agent-chat'
 import type { ChatTurnMessage } from './agent-chat-state'
-import type { EditorAgentAttachment } from './editor-agent-adapter'
+import type { EditorAgentAttachment } from '../adapter'
 
 const POLICY_STORAGE_KEY = 'nw.agentChat.permissionPolicy'
 const CLI_STORAGE_KEY = 'nw.agentChat.selectedAgentId'

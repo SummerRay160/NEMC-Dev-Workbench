@@ -7,7 +7,7 @@ import { NButton } from 'naive-ui'
 import AppDialog from '../../../../components/base/AppDialog.vue'
 import EmptyState from '../../../../components/base/EmptyState.vue'
 import { AgentDiffBlock } from '../components'
-import type { EditorAgentCanvasSnapshot, EditorAgentDiffEntry } from '../session'
+import type { EditorAgentCanvasSnapshot, EditorAgentDiffEntry } from '../adapter'
 import AgentCanvasDiffVisualStage from './AgentCanvasDiffVisualStage.vue'
 
 const props = defineProps<{

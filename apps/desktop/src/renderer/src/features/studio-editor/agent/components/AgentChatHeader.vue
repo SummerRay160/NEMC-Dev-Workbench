@@ -90,7 +90,7 @@ const usageLabel = computed(() => {
       <NTooltip v-if="mockupCount > 0" placement="bottom">
         <template #trigger>
           <NButton
-            size="tiny"
+            size="small"
             secondary
             type="info"
             :aria-label="t('studioEditor.agentChat.openMockupsTip', { n: mockupCount })"
@@ -114,7 +114,7 @@ const usageLabel = computed(() => {
       <NTooltip placement="bottom">
         <template #trigger>
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             :disabled="isStreaming || status === 'connecting'"
             :aria-label="t('studioEditor.agentChat.newSession')"
@@ -129,7 +129,7 @@ const usageLabel = computed(() => {
       <NTooltip placement="bottom">
         <template #trigger>
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             :aria-label="t('studioEditor.agentChat.close')"
             @click="emit('close')"
@@ -146,14 +146,14 @@ const usageLabel = computed(() => {
     <StatusDot :tone="statusBadge.tone" :pulse="statusBadge.pulse" :size="7" />
     <NSelect
       class="cli-bar__select"
-      size="tiny"
+      size="small"
       :value="selectedAgentId"
       :options="cliOptions"
       :disabled="isStreaming || status === 'connecting' || cliOptions.length === 0"
       :placeholder="t('studioEditor.agentChat.selectCli')"
       @update:value="(v) => emit('selectAgent', String(v))"
     />
-    <NButton v-if="showReconnect" size="tiny" secondary type="warning" @click="emit('reconnect')">
+    <NButton v-if="showReconnect" size="small" secondary type="warning" @click="emit('reconnect')">
       <template #icon><RefreshCw :size="12" /></template>
       {{ t('studioEditor.agentChat.reconnect') }}
     </NButton>

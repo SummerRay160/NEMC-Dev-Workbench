@@ -114,7 +114,7 @@ import {
   createWindowAgentAdapter,
   createWorkspaceAgentAdapter,
   type EditorAgentAdapter
-} from './editor-agent-adapter'
+} from '../adapter'
 import { useAgentChat } from './use-agent-chat'
 import { useAgentDomainSync } from './use-agent-domain-sync'
 
@@ -430,5 +430,72 @@ describe('createWindowAgentAdapter & useAgentDomainSync', () => {
     expect(mocks.connect).toHaveBeenCalledWith(expect.objectContaining({ domain: 'model_anim' }))
     expect(s.status.value).toBe('ready')
     scope.stop()
+  })
+
+  it('按域隔离会话与历史列表：切换域不篡改原会话 domain 且 refreshHistoryOp 按域过滤', async () => {
+    mocks.historyList.mockClear()
+    mocks.historySave.mockClear()
+    const { refreshHistoryOp, switchDomainConversationOp } = await import('./agent-chat-session')
+
+    const activeAdapter = ref<EditorAgentAdapter>(
+      makeStubAdapter({ domain: 'jsonui', tabId: 'tab_ui' })
+    )
+    const s = createChatRefs()
+    s.conversationId.value = 'conv_jsonui_1'
+    s.conversationProjectId.value = 'proj_1'
+    if (s.conversationDomain) s.conversationDomain.value = 'jsonui'
+    s.messages.value = [
+      makeTurnMessage({
+        id: 'u_ui_1',
+        role: 'user',
+        text: '调整按钮圆角',
+        attachments: [],
+        tabId: 'tab_ui',
+        checkpointId: null,
+        beforeSnapshot: null,
+        streaming: false
+      })
+    ]
+    const ctx: ChatCtx = {
+      getChatId: () => 'chat_iso',
+      getAdapter: () => activeAdapter.value,
+      fallbackTitle: () => 'New',
+      run: async <T>(fn: () => Promise<{ kind: string; value?: T }>) => {
+        const r = await fn()
+        return r.kind === 'ok' ? (r.value as T) : undefined
+      },
+      s,
+      clis: computed(() => []),
+      isStreaming: computed(() => false),
+      pendingTurnEvents: new Map(),
+      domainConversations: new Map(),
+      connectSeq: 0,
+      sendSeq: 0,
+      initializedProject: 'proj_1'
+    }
+
+    // 切换到 model_anim 时暂存 jsonui 会话并开启独立的 model_anim 会话，不得覆写原会话 domain
+    activeAdapter.value = makeStubAdapter({ domain: 'model_anim', tabId: 'tab_ma' })
+    switchDomainConversationOp(ctx, 'model_anim', 'jsonui')
+    expect(s.conversationDomain?.value).toBe('model_anim')
+    expect(s.conversationId.value).not.toBe('conv_jsonui_1')
+    expect(s.messages.value).toHaveLength(0)
+    expect(mocks.historySave).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'conv_jsonui_1', domain: 'jsonui' })
+    )
+
+    // 切回 jsonui 时恢复原会话与 domain
+    activeAdapter.value = makeStubAdapter({ domain: 'jsonui', tabId: 'tab_ui' })
+    switchDomainConversationOp(ctx, 'jsonui', 'model_anim')
+    expect(s.conversationId.value).toBe('conv_jsonui_1')
+    expect(s.conversationDomain?.value).toBe('jsonui')
+    expect(s.messages.value.map((m) => m.id)).toEqual(['u_ui_1'])
+
+    // refreshHistoryOp 按当前域过滤历史记录
+    await refreshHistoryOp(ctx)
+    expect(mocks.historyList).toHaveBeenCalledWith('proj_1', {
+      domain: 'jsonui',
+      chatId: 'chat_iso'
+    })
   })
 })

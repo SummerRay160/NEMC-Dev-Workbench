@@ -14,14 +14,12 @@ import {
 } from './components'
 import { AgentCanvasDiffModal, AgentMockupViewerModal, useMockupViewer } from './modals'
 import {
-  agentChatApi,
   parseAgentDropAttachment,
   resolveAgentDragKind,
-  useAgentChat,
-  type ChatTurnMessage,
   type EditorAgentAdapter,
   type EditorAgentAttachment
-} from './session'
+} from './adapter'
+import { agentChatApi, useAgentChat, type ChatTurnMessage } from './session'
 
 const props = defineProps<{
   readonly chatId: string
@@ -214,7 +212,7 @@ watch(
         <div class="tip-row">
           <span>{{ t('studioEditor.agentChat.mcpStoppedHint') }}</span>
           <NButton
-            size="tiny"
+            size="small"
             type="warning"
             secondary
             :loading="chat.enablingMcp.value"
@@ -230,7 +228,7 @@ watch(
       <NAlert type="info" :bordered="false" :show-icon="false">
         <div class="tip-row">
           <span>{{ t('studioEditor.agentChat.noAvailableCliHint') }}</span>
-          <NButton size="tiny" quaternary @click="chat.loadClis">
+          <NButton size="small" quaternary @click="chat.loadClis">
             {{ t('studioEditor.agentChat.refreshCli') }}
           </NButton>
         </div>

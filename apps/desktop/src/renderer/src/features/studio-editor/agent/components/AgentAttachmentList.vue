@@ -3,7 +3,7 @@
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, Box, FileCode2, Image as ImageIcon, X } from 'lucide-vue-next'
 import { NButton } from 'naive-ui'
-import type { EditorAgentAttachment } from '../session/editor-agent-adapter'
+import type { EditorAgentAttachment } from '../adapter'
 
 withDefaults(
   defineProps<{
@@ -36,7 +36,7 @@ const { t } = useI18n()
         </div>
         <NButton
           v-if="removable"
-          size="tiny"
+          size="small"
           quaternary
           class="att-remove"
           :aria-label="t('common.close')"
@@ -58,7 +58,7 @@ const { t } = useI18n()
         <span class="att-chip__label">{{ att.label }}</span>
         <NButton
           v-if="removable"
-          size="tiny"
+          size="small"
           quaternary
           class="att-remove"
           :aria-label="t('common.close')"

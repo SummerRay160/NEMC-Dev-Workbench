@@ -102,7 +102,7 @@ function toggleTool(id: string): void {
             <ul v-if="plan.length > 0" class="proc__plan">
               <li v-for="(step, idx) in plan" :key="idx" class="proc__plan-item">
                 <NTag
-                  size="tiny"
+                  size="small"
                   :bordered="false"
                   :type="
                     step.status === 'completed'
@@ -135,7 +135,7 @@ function toggleTool(id: string): void {
                   <NTooltip v-if="toolFileLink(tool)" placement="left">
                     <template #trigger>
                       <NButton
-                        size="tiny"
+                        size="small"
                         quaternary
                         class="proc__jump"
                         :aria-label="toolFileLink(tool)?.path ?? ''"

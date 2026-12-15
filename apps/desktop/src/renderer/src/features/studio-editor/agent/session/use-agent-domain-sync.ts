@@ -5,7 +5,12 @@ import type { useMessage } from 'naive-ui'
 import type { AgentChatDomain } from '../../../../../../shared/dto/agent-chat'
 import { agentChatApi } from './agent-chat-api'
 import { fetchMcpStatusOp, refreshMockupsOp } from './agent-chat-draft'
-import { connectOp, type ChatCtx } from './agent-chat-session'
+import {
+  connectOp,
+  refreshHistoryOp,
+  switchDomainConversationOp,
+  type ChatCtx
+} from './agent-chat-session'
 
 const DOMAIN_PLACEHOLDER_KEYS: Record<AgentChatDomain, string> = {
   jsonui: 'studioEditor.agentChat.placeholderJsonUi',
@@ -69,6 +74,17 @@ interface PendingHiddenReconnect {
   readonly hadLiveSession: boolean
 }
 
+async function handleBusySwitchCancel(
+  ctx: ChatCtx,
+  wasBusy: boolean,
+  isStale: () => boolean
+): Promise<'continue' | 'wait_stream' | 'stale'> {
+  if (!wasBusy) return 'continue'
+  await agentChatApi.cancel(ctx.getChatId())
+  if (isStale()) return 'stale'
+  return ctx.isStreaming.value ? 'wait_stream' : 'continue'
+}
+
 function createDomainSyncRunner(ctx: ChatCtx, ui: DomainSyncUi) {
   let syncSeq = 0
   let pendingReconnect = false
@@ -84,28 +100,30 @@ function createDomainSyncRunner(ctx: ChatCtx, ui: DomainSyncUi) {
     await reconnectDomainOp(ctx, ui, opts)
   }
 
-  const handleDomainSwitch = async (nextDomain: AgentChatDomain): Promise<void> => {
+  const handleDomainSwitch = async (
+    nextDomain: AgentChatDomain,
+    prevDomain?: AgentChatDomain
+  ): Promise<void> => {
     const seq = ++syncSeq
+    ctx.sendSeq = (ctx.sendSeq ?? 0) + 1
+    ctx.connectSeq += 1
+    ctx.pendingTurnEvents.clear()
     const wasBusy =
       ctx.isStreaming.value ||
       ctx.s.status.value === 'connecting' ||
       (ctx.pendingConnectOrSend ?? 0) > 0
     const hadLiveSession = isLiveSessionState(ctx)
+    if (prevDomain && prevDomain !== nextDomain)
+      switchDomainConversationOp(ctx, nextDomain, prevDomain)
     clearDomainTransientState(ctx)
     void fetchMcpStatusOp(ctx.s.mcpStatus)
     void refreshMockupsOp(ctx.s.mockups, ctx.getAdapter())
-
-    if (wasBusy) {
-      pendingReconnect = false
-      pendingWhileHidden = null
-      await agentChatApi.cancel(ctx.getChatId())
-      if (disposed || seq !== syncSeq) return
-      if (ctx.isStreaming.value) {
-        pendingReconnect = true
-        return
-      }
-    }
-    if (disposed || seq !== syncSeq) return
+    void refreshHistoryOp(ctx)
+    pendingReconnect = false
+    pendingWhileHidden = null
+    const nextStep = await handleBusySwitchCancel(ctx, wasBusy, () => disposed || seq !== syncSeq)
+    if (nextStep === 'wait_stream') pendingReconnect = true
+    if (nextStep !== 'continue' || disposed || seq !== syncSeq) return
     await tryReconnect({ targetDomain: nextDomain, hadLiveSession })
   }
 
@@ -141,7 +159,7 @@ export function useAgentDomainSync(ctx: ChatCtx, ui: DomainSyncUi): AgentDomainS
   watch(
     () => ctx.getAdapter().domain,
     (next, prev) => {
-      if (prev && next !== prev) void runner.handleDomainSwitch(next)
+      if (prev && next !== prev) void runner.handleDomainSwitch(next, prev)
     },
     { flush: 'post' }
   )

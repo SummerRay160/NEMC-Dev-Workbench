@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NSlider, NTab, NTabs } from 'naive-ui'
-import type { EditorAgentCanvasSnapshot } from '../session'
+import type { EditorAgentCanvasSnapshot } from '../adapter'
 import AgentZoomToolbar from './AgentZoomToolbar.vue'
 import { useZoomPan } from './use-zoom-pan'
 

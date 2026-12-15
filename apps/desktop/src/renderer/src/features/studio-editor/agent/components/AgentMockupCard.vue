@@ -49,14 +49,14 @@ onBeforeUnmount(() => {
   <section class="mockup-card">
     <header class="mockup-card__head">
       <div class="mockup-card__title-wrap">
-        <NTag size="tiny" type="info" :bordered="false">{{ mockup.variantId }}</NTag>
+        <NTag size="small" type="info" :bordered="false">{{ mockup.variantId }}</NTag>
         <span class="mockup-card__title">{{ mockup.title }}</span>
       </div>
       <div class="mockup-card__meta">
         <span class="mockup-card__dim">{{ `${mockup.width}×${mockup.height}` }}</span>
         <NTooltip v-if="mockup.warningCount > 0" placement="top">
           <template #trigger>
-            <NTag size="tiny" type="warning" :bordered="false">
+            <NTag size="small" type="warning" :bordered="false">
               <template #icon><AlertTriangle :size="11" /></template>
               {{ mockup.warningCount }}
             </NTag>
@@ -96,12 +96,12 @@ onBeforeUnmount(() => {
     <p v-if="mockup.notes" class="mockup-card__notes">{{ mockup.notes }}</p>
 
     <footer class="mockup-card__foot">
-      <NButton size="tiny" secondary @click="emit('open', mockup.id)">
+      <NButton size="small" secondary @click="emit('open', mockup.id)">
         <template #icon><Maximize2 :size="12" /></template>
         {{ t('studioEditor.agentChat.viewMockup') }}
       </NButton>
       <NButton
-        size="tiny"
+        size="small"
         type="primary"
         secondary
         :disabled="disabled"

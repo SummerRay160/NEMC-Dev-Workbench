@@ -11,10 +11,10 @@ import { useRequest } from '../../../../composables/use-request'
 import { agentChatApi } from './agent-chat-api'
 import {
   applyDraftTurnOp,
-  attachLatestMockupToActiveTurn,
   discardDraftTurnOp,
   enableMcpOp,
   fetchMcpStatusOp,
+  handleMockupChangedOp,
   refreshDraftForTurn,
   refreshMockupsOp,
   removeMockupFromTurns
@@ -37,21 +37,16 @@ import {
 } from './agent-chat-session'
 import {
   applyTurnStreamEvent,
+  buildSendContextSummary,
+  buildUserTurn,
   extractImagePayloads,
   makeTurnMessage,
   pruneOldTurnSnapshots,
   selectAvailableClis,
-  serializeAttachmentNotes,
   type ChatTurnMessage
 } from './agent-chat-state'
-import type { EditorAgentAdapter, EditorAgentAttachment } from './editor-agent-adapter'
+import type { EditorAgentAdapter, EditorAgentAttachment } from '../adapter'
 import { useAgentDomainSync } from './use-agent-domain-sync'
-
-function buildSendContext(ctx: ChatCtx, adapter: EditorAgentAdapter): string {
-  const attachText = serializeAttachmentNotes(ctx.s.attachments.value)
-  const baseCtx = ctx.s.includeContext.value ? adapter.buildContextSummary() : ''
-  return [baseCtx, attachText].filter(Boolean).join('\n\n')
-}
 
 function canSendPrompt(
   ctx: ChatCtx,
@@ -67,21 +62,70 @@ function canSendPrompt(
   )
 }
 
-function buildUserTurn(
-  prompt: string,
-  attachments: readonly EditorAgentAttachment[],
-  tabId: string | null
-): ChatTurnMessage {
-  return makeTurnMessage({
-    id: `u_${Date.now()}`,
-    role: 'user',
-    text: prompt,
-    attachments: [...attachments],
-    tabId,
-    checkpointId: null,
-    beforeSnapshot: null,
-    streaming: false
-  })
+function removeAbortedUserTurn(
+  ctx: ChatCtx,
+  sendDomain: EditorAgentAdapter['domain'],
+  userMsgId: string
+): void {
+  ctx.s.messages.value = ctx.s.messages.value.filter((m) => m.id !== userMsgId)
+  const stashed = ctx.domainConversations?.get(sendDomain)
+  if (stashed) stashed.messages = stashed.messages.filter((m) => m.id !== userMsgId)
+}
+
+async function dispatchSendRpc(
+  ctx: ChatCtx,
+  opts: {
+    readonly adapter: EditorAgentAdapter
+    readonly projectId: string
+    readonly sendDomain: EditorAgentAdapter['domain']
+    readonly sendConvId: string
+    readonly tabId: string | null
+    readonly prompt: string
+  }
+) {
+  const contextSummary = buildSendContextSummary(
+    ctx.s.includeContext.value,
+    opts.adapter,
+    ctx.s.attachments.value
+  )
+  const priorContext = buildCarryoverSummary(ctx.s.messages.value)
+  const images = extractImagePayloads(ctx.s.attachments.value)
+  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
+  try {
+    return await ctx.run(() =>
+      agentChatApi.send({
+        chatId: ctx.getChatId(),
+        agentId: ctx.s.selectedAgentId.value,
+        projectId: opts.projectId,
+        tabId: opts.tabId,
+        domain: opts.sendDomain,
+        conversationId: opts.sendConvId,
+        prompt: opts.prompt,
+        resumeSessionId: ctx.s.acpSessionId.value,
+        permissionPolicy: ctx.s.permissionPolicy.value,
+        ...(contextSummary ? { contextSummary } : {}),
+        ...(priorContext ? { priorContext } : {}),
+        ...(images.length > 0 ? { images } : {})
+      })
+    )
+  } finally {
+    ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
+  }
+}
+
+function isSendAborted(
+  ctx: ChatCtx,
+  guard: {
+    readonly sendSeq: number
+    readonly sendDomain: EditorAgentAdapter['domain']
+    readonly sendConvId: string
+  }
+): boolean {
+  return (
+    guard.sendSeq !== ctx.sendSeq ||
+    ctx.getAdapter().domain !== guard.sendDomain ||
+    ctx.s.conversationId.value !== guard.sendConvId
+  )
 }
 
 async function sendOp(ctx: ChatCtx, promptText: string): Promise<boolean> {
@@ -90,38 +134,30 @@ async function sendOp(ctx: ChatCtx, promptText: string): Promise<boolean> {
   const projectId = adapter.projectId()
   if (!canSendPrompt(ctx, prompt, projectId)) return false
   if (!ctx.s.conversationProjectId.value) ctx.s.conversationProjectId.value = projectId
+  const sendDomain = adapter.domain
+  if (ctx.s.conversationDomain && !ctx.s.conversationDomain.value) {
+    ctx.s.conversationDomain.value = sendDomain
+  }
+  const sendSeq = (ctx.sendSeq = (ctx.sendSeq ?? 0) + 1)
+  const sendConvId = ctx.s.conversationId.value
   const tabId = adapter.tabId()
   const beforeSnapshot = adapter.captureSnapshot?.() ?? null
-  const contextSummary = buildSendContext(ctx, adapter)
-  const priorContext = buildCarryoverSummary(ctx.s.messages.value)
-  const images = extractImagePayloads(ctx.s.attachments.value)
-  ctx.s.messages.value.push(buildUserTurn(prompt, ctx.s.attachments.value, tabId))
-  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
-  const runSend = async () => {
-    try {
-      return await ctx.run(() =>
-        agentChatApi.send({
-          chatId: ctx.getChatId(),
-          agentId: ctx.s.selectedAgentId.value,
-          projectId,
-          tabId,
-          domain: adapter.domain,
-          conversationId: ctx.s.conversationId.value,
-          prompt,
-          resumeSessionId: ctx.s.acpSessionId.value,
-          permissionPolicy: ctx.s.permissionPolicy.value,
-          ...(contextSummary ? { contextSummary } : {}),
-          ...(priorContext ? { priorContext } : {}),
-          ...(images.length > 0 ? { images } : {})
-        })
-      )
-    } finally {
-      ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
-    }
+  const userMsg = buildUserTurn(prompt, ctx.s.attachments.value, tabId)
+  ctx.s.messages.value.push(userMsg)
+  const res = await dispatchSendRpc(ctx, {
+    adapter,
+    projectId,
+    sendDomain,
+    sendConvId,
+    tabId,
+    prompt
+  })
+  if (isSendAborted(ctx, { sendSeq, sendDomain, sendConvId })) {
+    removeAbortedUserTurn(ctx, sendDomain, userMsg.id)
+    return false
   }
-  const res = await runSend()
   if (!res) {
-    ctx.s.messages.value.pop()
+    removeAbortedUserTurn(ctx, sendDomain, userMsg.id)
     if (ctx.s.status.value === 'connecting' || ctx.s.status.value === 'streaming') {
       ctx.s.status.value = 'error'
     }
@@ -301,25 +337,10 @@ function buildTurnActions(ctx: ChatCtx, ui: UiServices) {
 function buildChatExports(ctx: ChatCtx, ui: UiServices) {
   const { s } = ctx
   return {
+    ...s,
     clis: ctx.clis,
-    selectedAgentId: s.selectedAgentId,
-    status: s.status,
-    statusMessage: s.statusMessage,
     isConnecting: computed(() => s.status.value === 'connecting'),
     isStreaming: ctx.isStreaming,
-    conversationId: s.conversationId,
-    history: s.history,
-    configOptions: s.configOptions,
-    commands: s.commands,
-    usage: s.usage,
-    permissionPolicy: s.permissionPolicy,
-    messages: s.messages,
-    permissions: s.permissions,
-    attachments: s.attachments,
-    includeContext: s.includeContext,
-    mcpStatus: s.mcpStatus,
-    enablingMcp: s.enablingMcp,
-    mockups: s.mockups,
     ...buildChatActions(ctx, ui),
     ...buildTurnActions(ctx, ui)
   }
@@ -340,23 +361,7 @@ function bindChatLifecycle(ctx: ChatCtx): void {
       if (ev.projectId === getAdapter().projectId()) void refreshHistoryOp(ctx)
     })
     unsubMockup =
-      getAdapter().onMockupChanged?.((ev) => {
-        const adapter = getAdapter()
-        const activeTabId = adapter.tabId()
-        const relevant =
-          ev.tabId === activeTabId ||
-          Boolean(adapter.hasTab?.(ev.tabId)) ||
-          s.messages.value.some((m) => m.tabId === ev.tabId)
-        if (!relevant) return
-        if (ev.tabId === activeTabId) s.mockups.value = ev.mockups
-        if (ev.latestId) {
-          void attachLatestMockupToActiveTurn(
-            s.messages,
-            { tabId: ev.tabId, latestId: ev.latestId },
-            adapter
-          )
-        }
-      }) ?? null
+      getAdapter().onMockupChanged?.((ev) => handleMockupChangedOp(s, ev, getAdapter())) ?? null
   })
   watch(
     () => getAdapter().projectId(),
@@ -399,8 +404,10 @@ export function useAgentChat(
     clis,
     isStreaming,
     pendingTurnEvents: new Map(),
+    domainConversations: new Map(),
     isPanelActive: isActive,
     connectSeq: 0,
+    sendSeq: 0,
     initializedProject: ''
   }
   bindChatLifecycle(ctx)

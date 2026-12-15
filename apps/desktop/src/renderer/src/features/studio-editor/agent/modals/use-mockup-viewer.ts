@@ -4,7 +4,7 @@ import type {
   EditorDesignMockup,
   EditorDesignMockupSummary
 } from '../../../../../../shared/dto/studio-editor'
-import type { EditorAgentAdapter } from '../session'
+import type { EditorAgentAdapter } from '../adapter'
 
 interface MockupViewerOptions {
   readonly getAdapter: () => EditorAgentAdapter

@@ -3,11 +3,12 @@ import { markRaw, type Ref, type ShallowRef } from 'vue'
 import type { AgentChatMcpStatus } from '../../../../../../shared/dto/agent-chat'
 import type {
   EditorDesignMockup,
-  EditorDesignMockupSummary
+  EditorDesignMockupSummary,
+  EditorMockupChangedEvent
 } from '../../../../../../shared/dto/studio-editor'
 import { agentChatApi } from './agent-chat-api'
 import type { ChatTurnMessage } from './agent-chat-state'
-import type { EditorAgentAdapter } from './editor-agent-adapter'
+import type { EditorAgentAdapter } from '../adapter'
 
 function upsertTurnMockup(msg: ChatTurnMessage, mockup: EditorDesignMockup): void {
   const idx = msg.mockups.findIndex((m) => m.id === mockup.id || m.variantId === mockup.variantId)
@@ -49,7 +50,7 @@ function findTargetTurnForMockup(
   )
 }
 
-export async function attachLatestMockupToActiveTurn(
+async function attachLatestMockupToActiveTurn(
   messages: Ref<ChatTurnMessage[]>,
   ev: { readonly tabId: string; readonly latestId: string },
   adapter: EditorAgentAdapter
@@ -96,11 +97,20 @@ export async function applyDraftTurnOp(
   confirmOverwrite?: () => Promise<boolean>
 ): Promise<ApplyDraftOutcome> {
   if (!msg.draftPending || !adapter.applyDraft) return 'failed'
-  if (msg.draftBaseChanged && confirmOverwrite) {
+  const fresh = adapter.fetchDraftComparison
+    ? await adapter.fetchDraftComparison(msg.tabId ?? undefined)
+    : null
+  const baseChanged = fresh ? fresh.baseChanged : Boolean(msg.draftBaseChanged)
+  if (fresh) {
+    msg.draftBaseChanged = fresh.baseChanged
+    msg.diffs = fresh.diffs
+    msg.draftId = fresh.draftId
+  }
+  if (baseChanged && confirmOverwrite) {
     const confirmed = await confirmOverwrite()
     if (!confirmed) return 'cancelled'
   }
-  const ok = await adapter.applyDraft(msg.tabId ?? undefined, Boolean(msg.draftBaseChanged))
+  const ok = await adapter.applyDraft(msg.tabId ?? undefined, baseChanged)
   if (!ok) return 'failed'
   msg.draftPending = false
   msg.draftBaseChanged = false
@@ -141,5 +151,29 @@ export async function enableMcpOp(input: {
     return res.value.running
   } finally {
     input.busy.value = false
+  }
+}
+
+export function handleMockupChangedOp(
+  s: {
+    readonly mockups: ShallowRef<readonly EditorDesignMockupSummary[]>
+    readonly messages: Ref<ChatTurnMessage[]>
+  },
+  ev: EditorMockupChangedEvent,
+  adapter: EditorAgentAdapter
+): void {
+  const activeTabId = adapter.tabId()
+  const relevant =
+    ev.tabId === activeTabId ||
+    Boolean(adapter.hasTab?.(ev.tabId)) ||
+    s.messages.value.some((m) => m.tabId === ev.tabId)
+  if (!relevant) return
+  if (ev.tabId === activeTabId) s.mockups.value = ev.mockups
+  if (ev.latestId) {
+    void attachLatestMockupToActiveTurn(
+      s.messages,
+      { tabId: ev.tabId, latestId: ev.latestId },
+      adapter
+    )
   }
 }

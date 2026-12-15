@@ -1,10 +1,11 @@
 /** Agent 对话连接与历史会话切换操作：多窗口历史协同、项目切换隔离与跨标签草稿清理。 */
-import { ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import type {
   AgentChatCliOption,
   AgentChatConfigOption,
   AgentChatConnectionState,
   AgentChatConversationSummary,
+  AgentChatDomain,
   AgentChatMcpStatus,
   AgentChatPermissionPolicy,
   AgentChatPermissionRequest,
@@ -13,62 +14,32 @@ import type {
   AgentChatUsage
 } from '../../../../../../shared/dto/agent-chat'
 import type { EditorDesignMockupSummary } from '../../../../../../shared/dto/studio-editor'
-import type { useRequest } from '../../../../composables/use-request'
 import { agentChatApi } from './agent-chat-api'
+import { persistConversationOp, resetLocalConversationState } from './agent-chat-history'
 import {
   fromSavedMessages,
   loadSavedAgentId,
   loadSavedPolicy,
-  saveAgentIdPref,
-  toConversationRecord
+  saveAgentIdPref
 } from './agent-chat-persistence'
 import {
   hasNativeModeOption,
   newConvId,
   pickInitialAgentId,
   settleActiveTurnsOnDisconnect,
+  type ChatCtx,
+  type ChatRefs,
   type ChatTurnMessage
 } from './agent-chat-state'
-import type { EditorAgentAdapter, EditorAgentAttachment } from './editor-agent-adapter'
+import type { EditorAgentAttachment } from '../adapter'
 
-export interface ChatRefs {
-  readonly allClis: ShallowRef<readonly AgentChatCliOption[]>
-  readonly selectedAgentId: Ref<string>
-  readonly status: Ref<AgentChatConnectionState>
-  readonly statusMessage: Ref<string | null>
-  readonly conversationId: Ref<string>
-  readonly conversationProjectId: Ref<string>
-  readonly conversationCreatedAt: Ref<number>
-  readonly acpSessionId: Ref<string | null>
-  readonly history: ShallowRef<readonly AgentChatConversationSummary[]>
-  readonly configOptions: ShallowRef<readonly AgentChatConfigOption[]>
-  readonly savedConfigValues: Ref<Record<string, string>>
-  readonly commands: ShallowRef<readonly AgentChatSlashCommand[]>
-  readonly usage: ShallowRef<AgentChatUsage | null>
-  readonly permissionPolicy: Ref<AgentChatPermissionPolicy>
-  readonly messages: Ref<ChatTurnMessage[]>
-  readonly permissions: Ref<AgentChatPermissionRequest[]>
-  readonly attachments: Ref<EditorAgentAttachment[]>
-  readonly includeContext: Ref<boolean>
-  readonly mcpStatus: Ref<AgentChatMcpStatus | null>
-  readonly enablingMcp: Ref<boolean>
-  readonly mockups: ShallowRef<readonly EditorDesignMockupSummary[]>
-}
-
-export interface ChatCtx {
-  readonly getChatId: () => string
-  readonly getAdapter: () => EditorAgentAdapter
-  readonly fallbackTitle: () => string
-  readonly run: ReturnType<typeof useRequest>['run']
-  readonly s: ChatRefs
-  readonly clis: ComputedRef<readonly AgentChatCliOption[]>
-  readonly isStreaming: ComputedRef<boolean>
-  readonly pendingTurnEvents: Map<string, AgentChatStreamEvent[]>
-  readonly isPanelActive?: () => boolean
-  connectSeq: number
-  pendingConnectOrSend?: number
-  initializedProject: string
-}
+export type { ChatCtx, ChatRefs } from './agent-chat-state'
+export {
+  editUserTurnOp,
+  persistConversationOp,
+  refreshHistoryOp,
+  switchDomainConversationOp
+} from './agent-chat-history'
 
 export function createChatRefs(): ChatRefs {
   return {
@@ -78,6 +49,7 @@ export function createChatRefs(): ChatRefs {
     statusMessage: ref<string | null>(null),
     conversationId: ref(newConvId()),
     conversationProjectId: ref(''),
+    conversationDomain: ref<AgentChatDomain | null>(null),
     conversationCreatedAt: ref(Date.now()),
     acpSessionId: ref<string | null>(null),
     history: shallowRef<readonly AgentChatConversationSummary[]>([]),
@@ -93,38 +65,6 @@ export function createChatRefs(): ChatRefs {
     mcpStatus: ref<AgentChatMcpStatus | null>(null),
     enablingMcp: ref(false),
     mockups: shallowRef<readonly EditorDesignMockupSummary[]>([])
-  }
-}
-
-export async function persistConversationOp(ctx: ChatCtx): Promise<void> {
-  const adapter = ctx.getAdapter()
-  const projectId = ctx.s.conversationProjectId.value || adapter.projectId()
-  if (!projectId || ctx.s.messages.value.length === 0) return
-  const record = toConversationRecord({
-    id: ctx.s.conversationId.value,
-    projectId,
-    domain: adapter.domain,
-    agentId: ctx.s.selectedAgentId.value,
-    acpSessionId: ctx.s.acpSessionId.value,
-    permissionPolicy: ctx.s.permissionPolicy.value,
-    configValues: ctx.s.savedConfigValues.value,
-    createdAt: ctx.s.conversationCreatedAt.value,
-    messages: ctx.s.messages.value,
-    fallbackTitle: ctx.fallbackTitle()
-  })
-  const summary = await agentChatApi.historySave(record)
-  if (summary.kind === 'ok' && projectId === adapter.projectId()) {
-    const rest = ctx.s.history.value.filter((h) => h.id !== summary.value.id)
-    ctx.s.history.value = [summary.value, ...rest]
-  }
-}
-
-export async function refreshHistoryOp(ctx: ChatCtx): Promise<void> {
-  const projectId = ctx.getAdapter().projectId()
-  if (!projectId) return
-  const histRes = await agentChatApi.historyList(projectId, { chatId: ctx.getChatId() })
-  if (histRes.kind === 'ok' && ctx.getAdapter().projectId() === projectId) {
-    ctx.s.history.value = histRes.value
   }
 }
 
@@ -181,6 +121,42 @@ function applyConnectedSession(
   }
 }
 
+function ensureConversationScope(ctx: ChatCtx, projectId: string, domain: AgentChatDomain): void {
+  if (!ctx.s.conversationProjectId.value) ctx.s.conversationProjectId.value = projectId
+  if (ctx.s.conversationDomain && !ctx.s.conversationDomain.value) {
+    ctx.s.conversationDomain.value = domain
+  }
+}
+
+async function runConnectRpc(
+  ctx: ChatCtx,
+  opts: {
+    readonly silent?: boolean
+    readonly agentId: string
+    readonly projectId: string
+    readonly domain: AgentChatDomain
+  }
+) {
+  const inv = () =>
+    agentChatApi.connect({
+      chatId: ctx.getChatId(),
+      agentId: opts.agentId,
+      projectId: opts.projectId,
+      domain: opts.domain,
+      conversationId: ctx.s.conversationId.value,
+      resumeSessionId: ctx.s.acpSessionId.value,
+      permissionPolicy: ctx.s.permissionPolicy.value
+    })
+  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
+  try {
+    return opts.silent
+      ? await inv().then((r) => (r.kind === 'ok' ? r.value : null))
+      : await ctx.run(inv)
+  } finally {
+    ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
+  }
+}
+
 export async function connectOp(
   ctx: ChatCtx,
   opts: { readonly silent?: boolean } = {}
@@ -189,32 +165,13 @@ export async function connectOp(
   const projectId = adapter.projectId()
   const agentId = ctx.s.selectedAgentId.value
   if (!projectId || !agentId || ctx.isStreaming.value) return false
-  if (!ctx.s.conversationProjectId.value) ctx.s.conversationProjectId.value = projectId
+  ensureConversationScope(ctx, projectId, adapter.domain)
+  const domain = adapter.domain
   const seq = ++ctx.connectSeq
   ctx.s.status.value = 'connecting'
   ctx.s.statusMessage.value = null
-  const inv = () =>
-    agentChatApi.connect({
-      chatId: ctx.getChatId(),
-      agentId,
-      projectId,
-      domain: adapter.domain,
-      conversationId: ctx.s.conversationId.value,
-      resumeSessionId: ctx.s.acpSessionId.value,
-      permissionPolicy: ctx.s.permissionPolicy.value
-    })
-  ctx.pendingConnectOrSend = (ctx.pendingConnectOrSend ?? 0) + 1
-  const runConnect = async () => {
-    try {
-      return opts.silent
-        ? await inv().then((r) => (r.kind === 'ok' ? r.value : null))
-        : await ctx.run(inv)
-    } finally {
-      ctx.pendingConnectOrSend = Math.max(0, (ctx.pendingConnectOrSend ?? 1) - 1)
-    }
-  }
-  const res = await runConnect()
-  if (seq !== ctx.connectSeq) return false
+  const res = await runConnectRpc(ctx, { silent: opts.silent, agentId, projectId, domain })
+  if (seq !== ctx.connectSeq || ctx.getAdapter().domain !== domain) return false
   if (!res) {
     if (ctx.s.status.value === 'connecting') ctx.s.status.value = 'error'
     return false
@@ -229,6 +186,7 @@ export async function loadConversationOp(ctx: ChatCtx, id: string): Promise<void
   if (!res) return
   ctx.s.conversationId.value = res.id
   ctx.s.conversationProjectId.value = res.projectId
+  if (ctx.s.conversationDomain) ctx.s.conversationDomain.value = res.domain
   ctx.s.conversationCreatedAt.value = res.createdAt
   ctx.s.acpSessionId.value = res.acpSessionId
   ctx.s.permissionPolicy.value = res.permissionPolicy
@@ -242,18 +200,6 @@ export async function loadConversationOp(ctx: ChatCtx, id: string): Promise<void
   await connectOp(ctx, { silent: true })
 }
 
-function resetLocalConversationState(ctx: ChatCtx, projectId?: string | null): void {
-  ctx.s.conversationId.value = newConvId()
-  ctx.s.conversationProjectId.value = projectId ?? ctx.getAdapter().projectId() ?? ''
-  ctx.s.conversationCreatedAt.value = Date.now()
-  ctx.s.acpSessionId.value = null
-  ctx.s.messages.value = []
-  ctx.s.permissions.value = []
-  ctx.s.attachments.value = []
-  ctx.s.usage.value = null
-  ctx.s.statusMessage.value = null
-}
-
 export async function newConversationOp(ctx: ChatCtx): Promise<void> {
   if (ctx.isStreaming.value) return
   await persistConversationOp(ctx)
@@ -264,7 +210,12 @@ export async function newConversationOp(ctx: ChatCtx): Promise<void> {
 }
 
 async function loadInitialProjectHistory(ctx: ChatCtx, projectId: string): Promise<void> {
-  const histRes = await agentChatApi.historyList(projectId, { chatId: ctx.getChatId() })
+  const domain = ctx.getAdapter().domain
+  const histRes = await agentChatApi.historyList(projectId, {
+    domain,
+    chatId: ctx.getChatId()
+  })
+  if (ctx.getAdapter().projectId() !== projectId || ctx.getAdapter().domain !== domain) return
   if (histRes.kind === 'ok') ctx.s.history.value = histRes.value
   const latest = ctx.s.history.value[0]
   const isEmpty = ctx.s.messages.value.length === 0
@@ -272,7 +223,8 @@ async function loadInitialProjectHistory(ctx: ChatCtx, projectId: string): Promi
     await loadConversationOp(ctx, latest.id)
     return
   }
-  if (latest?.activeInOtherWindow && isEmpty) resetLocalConversationState(ctx, projectId)
+  if (latest?.activeInOtherWindow && isEmpty)
+    resetLocalConversationState(ctx, { projectId, domain })
   if (ctx.s.selectedAgentId.value) await connectOp(ctx, { silent: true })
 }
 
@@ -283,10 +235,11 @@ export async function bootstrapProjectOp(ctx: ChatCtx): Promise<void> {
   ctx.initializedProject = projectId
   if (switching) {
     await persistConversationOp(ctx)
+    ctx.domainConversations?.clear()
     ctx.pendingTurnEvents.clear()
-    resetLocalConversationState(ctx, projectId)
-  } else if (!ctx.s.conversationProjectId.value) {
-    ctx.s.conversationProjectId.value = projectId
+    resetLocalConversationState(ctx, { projectId })
+  } else {
+    ensureConversationScope(ctx, projectId, ctx.getAdapter().domain)
   }
   await loadInitialProjectHistory(ctx, projectId)
 }
@@ -313,36 +266,6 @@ export async function selectAgentOp(ctx: ChatCtx, agentId: string): Promise<void
   ctx.s.commands.value = []
   ctx.s.usage.value = null
   await connectOp(ctx, { silent: true })
-}
-
-/** 回退到指定用户消息并提取原文与附件，同时清理被裁掉轮次涉及的各标签草稿。 */
-export async function editUserTurnOp(
-  ctx: ChatCtx,
-  msgId: string
-): Promise<{
-  readonly text: string
-  readonly attachments: readonly EditorAgentAttachment[]
-} | null> {
-  if (ctx.isStreaming.value) return null
-  const idx = ctx.s.messages.value.findIndex((m) => m.id === msgId && m.role === 'user')
-  const target = idx >= 0 ? ctx.s.messages.value[idx] : undefined
-  if (!target) return null
-  const dropped = ctx.s.messages.value.slice(idx)
-  ctx.s.messages.value = ctx.s.messages.value.slice(0, idx)
-  ctx.s.acpSessionId.value = null
-  ctx.s.permissions.value = []
-  ctx.s.statusMessage.value = null
-  ctx.pendingTurnEvents.clear()
-  const draftTabIds = new Set<string | undefined>()
-  for (const m of dropped) {
-    if (m.draftPending) draftTabIds.add(m.tabId ?? undefined)
-  }
-  const adapter = ctx.getAdapter()
-  for (const tid of draftTabIds) {
-    await adapter.discardDraft?.(tid)
-  }
-  void persistConversationOp(ctx)
-  return { text: target.text, attachments: [...target.attachments] }
 }
 
 /** 处理会话级流事件（状态、配置、命令、用量与权限弹窗）；返回 true 表示事件已被消费。 */

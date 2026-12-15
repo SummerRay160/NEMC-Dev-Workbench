@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => ({
     value: { enabled: true, running: true, port: 42619 }
   })),
   historyList: vi.fn(async () => ({ kind: 'ok' as const, value: [] })),
-  historySave: vi.fn(async () => ({ kind: 'ok' as const, value: null }))
+  historySave: vi.fn(async () => ({ kind: 'ok' as const, value: null })),
+  send: vi.fn()
 }))
 
 vi.mock('../../studio-editor-api', () => ({
@@ -47,7 +48,7 @@ vi.mock('./agent-chat-api', () => ({
     mcpStatus: mocks.mcpStatus,
     enableMcp: vi.fn(),
     connect: mocks.connect,
-    send: vi.fn(),
+    send: mocks.send,
     cancel: mocks.cancel,
     reset: vi.fn(),
     setConfig: vi.fn(),
@@ -72,6 +73,10 @@ vi.mock('naive-ui', () => ({
   useMessage: () => ({ info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() })
 }))
 
+vi.mock('../../../../composables/use-confirm', () => ({
+  useConfirm: () => vi.fn(async () => true)
+}))
+
 vi.mock('../../../../composables/use-request', () => ({
   useRequest: () => ({
     run: async <T>(fn: () => Promise<{ kind: string; value?: T }>) => {
@@ -81,9 +86,10 @@ vi.mock('../../../../composables/use-request', () => ({
   })
 }))
 
-import { useMountedAnimation } from '../../editors/model-anim/composables/use-mounted-animation'
+import { useMountedAnimation } from '../../editors/model-anim/composables'
 import { createChatRefs, type ChatCtx } from './agent-chat-session'
-import { createWindowAgentAdapter, type EditorAgentAdapter } from './editor-agent-adapter'
+import { createWindowAgentAdapter, type EditorAgentAdapter } from '../adapter'
+import { useAgentChat } from './use-agent-chat'
 import { useAgentDomainSync } from './use-agent-domain-sync'
 
 afterEach(() => {
@@ -241,11 +247,21 @@ describe('useMountedAnimation & agent-chat 渲染层竞态探针', () => {
     scope.run(() => useAgentDomainSync(ctx, { t: (k: string) => k, toast: toast as never }))
 
     // 同域 tab 切换期间子组件先 unmount (active=null) 再 mount 新 adapter，domain 始终保持 model_anim
-    active.value = { ...winAdapter, domain: 'model_anim', tabId: () => 'tab_1' }
+    active.value = {
+      ...winAdapter,
+      projectId: () => 'p1',
+      domain: 'model_anim',
+      tabId: () => 'tab_1'
+    }
     await nextTick()
     active.value = null
     await nextTick()
-    active.value = { ...winAdapter, domain: 'model_anim', tabId: () => 'tab_2' }
+    active.value = {
+      ...winAdapter,
+      projectId: () => 'p1',
+      domain: 'model_anim',
+      tabId: () => 'tab_2'
+    }
     await nextTick()
     await new Promise((r) => setTimeout(r, 20))
     expect(mocks.connect).not.toHaveBeenCalled()
@@ -256,6 +272,62 @@ describe('useMountedAnimation & agent-chat 渲染层竞态探针', () => {
     await nextTick()
     await new Promise((r) => setTimeout(r, 20))
     expect(mocks.connect).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('sendOp 在域切换中止时不将新域置为 error 且清理原域乐观用户消息', async () => {
+    let releaseSend!: (res: { kind: 'fail'; code: string; message: string }) => void
+    mocks.send.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseSend = resolve
+        })
+    )
+    const makeAdapter = (domain: AgentChatDomain, tabId: string): EditorAgentAdapter => ({
+      domain,
+      supportsCheckpoint: true,
+      supportsCapture: false,
+      supportsDraft: false,
+      supportsVisualDiff: false,
+      projectId: () => 'p1',
+      tabId: () => tabId,
+      buildContextSummary: () => '',
+      mentionItems: () => [],
+      diagnostics: () => [],
+      selectedNodeInfo: () => null
+    })
+    const activeAdapter = ref<EditorAgentAdapter>(makeAdapter('jsonui', 'tab_ui'))
+    const scope = effectScope()
+    const chat = scope.run(() =>
+      useAgentChat(
+        () => 'chat_send_race',
+        () => activeAdapter.value,
+        () => true
+      )
+    )!
+    chat.selectedAgentId.value = 'gemini'
+    chat.status.value = 'ready'
+
+    const sendPromise = chat.send('检查布局')
+    await nextTick()
+    expect(chat.messages.value).toHaveLength(1)
+
+    // 发送尚未返回时切域到 model_anim
+    activeAdapter.value = makeAdapter('model_anim', 'tab_ma')
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 20))
+
+    // 原请求返回失败：新域不得变成 error，切回 jsonui 时也不得残留中止的消息
+    releaseSend({ kind: 'fail', code: 'aborted', message: 'cancelled' })
+    const ok = await sendPromise
+    expect(ok).toBe(false)
+    expect(chat.status.value).not.toBe('error')
+    expect(chat.messages.value).toHaveLength(0)
+
+    activeAdapter.value = makeAdapter('jsonui', 'tab_ui')
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(chat.messages.value).toHaveLength(0)
     scope.stop()
   })
 })

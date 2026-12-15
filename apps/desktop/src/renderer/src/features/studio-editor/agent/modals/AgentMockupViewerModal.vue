@@ -145,7 +145,7 @@ const overlayToggles = computed(() => [
             <NTooltip v-for="btn in overlayToggles" :key="btn.key" placement="top">
               <template #trigger>
                 <NButton
-                  size="tiny"
+                  size="small"
                   :type="btn.active ? 'primary' : 'default'"
                   :secondary="btn.active"
                   :quaternary="!btn.active"

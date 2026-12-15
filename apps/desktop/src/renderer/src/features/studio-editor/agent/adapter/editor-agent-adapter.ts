@@ -18,12 +18,6 @@ import {
   type EditorAgentDraftComparison
 } from './draft-comparison'
 
-export type {
-  EditorAgentCanvasSnapshot,
-  EditorAgentDiffEntry,
-  EditorAgentDraftComparison
-} from './draft-comparison'
-
 export const AGENT_NODE_DRAG_MIME = 'application/x-nw-agent-node'
 export const AGENT_FILE_DRAG_MIME = 'application/x-nw-agent-file'
 
@@ -163,14 +157,20 @@ export function createWorkspaceAgentAdapter(input: {
   }
 }
 
-function buildModelAnimDraftComparison(res: ModelAnimDraftComparison): EditorAgentDraftComparison {
+function buildModelAnimDraftComparison(
+  res: ModelAnimDraftComparison,
+  shots?: {
+    readonly before: EditorAgentCanvasSnapshot
+    readonly after: EditorAgentCanvasSnapshot
+  } | null
+): EditorAgentDraftComparison {
   const emptySide = { dataUrl: '', width: 0, height: 0, propsByPath: {} }
   return {
     draftId: res.draftId ?? `dr_${Date.now()}`,
     label: res.draftLabel ?? 'Anim Draft',
     baseChanged: res.baseChanged,
-    before: emptySide,
-    after: emptySide,
+    before: shots?.before ?? emptySide,
+    after: shots?.after ?? emptySide,
     diffs: res.diffs.map((d) => ({
       path: `${d.clipName}/${d.boneName}`,
       kind: d.kind,
@@ -186,6 +186,10 @@ interface WindowTabLookup {
   readonly matchingActive: (tabId?: string) => EditorAgentAdapter | null
   readonly resolveTabId: (tabId?: string) => string | null
   readonly isModelAnimTab: (tid: string) => boolean
+  readonly renderModelAnimSnapshots?: (cmp: ModelAnimDraftComparison) => Promise<{
+    readonly before: EditorAgentCanvasSnapshot
+    readonly after: EditorAgentCanvasSnapshot
+  } | null>
 }
 
 function createWindowDraftHandlers(lookup: WindowTabLookup) {
@@ -197,9 +201,9 @@ function createWindowDraftHandlers(lookup: WindowTabLookup) {
       if (!tid) return null
       if (lookup.isModelAnimTab(tid)) {
         const res = await studioEditorApi.animDraftPreview(tid)
-        return res.kind === 'ok' && res.value.hasDraft
-          ? buildModelAnimDraftComparison(res.value)
-          : null
+        if (res.kind !== 'ok' || !res.value.hasDraft) return null
+        const shots = await lookup.renderModelAnimSnapshots?.(res.value).catch(() => null)
+        return buildModelAnimDraftComparison(res.value, shots)
       }
       const res = await studioEditorApi.draftPreview({ tabId: tid })
       return res.kind === 'ok' ? buildDraftComparisonFromPreview(res.value) : null
@@ -260,24 +264,40 @@ function createWindowMockupHandlers(resolveTabId: (tabId?: string) => string | n
   }
 }
 
-function createWindowTabHandlers(
-  active: () => EditorAgentAdapter | null,
-  cur: () => EditorAgentAdapter,
-  openTabs: () => readonly EditorTabSummary[]
-) {
+function createWindowTabHandlers(opts: {
+  readonly active: () => EditorAgentAdapter | null
+  readonly cur: () => EditorAgentAdapter
+  readonly openTabs: () => readonly EditorTabSummary[]
+  readonly renderModelAnimSnapshots?: WindowTabLookup['renderModelAnimSnapshots']
+}) {
   const lookup: WindowTabLookup = {
     matchingActive: (tabId?: string) => {
-      const a = active()
+      const a = opts.active()
       if (!a) return null
       return !tabId || a.tabId() === tabId ? a : null
     },
-    resolveTabId: (tabId?: string) => tabId ?? cur().tabId(),
-    isModelAnimTab: (tid: string) => openTabs().find((t) => t.tabId === tid)?.kind === 'model_anim'
+    resolveTabId: (tabId?: string) => tabId ?? opts.cur().tabId(),
+    isModelAnimTab: (tid: string) =>
+      opts.openTabs().find((t) => t.tabId === tid)?.kind === 'model_anim',
+    renderModelAnimSnapshots: opts.renderModelAnimSnapshots
   }
   return {
     ...createWindowDraftHandlers(lookup),
     ...createWindowMockupHandlers(lookup.resolveTabId)
   }
+}
+
+function formatWindowContextSummary(
+  target: EditorAgentAdapter,
+  tabs: readonly EditorTabSummary[]
+): string {
+  const tabsLine =
+    tabs.length > 0
+      ? `openTabs: ${tabs.map((t) => `${t.title}(${t.kind}, tabId=${t.tabId}${t.dirty ? ', dirty' : ''})`).join('; ')}`
+      : ''
+  return [`activeDomain: ${target.domain}`, tabsLine, target.buildContextSummary()]
+    .filter(Boolean)
+    .join('\n')
 }
 
 /** 窗口级跨编辑域代理适配器：切换标签时不重建 ACP 连接，并直接支持按 tabId 寻址草稿与设计稿。 */
@@ -286,6 +306,7 @@ export function createWindowAgentAdapter(input: {
   readonly active: () => EditorAgentAdapter | null
   readonly domain?: () => AgentChatDomain
   readonly openTabs: () => readonly EditorTabSummary[]
+  readonly renderModelAnimSnapshots?: WindowTabLookup['renderModelAnimSnapshots']
   readonly onActivateTab?: (tabId: string) => Promise<boolean>
 }): EditorAgentAdapter {
   const cur = (): EditorAgentAdapter => input.active() ?? input.fallback
@@ -309,17 +330,7 @@ export function createWindowAgentAdapter(input: {
     },
     projectId: () => cur().projectId() ?? input.fallback.projectId(),
     tabId: () => cur().tabId(),
-    buildContextSummary() {
-      const target = cur()
-      const tabs = input.openTabs()
-      const tabsLine =
-        tabs.length > 0
-          ? `openTabs: ${tabs.map((t) => `${t.title}(${t.kind}, tabId=${t.tabId}${t.dirty ? ', dirty' : ''})`).join('; ')}`
-          : ''
-      return [`activeDomain: ${target.domain}`, tabsLine, target.buildContextSummary()]
-        .filter(Boolean)
-        .join('\n')
-    },
+    buildContextSummary: () => formatWindowContextSummary(cur(), input.openTabs()),
     mentionItems: () => cur().mentionItems(),
     diagnostics: () => cur().diagnostics(),
     selectedNodeInfo: () => cur().selectedNodeInfo(),
@@ -327,7 +338,12 @@ export function createWindowAgentAdapter(input: {
     startRegionCapture: () => cur().startRegionCapture?.(),
     captureSnapshot: () => cur().captureSnapshot?.() ?? null,
     computeDiff: (before, after) => cur().computeDiff?.(before, after) ?? [],
-    ...createWindowTabHandlers(input.active, cur, input.openTabs),
+    ...createWindowTabHandlers({
+      active: input.active,
+      cur,
+      openTabs: input.openTabs,
+      renderModelAnimSnapshots: input.renderModelAnimSnapshots
+    }),
     activateTab: (tabId) => input.onActivateTab?.(tabId) ?? Promise.resolve(false),
     tabTitle: (tabId) => input.openTabs().find((t) => t.tabId === tabId)?.title ?? null,
     hasTab: (tabId) => input.openTabs().some((t) => t.tabId === tabId),
