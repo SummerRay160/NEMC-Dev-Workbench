@@ -5,7 +5,9 @@ import { fail, isOk, ok } from '@workbench/shared'
 import { createApprovals } from '../../mcp.approval'
 import { buildScopedMcpUrl, isToolExposedDirectly, parseSessionExposure } from '../../mcp.exposure'
 import { createToolHost } from '../../mcp.host'
+import { MCP_TOOL_GROUPS } from '../../../../../shared/dto/mcp'
 import { instructionsForSession, mcpServerInfo } from '../../mcp.instructions'
+import { DISCOVER_TOOL_NAME, META_TOOL_DESCRIPTORS } from '../../mcp.meta-tools'
 import { permissionOf, toolViewOf } from '../../mcp.permissions'
 import { fakeCall, runTool as run } from '../__fixtures__/fake-call'
 import { descriptorOf } from '../define'
@@ -534,6 +536,43 @@ describe('studio_anim 工具参数校验与 IPC 契约', () => {
     ]
     for (const input of badInputs) {
       expect(editTool.schema.safeParse(input).success).toBe(false)
+    }
+  })
+
+  it('discoverSchema.group 描述与 MCP_TOOL_GROUPS 对齐，且 studio_ui_sessions 按域过滤窗口标签', async () => {
+    const discover = META_TOOL_DESCRIPTORS.find((t) => t.name === DISCOVER_TOOL_NAME)!
+    const descJson = JSON.stringify(discover.inputSchema)
+    for (const g of MCP_TOOL_GROUPS) {
+      expect(descJson).toContain(g)
+    }
+
+    const { call } = fakeCall({
+      'studio-editor:list-sessions': {
+        windows: [
+          {
+            windowId: 'w1',
+            projectId: 'proj_alpha',
+            projectName: 'ProjAlpha',
+            activeTabId: 't_anim',
+            tabIds: ['t_ui', 't_anim']
+          }
+        ],
+        sessions: [
+          { tabId: 't_ui', projectId: 'proj_alpha', kind: 'jsonui' },
+          { tabId: 't_anim', projectId: 'proj_alpha', kind: 'model_anim' }
+        ]
+      }
+    })
+    const uiRes = await run('studio_ui_sessions', {}, call)
+    expect(isOk(uiRes)).toBe(true)
+    if (isOk(uiRes)) {
+      const val = uiRes.value as {
+        windows: { tabIds: string[]; activeTabId: string | null }[]
+        sessions: { tabId: string }[]
+      }
+      expect(val.sessions.map((s) => s.tabId)).toEqual(['t_ui'])
+      expect(val.windows[0]?.tabIds).toEqual(['t_ui'])
+      expect(val.windows[0]?.activeTabId).toBeNull()
     }
   })
 })

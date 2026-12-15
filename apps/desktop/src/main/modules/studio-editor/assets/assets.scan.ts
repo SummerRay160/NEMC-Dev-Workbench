@@ -1,6 +1,6 @@
-/** 项目 UI 资产扫描、符号链接安全路径校验、新建 JSON UI 模板与通用工程文件。 */
-import { access, lstat, mkdir, readdir, readFile, realpath } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+/** 项目 UI 资产扫描、包对象语义分类、新建 JSON UI 模板与通用工程文件。 */
+import { access, mkdir, readdir, readFile } from 'node:fs/promises'
+import { basename, dirname, extname, join, relative } from 'node:path'
 import { parseJsonc } from '@etrnex-studio/jsonui-engine'
 import { fail, ok, type Result } from '@workbench/shared'
 import { collectTree, PACKAGE_LIMITS } from '@workbench/workspace-core'
@@ -15,96 +15,12 @@ import type {
   StudioEditorKind
 } from '../../../../shared/dto/studio-editor'
 import type { ProjectEditorTarget } from '../studio-editor.ports'
+import { isInsideDir } from './assets.paths'
 
 const IGNORED_FILES = new Set(['_ui_defs.json', '_global_variables.json'])
 const TEXTURE_EXTS = new Set(['.png', '.tga', '.jpg', '.jpeg'])
 const FONT_EXTS = new Set(['.ttf', '.otf'])
 const SCRIPT_EXTS = new Set(['.py', '.js', '.ts'])
-
-const BLOCKED_EXTERNAL_EXTS = new Set([
-  '.exe',
-  '.bat',
-  '.cmd',
-  '.ps1',
-  '.vbs',
-  '.js',
-  '.mjs',
-  '.cjs',
-  '.lnk',
-  '.scr',
-  '.msi',
-  '.com',
-  '.pif',
-  '.hta'
-])
-
-function normalizeForCompare(target: string): string {
-  const abs = resolve(target)
-  return process.platform === 'win32' ? abs.toLowerCase() : abs
-}
-
-function isInsideDir(dir: string, file: string, allowSame = false): boolean {
-  const rel = relative(normalizeForCompare(dir), normalizeForCompare(file))
-  if (rel === '') return allowSame
-  return !rel.startsWith('..') && !isAbsolute(rel)
-}
-
-/** 解析符号链接/目录联接后校验目标路径是否仍位于根目录内。 */
-export async function isRealPathInsideDir(
-  dir: string,
-  file: string,
-  allowSame = false
-): Promise<boolean> {
-  try {
-    const [realDir, realFile] = await Promise.all([realpath(dir), realpath(file)])
-    return isInsideDir(realDir, realFile, allowSame)
-  } catch {
-    // 路径不存在或无法解析真实路径时默认拒绝
-    return false
-  }
-}
-
-async function findExistingAncestor(dirPath: string): Promise<string | null> {
-  let cur = resolve(dirPath)
-  while (true) {
-    try {
-      await lstat(cur)
-      return cur
-    } catch {
-      const parent = dirname(cur)
-      if (parent === cur) return null
-      cur = parent
-    }
-  }
-}
-
-/** 校验目标路径及其最深已存在祖先目录是否发生符号链接/联接越界。 */
-export async function hasSymlinkEscape(projDir: string, targetPath: string): Promise<boolean> {
-  const existingAncestor = await findExistingAncestor(dirname(targetPath))
-  if (!existingAncestor || !(await isRealPathInsideDir(projDir, existingAncestor, true))) {
-    return true
-  }
-  try {
-    const [realProj, realAncestor] = await Promise.all([
-      realpath(projDir),
-      realpath(existingAncestor)
-    ])
-    const resolvedViaReal = resolve(realAncestor, relative(existingAncestor, targetPath))
-    if (!isInsideDir(realProj, resolvedViaReal)) return true
-  } catch {
-    return true
-  }
-  try {
-    await lstat(targetPath)
-    return !(await isRealPathInsideDir(projDir, targetPath, false))
-  } catch {
-    return false
-  }
-}
-
-export function isBlockedExternalFile(filePath: string): boolean {
-  return BLOCKED_EXTERNAL_EXTS.has(extname(resolve(filePath)).toLowerCase())
-}
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {

@@ -196,6 +196,7 @@ function createBootstrapMcpAndAgent(input: {
     studioEditor: input.studioEditor.service,
     publish: input.publish,
     publishToChat: createChatPublisher(input.studioEditor, input.publish),
+    activeMcpToken: () => mcp.service.activeToken(),
     logger: input.logger
   })
   input.bindEditorClosed((windowId) => {

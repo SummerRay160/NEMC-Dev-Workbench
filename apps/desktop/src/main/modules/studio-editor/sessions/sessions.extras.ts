@@ -5,7 +5,8 @@ import { dirname } from 'node:path'
 import type {
   EditorCheckpointSummary,
   EditorDesignMockup,
-  EditorDesignMockupSummary
+  EditorDesignMockupSummary,
+  MountedAnimBufferSnapshot
 } from '../../../../shared/dto/studio-editor'
 
 const MAX_CHECKPOINTS = 20
@@ -21,6 +22,7 @@ export interface HistoryEntry {
   readonly text: string
   readonly bytes?: Uint8Array
   readonly sidecarText?: string | null
+  readonly mountedAnim?: MountedAnimBufferSnapshot | null
   readonly selectedPath: string | null
 }
 
@@ -31,6 +33,7 @@ export interface EditorCheckpoint {
   readonly text: string
   readonly bytes?: Uint8Array
   readonly sidecarText?: string | null
+  readonly mountedAnim?: MountedAnimBufferSnapshot | null
   readonly selectedPath: string | null
 }
 
@@ -48,6 +51,7 @@ export interface SessionStateLike {
   currentText: string
   currentBytes?: Uint8Array
   sidecarCurrentText?: string | null
+  mountedAnim?: MountedAnimBufferSnapshot | null
   selectedPath: string | null
   draft: EditorDraftState | null
   readonly checkpoints: EditorCheckpoint[]
@@ -149,16 +153,25 @@ export function deleteSessionMockup(s: SessionStateLike | undefined, mockupId: s
   return true
 }
 
+function checkpointChars(entry: EditorCheckpoint | undefined): number {
+  if (!entry) return 0
+  return (
+    entry.text.length +
+    (entry.sidecarText?.length ?? 0) +
+    (entry.mountedAnim?.currentText.length ?? 0)
+  )
+}
+
 function trimCheckpoints(checkpoints: EditorCheckpoint[]): void {
   while (checkpoints.length > MAX_CHECKPOINTS) checkpoints.shift()
-  let totalChars = checkpoints.reduce((sum, entry) => sum + entry.text.length, 0)
+  let totalChars = checkpoints.reduce((sum, entry) => sum + checkpointChars(entry), 0)
   let totalBytes = checkpoints.reduce((sum, entry) => sum + (entry.bytes?.byteLength ?? 0), 0)
   while (
     checkpoints.length > 1 &&
     (totalChars > MAX_CHECKPOINT_CHARS || totalBytes > MAX_CHECKPOINT_BYTES)
   ) {
     const dropped = checkpoints.shift()
-    totalChars -= dropped?.text.length ?? 0
+    totalChars -= checkpointChars(dropped)
     totalBytes -= dropped?.bytes?.byteLength ?? 0
   }
 }
@@ -174,7 +187,8 @@ export function addCheckpoint(
     createdAt: Date.now(),
     text: s.currentText,
     ...(s.currentBytes ? { bytes: new Uint8Array(s.currentBytes) } : {}),
-    ...(s.sidecarCurrentText !== undefined ? { sidecarText: s.sidecarCurrentText } : {}),
+    sidecarText: s.sidecarCurrentText,
+    mountedAnim: s.mountedAnim ? { ...s.mountedAnim } : null,
     selectedPath: s.selectedPath
   }
   s.checkpoints.push(cp)

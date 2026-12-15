@@ -21,6 +21,7 @@ import {
   abortConnecting,
   beginConnecting,
   cancelledConnectFailure,
+  clearForceCancelTimer,
   endConnecting,
   ensureSession,
   evictSession,
@@ -209,12 +210,15 @@ async function cancelOp(rt: ChatRuntime, chatId: string): Promise<Result<null>> 
   }
   const pendingTurnId = live.activeTurnId
   await cancelAcpTurn(live)
-  if (pendingTurnId && live.busy) {
-    setTimeout(() => {
-      if (live.activeTurnId !== pendingTurnId || !live.busy) return
+  if (pendingTurnId && live.busy && !rt.disposed) {
+    clearForceCancelTimer(rt, chatId)
+    const timer = setTimeout(() => {
+      rt.forceCancelTimers.delete(chatId)
+      if (rt.disposed || live.activeTurnId !== pendingTurnId || !live.busy) return
       live.abortTurn?.('cancelled')
       evictSession(rt, chatId, live)
     }, FORCE_CANCEL_GRACE_MS)
+    rt.forceCancelTimers.set(chatId, timer)
   }
   return ok(null)
 }
@@ -282,6 +286,7 @@ function createChatRuntime(deps: AgentChatDeps): ChatRuntime {
     connectEpoch: new Map(),
     nextEpoch: 0,
     pendingProcs: new Map(),
+    forceCancelTimers: new Map(),
     policies: new Map(),
     activeConversations: new Map(),
     disposed: false,
@@ -305,6 +310,8 @@ function resetChatOp(rt: ChatRuntime, chatId: string): Result<null> {
 
 function disposeRuntimeOp(rt: ChatRuntime): void {
   rt.disposed = true
+  for (const timer of rt.forceCancelTimers.values()) clearTimeout(timer)
+  rt.forceCancelTimers.clear()
   for (const chatId of [...rt.pendingProcs.keys()]) killPendingProc(rt, chatId)
   for (const chatId of [...rt.connecting.keys()]) abortConnecting(rt, chatId)
   rt.connecting.clear()

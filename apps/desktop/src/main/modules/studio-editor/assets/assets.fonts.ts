@@ -10,9 +10,9 @@ import type {
   StudioTextureAsset
 } from '../../../../shared/dto/studio-editor'
 import type { ProjectEditorTarget } from '../studio-editor.ports'
-import { createAssetPackResolver } from './asset-pack-resolver'
+import { createAssetPackResolver } from './assets.pack-resolver'
 import { toOwnedBytes } from './assets.image-meta'
-import { isRealPathInsideDir } from './assets.scan'
+import { isRealPathInsideDir } from './assets.paths'
 
 const FONT_EXTS = new Set(['.ttf', '.otf'])
 const MAX_FONT_BYTES = 24 * 1024 * 1024

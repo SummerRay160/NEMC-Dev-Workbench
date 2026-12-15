@@ -12,8 +12,7 @@ import type {
 } from '../../../../shared/dto/studio-editor'
 import { parseDocumentTree, type DocumentTreeResult } from '@etrnex-studio/jsonui-engine'
 import { defaultResourcePackRoot, scanProjectFiles, scanProjectUiAssets } from '../assets'
-import type { StudioEditorDeps } from '../studio-editor.ports'
-import type { WindowRecord, WindowRegistry } from '../windows/windows.registry'
+import type { StudioEditorDeps, WindowRecord, WindowRegistry } from '../studio-editor.ports'
 import {
   isSessionDirty,
   type CachedControlRender,

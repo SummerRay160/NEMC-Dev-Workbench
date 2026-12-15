@@ -19,6 +19,7 @@ describe('agent-chat history store', () => {
     const store = createAgentChatHistoryStore(join(dir, 'history.json'), silentLogger)
     const manyConfigs: Record<string, string> = {}
     for (let i = 0; i < 40; i++) manyConfigs[`k_${i}`] = `v_${i}`
+    manyConfigs['k_0'] = 'Bearer cfg_secret_token_001'
 
     await store.save({
       id: 'conv_1',
@@ -49,7 +50,15 @@ describe('agent-chat history store', () => {
             }
           ],
           plan: [{ content: 'Use Bearer plan_secret_123', priority: 'high', status: 'done' }],
-          attachments: [],
+          attachments: [
+            {
+              id: 'att_1',
+              kind: 'diagnostic',
+              label: 'Bearer att_label_secret_111',
+              detail: 'token=att_detail_secret_222',
+              message: 'password=att_msg_secret_333'
+            }
+          ],
           diffs: [
             {
               path: 'ui/a.json',
@@ -81,6 +90,10 @@ describe('agent-chat history store', () => {
     expect(serialized).not.toContain('before_secret')
     expect(serialized).not.toContain('after_secret')
     expect(serialized).not.toContain('err_secret_777')
+    expect(serialized).not.toContain('cfg_secret_token_001')
+    expect(serialized).not.toContain('att_label_secret_111')
+    expect(serialized).not.toContain('att_detail_secret_222')
+    expect(serialized).not.toContain('att_msg_secret_333')
 
     const removedProject = await store.remove('conv_1')
     expect(removedProject).toBe('p1')

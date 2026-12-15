@@ -1,7 +1,7 @@
 /** studio-editor IPC 路由注册：只做 zod 校验与服务调用。 */
 import { ok } from '@workbench/shared'
 import { defineRoute, type AnyRoute } from '../../ipc/router'
-import { modelAnimModuleRoutes } from './studio-editor.model-anim.ipc'
+import { modelAnimModuleRoutes } from './model-anim'
 import {
   checkpointCreateSchema,
   checkpointListSchema,
@@ -39,7 +39,7 @@ import {
   windowCloseConfirmSchema,
   windowStateSchema
 } from './studio-editor.schema'
-import type { StudioEditorService } from './studio-editor.service'
+import type { StudioEditorService } from './studio-editor.types'
 
 function windowTabRoutes(service: StudioEditorService): AnyRoute[] {
   return [

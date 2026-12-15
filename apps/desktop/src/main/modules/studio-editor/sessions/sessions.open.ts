@@ -16,7 +16,7 @@ import {
 } from '../assets'
 import type { ProjectEditorTarget } from '../studio-editor.ports'
 import { bytesEqual } from './sessions.extras'
-import { isVirtualBuiltinPath } from './sessions.model-anim-path'
+import { isVirtualBuiltinPath } from './sessions.records'
 import { normalizePathKey, type EditorSession } from './sessions.registry'
 import {
   broadcastAllWindows,
@@ -25,52 +25,80 @@ import {
   type EditorRuntimeContext
 } from './sessions.state'
 
-async function hasDiskSessionChanged(session: EditorSession): Promise<boolean> {
-  if (isVirtualBuiltinPath(session.filePath)) return false
-  if (session.payloadKind === 'binary') {
-    const diskBuf = await readFile(session.filePath).catch(() => null)
-    if (diskBuf) {
-      const diskBytes = toOwnedBytes(diskBuf)
-      if (
-        !bytesEqual(diskBytes, session.savedBytes) &&
-        !bytesEqual(diskBytes, session.currentBytes)
-      ) {
-        return true
-      }
+const MAX_EDITABLE_FILE_BYTES = 16 * 1024 * 1024
+
+async function hasMountedAnimChanged(session: EditorSession): Promise<boolean> {
+  if (!session.mountedAnim) return false
+  const animText = await readFile(session.mountedAnim.filePath, 'utf8').catch(() => null)
+  return (
+    animText !== null &&
+    animText !== session.mountedAnim.savedText &&
+    animText !== session.mountedAnim.currentText
+  )
+}
+
+async function hasBinaryOrSidecarChanged(session: EditorSession): Promise<boolean> {
+  const diskBuf = await readFile(session.filePath).catch(() => null)
+  if (diskBuf) {
+    const diskBytes = toOwnedBytes(diskBuf)
+    if (
+      !bytesEqual(diskBytes, session.savedBytes) &&
+      !bytesEqual(diskBytes, session.currentBytes)
+    ) {
+      return true
     }
-    if (session.sidecarFilePath) {
-      const sideText = await readFile(session.sidecarFilePath, 'utf8').catch(() => null)
-      if (
-        sideText !== null &&
-        sideText !== session.sidecarSavedText &&
-        sideText !== session.sidecarCurrentText
-      ) {
-        return true
-      }
-    }
-    return false
   }
+  if (!session.sidecarFilePath) return false
+  const sideText = await readFile(session.sidecarFilePath, 'utf8').catch(() => null)
+  return (
+    sideText !== null &&
+    sideText !== session.sidecarSavedText &&
+    sideText !== session.sidecarCurrentText
+  )
+}
+
+async function hasDiskSessionChanged(session: EditorSession): Promise<boolean> {
+  if (await hasMountedAnimChanged(session)) return true
+  if (isVirtualBuiltinPath(session.filePath)) return false
+  if (session.payloadKind === 'binary') return hasBinaryOrSidecarChanged(session)
   const diskText = await readFile(session.filePath, 'utf8').catch(() => null)
   return diskText !== null && diskText !== session.savedText && diskText !== session.currentText
+}
+
+function findMatchingSession(
+  ctx: EditorRuntimeContext,
+  changedFile: string
+): { readonly session: EditorSession; readonly eventPath: string } | null {
+  const key = normalizePathKey(changedFile)
+  const byHost = ctx.sessions.findByFile(changedFile)
+  if (byHost) return { session: byHost, eventPath: byHost.filePath }
+  const bySidecar = ctx.sessions
+    .all()
+    .find((s) => s.sidecarFilePath && normalizePathKey(s.sidecarFilePath) === key)
+  if (bySidecar) return { session: bySidecar, eventPath: bySidecar.filePath }
+  const byMounted = ctx.sessions
+    .all()
+    .find((s) => s.mountedAnim && normalizePathKey(s.mountedAnim.filePath) === key)
+  if (byMounted?.mountedAnim) {
+    return { session: byMounted, eventPath: byMounted.mountedAnim.filePath }
+  }
+  return null
 }
 
 async function notifyIfContentChanged(
   ctx: EditorRuntimeContext,
   changedFile: string
 ): Promise<void> {
-  const key = normalizePathKey(changedFile)
-  const existing =
-    ctx.sessions.findByFile(changedFile) ??
-    ctx.sessions.all().find((s) => s.sidecarFilePath && normalizePathKey(s.sidecarFilePath) === key)
-  if (!existing || !(await hasDiskSessionChanged(existing))) return
-  const session = ctx.sessions.markExternalChange(existing.filePath)
+  const matched = findMatchingSession(ctx, changedFile)
+  if (!matched || !(await hasDiskSessionChanged(matched.session))) return
+  const session = ctx.sessions.markExternalChange(matched.session.filePath)
   if (!session) return
   void invalidatePackRuntime(ctx, session.packRoot)
   const win = ctx.windows.windowOfTab(session.tabId)
   if (!win) return
   ctx.deps.windows.send(win.windowId, 'studio-editor:external-change', {
     tabId: session.tabId,
-    filePath: session.filePath
+    filePath: matched.eventPath
   })
   void broadcastAllWindows(ctx)
 }
@@ -90,38 +118,56 @@ export function ensureProjectWatch(
   ctx.unwatchByProject.set(projectId, stop)
 }
 
+async function openTextureSession(opts: {
+  readonly ctx: EditorRuntimeContext
+  readonly proj: ProjectEditorTarget
+  readonly absFile: string
+  readonly relPath: string
+  readonly packRoot: string
+}): Promise<Result<EditorSession>> {
+  const { ctx, proj, absFile, relPath, packRoot } = opts
+  let buf: Buffer
+  try {
+    buf = await readFile(absFile)
+  } catch {
+    return fail('invalid', '无法读取目标贴图文件', { code: 'editor_file_unreadable' })
+  }
+  const resolver = createAssetPackResolver(proj, await getCachedDevPackPath(ctx), 'bedrock')
+  const sidecar = await resolver.resolveTextureSidecar(absFile)
+  return ok(
+    ctx.sessions.openOrGet({
+      kind: 'model_anim',
+      editorSubmode: 'texture_inspector',
+      payloadKind: 'binary',
+      projectId: proj.id,
+      projectName: proj.name,
+      packRoot,
+      filePath: absFile,
+      relativePath: relPath,
+      text: '',
+      bytes: toOwnedBytes(buf),
+      sidecarFilePath: sidecar?.filePath ?? null,
+      sidecarText: sidecar?.text ?? null
+    })
+  )
+}
+
 async function openNewRoutedSession(
   ctx: EditorRuntimeContext,
   proj: ProjectEditorTarget,
   absFile: string
 ): Promise<Result<EditorSession>> {
+  const st = await stat(absFile).catch(() => null)
+  if (!st?.isFile()) {
+    return fail('invalid', '无法读取目标文件', { code: 'editor_file_unreadable' })
+  }
+  if (st.size > MAX_EDITABLE_FILE_BYTES) {
+    return fail('invalid', '文件超过 16 MB', { code: 'file_too_large', params: { limit: '16 MB' } })
+  }
   const cls = classifyPackAsset(proj, absFile)
   const relPath = relative(proj.dir, absFile).replaceAll('\\', '/')
   if (cls.assetKind === 'texture') {
-    let buf: Buffer
-    try {
-      buf = await readFile(absFile)
-    } catch {
-      return fail('invalid', '无法读取目标贴图文件', { code: 'editor_file_unreadable' })
-    }
-    const resolver = createAssetPackResolver(proj, await getCachedDevPackPath(ctx), 'bedrock')
-    const sidecar = await resolver.resolveTextureSidecar(absFile)
-    return ok(
-      ctx.sessions.openOrGet({
-        kind: 'model_anim',
-        editorSubmode: 'texture_inspector',
-        payloadKind: 'binary',
-        projectId: proj.id,
-        projectName: proj.name,
-        packRoot: cls.packRoot,
-        filePath: absFile,
-        relativePath: relPath,
-        text: '',
-        bytes: toOwnedBytes(buf),
-        sidecarFilePath: sidecar?.filePath ?? null,
-        sidecarText: sidecar?.text ?? null
-      })
-    )
+    return openTextureSession({ ctx, proj, absFile, relPath, packRoot: cls.packRoot })
   }
   let text: string
   try {
@@ -182,8 +228,6 @@ export async function openSessionForFile(
   return ok({ windowId: input.windowId, tabId: session.tabId })
 }
 
-const MAX_PROJECT_TEXT_BYTES = 16 * 1024 * 1024
-
 function isReadableProjectTextExt(filePath: string): boolean {
   const lower = filePath.toLowerCase()
   return lower.endsWith('.json') || lower.endsWith('.bbmodel')
@@ -206,7 +250,7 @@ export async function readProjectTextOp(
   }
   try {
     const st = await stat(absFile)
-    if (!st.isFile() || st.size > MAX_PROJECT_TEXT_BYTES) {
+    if (!st.isFile() || st.size > MAX_EDITABLE_FILE_BYTES) {
       return fail('invalid', '目标文本文件不存在或体积超出上限', {
         code: 'editor_file_unreadable'
       })

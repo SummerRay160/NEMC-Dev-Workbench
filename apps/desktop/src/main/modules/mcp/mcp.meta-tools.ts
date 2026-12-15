@@ -18,7 +18,7 @@ const discoverSchema = z
     group: z
       .enum(MCP_TOOL_GROUPS)
       .optional()
-      .describe('按分组过滤：workbench / projects / studio_ui / testing / platform / data / docs'),
+      .describe(`按分组过滤：${MCP_TOOL_GROUPS.join(' / ')}`),
     query: z
       .string()
       .trim()

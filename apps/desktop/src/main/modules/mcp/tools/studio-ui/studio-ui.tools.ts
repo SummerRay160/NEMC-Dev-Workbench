@@ -202,10 +202,14 @@ export const studioUiSessions = defineTool({
   run: async (_args, { call }) => {
     const res = await call('studio-editor:list-sessions', null)
     if (!isOk(res)) return res
-    return ok({
-      windows: res.value.windows,
-      sessions: res.value.sessions.filter((s) => s.kind === 'jsonui')
-    })
+    const sessions = res.value.sessions.filter((s) => s.kind === 'jsonui')
+    const sessionIds = new Set(sessions.map((s) => s.tabId))
+    const windows = res.value.windows.map((w) => ({
+      ...w,
+      activeTabId: w.activeTabId && sessionIds.has(w.activeTabId) ? w.activeTabId : null,
+      tabIds: w.tabIds.filter((id) => sessionIds.has(id))
+    }))
+    return ok({ windows, sessions })
   }
 })
 

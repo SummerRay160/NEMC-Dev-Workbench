@@ -19,6 +19,7 @@ import {
 import {
   broadcastAllWindows,
   buildWindowState,
+  cancelRendererRpcForTab,
   cleanupOrphanSessions,
   ensureProjectWatch,
   getCachedDevPackPath,
@@ -27,7 +28,6 @@ import {
   type EditorRuntimeContext,
   type EditorSession
 } from '../sessions'
-import { cancelRendererRpcForTab } from '../sessions/sessions.renderer-rpc'
 
 async function openProjectOp(
   ctx: EditorRuntimeContext,
@@ -142,6 +142,7 @@ async function windowStateOp(
 ): Promise<Result<EditorWindowState>> {
   const rec = ctx.windows.get(windowId)
   if (!rec) return fail('invalid', '编辑窗口不存在', { code: 'editor_window_not_found' })
+  ctx.deps.windows.markRpcReady?.(windowId)
   return ok(await buildWindowState(ctx, rec))
 }
 

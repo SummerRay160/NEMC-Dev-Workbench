@@ -8,6 +8,11 @@ import type {
   StudioGlyphSheetAsset,
   StudioTextureAsset
 } from '../../../shared/dto/studio-editor'
+import {
+  createModelAnimOps,
+  restoreModelAnimCheckpointOp,
+  stepModelAnimHistoryOp
+} from './anim-ops'
 import { readGlyphSheets, readProjectTextures, scanProjectFonts } from './assets'
 import {
   deleteMockupOp,
@@ -16,6 +21,7 @@ import {
   listMockupsOp,
   upsertMockupOp
 } from './mockup'
+import { modelAnimHostSaveHooks } from './model-anim'
 import {
   applyDraftOp,
   batchMutateSessionOp,
@@ -46,11 +52,6 @@ import {
   type EditorSession,
   type RenderQuery
 } from './sessions'
-import {
-  createModelAnimOps,
-  restoreModelAnimCheckpointOp,
-  stepModelAnimHistoryOp
-} from './studio-editor.model-anim-ops'
 import type { StudioEditorDeps } from './studio-editor.ports'
 import type { StudioEditorService } from './studio-editor.types'
 import {
@@ -72,9 +73,16 @@ async function runWithSession<T>(
   tabId: string,
   fn: (session: EditorSession) => Promise<Result<T>>
 ): Promise<Result<T>> {
-  const session = ctx.sessions.get(tabId)
-  if (!session) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
-  return ctx.sessions.serial(tabId, () => fn(session))
+  if (!ctx.sessions.get(tabId)) {
+    return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
+  }
+  return ctx.sessions.serial(tabId, () => {
+    const current = ctx.sessions.get(tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return fn(current)
+  })
 }
 
 async function readWithSession<T>(
@@ -121,7 +129,13 @@ async function routeMutateJsonUi(
   if (input.targetFile && normalizePathKey(input.targetFile) !== host.pathKey) {
     return mutateSourceFileOp(ctx, host, { ...input, targetFile: input.targetFile })
   }
-  return ctx.sessions.serial(host.tabId, () => mutateSessionOp(ctx, host, input))
+  return ctx.sessions.serial(host.tabId, () => {
+    const current = ctx.sessions.get(host.tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return mutateSessionOp(ctx, current, input)
+  })
 }
 
 async function saveSessionAndDetached(
@@ -130,9 +144,16 @@ async function saveSessionAndDetached(
 ): Promise<Result<{ readonly tabId: string; readonly dirty: boolean }>> {
   const session = ctx.sessions.get(tabId)
   if (!session) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
-  const hostRes = await ctx.sessions.serial(tabId, () => saveHostSessionOp(ctx, session))
+  const projectId = session.projectId
+  const hostRes = await ctx.sessions.serial(tabId, () => {
+    const current = ctx.sessions.get(tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return saveHostSessionOp(ctx, current, modelAnimHostSaveHooks)
+  })
   if (!isOk(hostRes)) return hostRes
-  const detachedRes = await saveDetachedDirtySources(ctx, session.projectId)
+  const detachedRes = await saveDetachedDirtySources(ctx, projectId)
   if (!isOk(detachedRes)) return detachedRes
   await broadcastAllWindows(ctx)
   return hostRes

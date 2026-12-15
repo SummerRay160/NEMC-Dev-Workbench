@@ -1,4 +1,4 @@
-/** 编辑器文件会话表与双模撤销栈：支持文本/二进制+Sidecar 会话、独立预算与每会话串行锁。 */
+/** 编辑器文件会话表与双模撤销栈：支持文本/二进制+Sidecar/挂载动作原子快照、独立预算与每会话串行锁。 */
 import { resolve } from 'node:path'
 import type {
   EditorDesignMockup,
@@ -20,7 +20,7 @@ import {
   type CachedControlRender,
   type EditorSession,
   type OpenSessionInput
-} from './sessions.registry-records'
+} from './sessions.records'
 
 export { isSessionDirty }
 export type { CachedControlRender, EditorSession }
@@ -36,6 +36,11 @@ interface BinarySnapshotInput {
   readonly selectedPath?: string | null
 }
 
+interface TextSnapshotExtras {
+  readonly sidecarText?: string | null
+  readonly mountedAnimText?: string | null
+}
+
 export type SessionRegistry = ReturnType<typeof buildSessionRegistry>
 
 export function normalizePathKey(filePath: string): string {
@@ -44,13 +49,37 @@ export function normalizePathKey(filePath: string): string {
   return process.platform === 'win32' ? abs.toLowerCase() : abs
 }
 
+function entryCharCount(entry: HistoryEntry | undefined): number {
+  if (!entry) return 0
+  return (
+    entry.text.length +
+    (entry.sidecarText?.length ?? 0) +
+    (entry.mountedAnim?.currentText.length ?? 0)
+  )
+}
+
 function buildSnapshotEntry(s: EditorSession): HistoryEntry {
   return {
     text: s.currentText,
     ...(s.currentBytes ? { bytes: new Uint8Array(s.currentBytes) } : {}),
     sidecarText: s.sidecarCurrentText,
+    mountedAnim: s.mountedAnim ? { ...s.mountedAnim } : null,
     selectedPath: s.selectedPath
   }
+}
+
+function restoreMountedAnimSnapshot(
+  s: EditorSession,
+  snap: MountedAnimBufferSnapshot | null | undefined
+): void {
+  if (!snap) {
+    s.mountedAnim = null
+    return
+  }
+  const sameFile =
+    s.mountedAnim && normalizePathKey(s.mountedAnim.filePath) === normalizePathKey(snap.filePath)
+  const savedText = sameFile && s.mountedAnim ? s.mountedAnim.savedText : snap.savedText
+  s.mountedAnim = { ...snap, savedText }
 }
 
 function restoreHistoryTarget(s: EditorSession, target: HistoryEntry): void {
@@ -59,6 +88,7 @@ function restoreHistoryTarget(s: EditorSession, target: HistoryEntry): void {
     s.currentBytes = target.bytes ? new Uint8Array(target.bytes) : undefined
   }
   if ('sidecarText' in target) s.sidecarCurrentText = target.sidecarText
+  if ('mountedAnim' in target) restoreMountedAnimSnapshot(s, target.mountedAnim)
   s.selectedPath = target.selectedPath
 }
 
@@ -82,23 +112,28 @@ function trimUndoStack(s: EditorSession): void {
     }
     return
   }
-  let totalChars = s.undoStack.reduce((sum, entry) => sum + entry.text.length, 0)
+  let totalChars = s.undoStack.reduce((sum, entry) => sum + entryCharCount(entry), 0)
   while (s.undoStack.length > MIN_HISTORY_KEEP && totalChars > MAX_HISTORY_CHARS) {
-    totalChars -= s.undoStack.shift()?.text.length ?? 0
+    totalChars -= entryCharCount(s.undoStack.shift())
   }
 }
 
 function pushToSession(
   s: EditorSession | undefined,
   nextText: string,
-  nextSelected: string | null
+  update: { readonly selectedPath: string | null; readonly extras?: TextSnapshotExtras }
 ): EditorSession | null {
   if (!s) return null
   s.undoStack.push(buildSnapshotEntry(s))
   trimUndoStack(s)
   s.redoStack.length = 0
   s.currentText = nextText
-  s.selectedPath = nextSelected
+  s.selectedPath = update.selectedPath
+  const { extras } = update
+  if (extras?.sidecarText !== undefined) s.sidecarCurrentText = extras.sidecarText
+  if (extras?.mountedAnimText !== undefined && extras.mountedAnimText !== null && s.mountedAnim) {
+    s.mountedAnim.currentText = extras.mountedAnimText
+  }
   return s
 }
 
@@ -161,13 +196,19 @@ function rollbackToCheckpoint(
   const target = s.checkpoints.find((c) => c.id === checkpointId)
   if (!target) return null
   if (s.payloadKind === 'binary') {
-    return pushBinaryToSession(s, {
+    const pushed = pushBinaryToSession(s, {
       ...(target.bytes ? { bytes: target.bytes } : {}),
-      ...(target.sidecarText !== undefined ? { sidecarText: target.sidecarText } : {}),
       selectedPath: target.selectedPath
     })
+    if (pushed && 'sidecarText' in target) pushed.sidecarCurrentText = target.sidecarText
+    return pushed
   }
-  return pushToSession(s, target.text, target.selectedPath)
+  const pushed = pushToSession(s, target.text, { selectedPath: target.selectedPath })
+  if (pushed) {
+    if ('sidecarText' in target) pushed.sidecarCurrentText = target.sidecarText
+    if ('mountedAnim' in target) restoreMountedAnimSnapshot(pushed, target.mountedAnim)
+  }
+  return pushed
 }
 
 function enqueueSerial<T>(
@@ -186,6 +227,7 @@ function enqueueSerial<T>(
   )
   return next
 }
+
 function setMountedAnimState(
   s: EditorSession | undefined,
   snapshot: MountedAnimBufferSnapshot | null
@@ -194,6 +236,7 @@ function setMountedAnimState(
   s.mountedAnim = snapshot ? { ...snapshot, filePath: resolve(snapshot.filePath) } : null
   return s
 }
+
 function setMountedAnimSaved(s: EditorSession | undefined, text: string): EditorSession | null {
   if (!s?.mountedAnim) return null
   s.mountedAnim.savedText = text
@@ -220,7 +263,7 @@ function buildSessionExtrasOps(byId: Map<string, EditorSession>) {
       if (!s?.draft) return null
       const { text, selectedPath } = s.draft
       s.draft = null
-      return pushToSession(s, text, selectedPath)
+      return pushToSession(s, text, { selectedPath })
     },
     discardDraft(tabId: string) {
       const s = byId.get(tabId)
@@ -257,6 +300,27 @@ function findSessionByFile(opts: {
   return undefined
 }
 
+function buildSnapshotWriters(byId: Map<string, EditorSession>) {
+  return {
+    pushSnapshot: (tabId: string, nextText: string, nextSelected: string | null) =>
+      pushToSession(byId.get(tabId), nextText, { selectedPath: nextSelected }),
+    pushModelAnimSnapshot: (
+      tabId: string,
+      update: {
+        readonly text: string
+        readonly selectedPath: string | null
+        readonly extras?: TextSnapshotExtras
+      }
+    ) =>
+      pushToSession(byId.get(tabId), update.text, {
+        selectedPath: update.selectedPath,
+        extras: update.extras
+      }),
+    pushBinarySnapshot: (tabId: string, input: BinarySnapshotInput) =>
+      pushBinaryToSession(byId.get(tabId), input)
+  }
+}
+
 function buildSessionRegistry() {
   const byId = new Map<string, EditorSession>()
   const byPath = new Map<string, string>()
@@ -265,6 +329,7 @@ function buildSessionRegistry() {
     findSessionByFile({ byId, byPath, filePath, projectId })
   return {
     ...buildSessionExtrasOps(byId),
+    ...buildSnapshotWriters(byId),
     openOrGet(input: OpenSessionInput) {
       const existing = findByFile(input.filePath, input.projectId)
       if (existing) return existing
@@ -284,10 +349,6 @@ function buildSessionRegistry() {
       byPath.delete(scopedPathKey(s.projectId, s.pathKey))
       return queues.delete(tabId) || true
     },
-    pushSnapshot: (tabId: string, nextText: string, nextSelected: string | null) =>
-      pushToSession(byId.get(tabId), nextText, nextSelected),
-    pushBinarySnapshot: (tabId: string, input: BinarySnapshotInput) =>
-      pushBinaryToSession(byId.get(tabId), input),
     undo: (tabId: string) => stepHistory(byId.get(tabId), 'undo'),
     redo: (tabId: string) => stepHistory(byId.get(tabId), 'redo'),
     markSaved: (tabId: string, text: string) => resetSessionText(byId.get(tabId), text, false),

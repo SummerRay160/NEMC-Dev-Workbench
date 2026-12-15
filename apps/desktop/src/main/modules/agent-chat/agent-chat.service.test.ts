@@ -468,4 +468,77 @@ describe('createAgentChatService (ACP SDK integration)', () => {
     expect(events.some((e) => e.type === 'status' && e.state === 'ready')).toBe(true)
     service.dispose()
   })
+
+  it('dispose() 清理 cancelOp 的强杀定时器，防止销毁后误触发', async () => {
+    vi.useFakeTimers()
+    try {
+      const events: AgentChatStreamEvent[] = []
+      const killed = vi.fn()
+      const mockAgent = agent({ name: 'slow-cancel' })
+        .onRequest('initialize', async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: { promptCapabilities: { image: false } }
+        }))
+        .onRequest('session/new', async () => ({ sessionId: 'sess_slow' }))
+        .onRequest('session/prompt', async () => new Promise(() => undefined))
+
+      const service = createAgentChatService({
+        spawnAcp: async () => {
+          const pair = createInMemoryAcpPair()
+          const conn = mockAgent.connect(pair.agentStream)
+          return ok({
+            stream: pair.clientStream,
+            exited: new Promise<number>(() => undefined),
+            recentStderr: () => '',
+            kill: () => {
+              killed()
+              conn.close()
+            }
+          })
+        },
+        listAgents: async () => [],
+        resolveLaunch: async () =>
+          ok({
+            agentId: 'antigravity',
+            name: 'Antigravity',
+            acpMode: 'native',
+            command: 'C:/bin/agy.exe',
+            args: ['acp'],
+            bridgePackage: null
+          }),
+        mcpConnection: async () => ({ running: false, url: '', token: '' }),
+        mcpStatus: () => ({ enabled: false, running: false, port: 42619 }),
+        enableMcp: async () => ({ enabled: true, running: true, port: 42619 }),
+        projectDirOf: async () => ok('C:/workspace/demo'),
+        createCheckpoint: async () => null,
+        restoreCheckpoint: async () => ok(null),
+        historyFile: tempHistoryFile(),
+        publish: (_ch, payload) => events.push(payload as AgentChatStreamEvent),
+        appVersion: '0.1.1-beta',
+        logger: { debug() {}, info() {}, warn() {}, error() {} }
+      })
+
+      await service.connect({
+        chatId: 'c_cancel_timer',
+        agentId: 'antigravity',
+        projectId: 'p1',
+        domain: 'workspace'
+      })
+      void service.send({
+        chatId: 'c_cancel_timer',
+        agentId: 'antigravity',
+        projectId: 'p1',
+        domain: 'workspace',
+        prompt: 'hang'
+      })
+      await vi.advanceTimersByTimeAsync(10)
+      await service.cancel('c_cancel_timer')
+      service.dispose()
+      const killsAtDispose = killed.mock.calls.length
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(killed.mock.calls.length).toBe(killsAtDispose)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

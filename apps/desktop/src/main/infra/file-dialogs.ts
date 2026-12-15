@@ -43,6 +43,29 @@ interface ChoosePathOptions {
 
 const cancelled = () => fail('invalid', '已取消', { code: 'cancelled' })
 
+async function readValidatedPickedFile(
+  path: string,
+  maxBytes: number
+): Promise<Result<{ readonly name: string; readonly bytes: Uint8Array }>> {
+  try {
+    const st = await stat(path)
+    if (!st.isFile()) {
+      return fail('invalid', '所选路径不是有效文件', { code: 'editor_file_unreadable' })
+    }
+    if (st.size > maxBytes) {
+      const limit = `${Math.round(maxBytes / 1024 ** 2)} MB`
+      return fail('invalid', `文件超过 ${limit}`, { code: 'file_too_large', params: { limit } })
+    }
+    const buf = await readFile(path)
+    return ok({
+      name: basename(path),
+      bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+    })
+  } catch {
+    return fail('invalid', '无法读取所选文件', { code: 'editor_file_unreadable' })
+  }
+}
+
 export function createFileDialogs(
   parent: () => BrowserWindow | undefined,
   locale: LocaleOf
@@ -60,15 +83,7 @@ export function createFileDialogs(
         : await dialog.showOpenDialog(options)
       const path = result.filePaths[0]
       if (result.canceled || !path) return cancelled()
-      if ((await stat(path)).size > maxBytes) {
-        const limit = `${Math.round(maxBytes / 1024 ** 2)} MB`
-        return fail('invalid', `文件超过 ${limit}`, { code: 'file_too_large', params: { limit } })
-      }
-      const buf = await readFile(path)
-      return ok({
-        name: basename(path),
-        bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-      })
+      return readValidatedPickedFile(path, maxBytes)
     },
     async choosePath({ title, kind, extensions }) {
       const window = parent()

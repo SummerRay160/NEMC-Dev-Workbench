@@ -22,6 +22,7 @@ export interface ChatRuntime {
   readonly connectEpoch: Map<string, number>
   nextEpoch: number
   readonly pendingProcs: Map<string, AcpProcessHandle>
+  readonly forceCancelTimers: Map<string, ReturnType<typeof setTimeout>>
   readonly policies: Map<string, AgentChatPermissionPolicy>
   readonly activeConversations: Map<string, string>
   disposed: boolean
@@ -61,7 +62,15 @@ export function abortConnecting(rt: ChatRuntime, chatId: string): void {
   killPendingProc(rt, chatId)
 }
 
+export function clearForceCancelTimer(rt: ChatRuntime, chatId: string): void {
+  const timer = rt.forceCancelTimers.get(chatId)
+  if (!timer) return
+  clearTimeout(timer)
+  rt.forceCancelTimers.delete(chatId)
+}
+
 export function evictSession(rt: ChatRuntime, chatId: string, live?: AcpLiveSession): void {
+  clearForceCancelTimer(rt, chatId)
   const current = rt.sessions.get(chatId)
   if (!current || (live && current !== live)) return
   rt.sessions.delete(chatId)

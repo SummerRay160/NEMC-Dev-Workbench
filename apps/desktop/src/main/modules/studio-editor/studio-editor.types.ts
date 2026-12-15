@@ -310,12 +310,6 @@ export interface StudioEditorService {
   rigMetaSave(input: RigMetaSaveInput): Promise<Result<RigMetaSaveResult>>
   exportBendGeo(input: BendGeoExportInput): Promise<Result<BendGeoExportResult>>
   readonly modelAnimAgentOps?: StudioEditorModelAnimAgentOps
-  readonly animDraftPreview?: StudioEditorModelAnimAgentOps['animDraftPreview']
-  readonly animDraftApply?: StudioEditorModelAnimAgentOps['animDraftApply']
-  readonly animDraftDiscard?: StudioEditorModelAnimAgentOps['animDraftDiscard']
-  readonly animValidateSave?: StudioEditorModelAnimAgentOps['animValidateSave']
-  readonly syncAnimMeta?: StudioEditorModelAnimAgentOps['syncAnimMeta']
-  readonly replyRendererRpc?: StudioEditorModelAnimAgentOps['replyRendererRpc']
   sendToWindow(windowId: string, channel: string, payload: unknown): boolean
   dispose(): void
 }
