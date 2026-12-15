@@ -162,8 +162,9 @@ main/
    ├─ mcp/                     MCP 服务（[MCP 服务](mcp.md)）：设置与令牌、权限、调用确认与记录、启停监听；tools/ 为工具定义（按分组分为 projects/、studio-ui/、studio-anim/、testing/、platform/、data/），
    │                           经进程内的 IPC 路由完成工作；agents/ 把服务写进各 Agent 的用户级配置并探测本机 CLI
    ├─ agent-chat/              编辑器共用 ACP 对话：基于官方 SDK 管理每窗口热会话（按编辑域绑定 MCP 作用域并在切域时淘汰重建）、只读鉴权策略、消息脱敏、多窗历史互斥与定向流式推送
-   ├─ studio-editor/           编辑器平台（[编辑器平台](studio-editor.md)）：windows/（多窗口合页分页与同项目约束）、sessions/（编辑会话、JSON UI 与 model_anim 草稿提案、检查点、源控件穿透、内置虚拟人偶会话与路径守卫 `sessions.model-anim-path.ts` / `sessions.model-anim-virtual.ts`、渲染进程双向 RPC 桥 `sessions.renderer-rpc.ts`、预览载体探测/外部只读选型、项目音频扫描导入、会话列举/检视/FBIK/物理/时间轴/骨架配置及校验写盘用例 `sessions.model-anim-sessions.ts` / `sessions.model-anim-ops.ts` / `sessions.model-anim-inspect.ts` / `sessions.model-anim-pose.ts` / `sessions.model-anim-physics.ts` / `sessions.model-anim-timeline.ts` / `sessions.model-anim-rig.ts` / `sessions.model-anim-draft.ts` / `sessions.model-anim-save.ts`）、
-   │                           mockup/（零脚本 HTML 视觉设计稿净化与控件合成）、assets/（资产扫描、符号链接逃逸校验、实体短名解析、字库贴图与异步 PNG 编码）；路由与校验按领域拆出 studio-editor.model-anim.ipc.ts、studio-editor.model-anim.schema.ts、studio-editor.model-anim-agent.schema.ts 与 studio-editor.model-anim-ops.ts
+   ├─ studio-editor/           编辑器平台（[编辑器平台](studio-editor.md)）：windows/（多窗口合页分页与同项目约束）、sessions/（编辑会话、JSON UI 与草稿提案、检查点、源控件穿透、渲染进程双向 RPC 桥 `sessions/sessions.rpc.ts`，以及 `sessions.registry.ts` / `sessions.open.ts` / `sessions.draft.ts` / `sessions.node-preview.ts` / `sessions.agent.ts` / `sessions.source.ts` / `sessions.state.ts` / `sessions.records.ts` / `sessions.preview.ts` / `sessions.extras.ts`）、
+   │                           anim-ops/（会话列举/检视/FBIK/物理/时间轴/骨架与离线动作批量编辑用例 `anim-ops.sessions.ts` / `anim-ops.inspect.ts` / `anim-ops.ik.ts` / `anim-ops.pose.ts` / `anim-ops.physics.ts` / `anim-ops.physics-tracks.ts` / `anim-ops.timeline.ts` / `anim-ops.timeline-events.ts` / `anim-ops.rig.ts` / `anim-ops.rig-props.ts` / `anim-ops.service.ts`）、audio/（项目音频扫描与导入 `audio.ops.ts` / `audio.defs.ts`）、model-anim/（路由与校验 `model-anim.ipc.ts` / `model-anim.schema.ts` / `model-anim.agent-schema.ts`，预览载体、贴图侧车、内置虚拟人偶会话 `model-anim.virtual.ts` 与挂载动画编排 `model-anim.context.ts` / `model-anim.diff.ts` / `model-anim.draft.ts` / `model-anim.load.ts` / `model-anim.preview-rig.ts` / `model-anim.save.ts` / `model-anim.scene.ts`）、rig-meta/（骨架装配元数据、弯折导出与战斗帧 `rig-meta.store.ts` / `rig-meta.bend-export.ts` / `rig-meta.combat.ts`）、textures/（解码纹理缓存与像素读写 `textures.ops.ts` / `textures.bind.ts` / `textures.model.ts`）、
+   │                           mockup/（零脚本 HTML 视觉设计稿净化与控件合成）、assets/（资产扫描、符号链接逃逸校验、实体短名解析、字库贴图与异步 PNG 编码）
    └─ testing/                 开发测试（[开发测试](dev-testing.md)）：根目录为共用的端口、上下文、路径、ID、存档记录与运行控制（testing.control）；
                                saves/（存档与启动；worlds/ 为快照与写回项目世界）、logs/（实例登记表与日志）、inspect/（调试工具与性能分析）、
                                storage/（项目的测试数据位置与给存储总览的端口）
@@ -243,7 +244,7 @@ renderer/src/
 │     ├─ routes.ts
 │     ├─ <feature>-api.ts     本功能对主进程的调用
 │     ├─ views/               路由页面，只负责组合
-│     ├─ components/          仅本功能使用的组件；studio-editor/ 下按子域划分为 agent/（AgentChatPanel、modals/AgentCanvasDiffModal + AgentCanvasDiffVisualStage、session/editor-agent-adapter + use-agent-chat + use-agent-domain-sync）与 editors/model-anim/（rendering/contact-sheet、viewport/draft-ghost-overlay、composables/use-model-anim-draft + model-anim-meta-sync + use-physics-sim + physics-space-ops、components/ModelAnimDraftBanner + AnimSaveConfirmDialog + ModelActionBarEndActions + ModelAnimEditorOverlays + ModelAnimOverlaySection、physics/PhysicsSimDrawer + PhysicsTrajectorySection、model-anim-agent-adapter）
+│     ├─ components/          仅本功能使用的组件；studio-editor/ 下按子域划分为 views/（EditorWindowView.vue、editor-window-tabs.ts、editor-window-rpc.ts）、agent/（AgentChatPanel.vue、adapter/、components/、markdown/、modals/、session/）与 editors/：jsonui/（canvas/ + math/、inspector/ + sections/、rendering/、tree/）与 model-anim/（components/ + {outliner,popovers,texture}/、composables/ + {ik,pointer,rig,session,timeline,viewport-eval,viewport-runtime}/、display/、gizmo/、inspector/、physics/ + sim/、rendering/ + {encoders,nodes,shaders}/、rig/、state-machine/、texture-inspector/、timeline/ + {dope-sheet,effects,graph}/、viewport/ + {ik,motion-trail}/、model-anim-agent-adapter.ts）
 │     ├─ composables/         use-*.ts：本功能的状态与逻辑
 │     └─ <feature>.store.ts   只有状态需要跨视图共享时才建
 ├─ domains/               跨功能共享的业务模块（ADR-0027）：出现第二个使用者的业务逻辑连同弹窗与主进程调用一起放这里
@@ -373,8 +374,8 @@ src/
 ├─ index.ts      唯一公开出口
 ├─ ir/           版本中立场景 IR（BoneGroup/Cube/Mesh/Armature/Locator/NullObject/TextureMesh/BoundingBox、DisplaySlot[9]、TextureResource、AnimationClip、AnimationController、RigPhysicsMeta 与快照 Diff）与空节点判定
 ├─ profile/      ModelFormatProfile（35+ 能力位）与 8 个预置格式档案（Bedrock 与 Java 槽位）
-├─ animation/    动画求值与编辑内核（贝塞尔/欧拉角解缠/多层叠播/控制器运行时/骨骼匹配诊断与短名自动映射/`kinematics-diagnostics.ts` 运动学诊断）
-├─ rig/          标准玩家参考模型程序化生成、Auto-Rig、双轨躯干/肢体弯折、战斗站姿基准、姿态库校验（`rig-pose-validate.ts`）与 5 态战斗帧导出格式化
+├─ animation/    动画求值与编辑内核（贝塞尔/欧拉角解缠/多层叠播/控制器运行时/骨骼匹配诊断与短名自动映射）
+├─ rig/          标准玩家参考模型程序化生成、Auto-Rig、运动学诊断（`kinematics-diagnostics.ts`）、双轨躯干/肢体弯折（`bend/`）、战斗站姿基准、侧车与姿态库校验（`meta/rig-pose-validate.ts`）与 5 态战斗帧导出格式化
 ├─ ik/           解析 2-Bone IK、Swing-Twist 限位投影与零堆分配全身 FBIK（含上胸协同牵引 `FbikChestPullConstraint`）
 ├─ physics/      与第三方物理库隔离的纯 TS 物理端口契约（`PhysicsWorldPort`）、抛物线弧顶逆向瞄准、姿态连续空间切换与次级弹簧链（不含 `@dimforge/rapier3d-compat`）
 ├─ unbake/       密集物理采样轨道的连续欧拉解缠、保留碰撞反弹尖峰的 RDP 抽稀与 Clamped Bezier 切线拟合
@@ -444,7 +445,7 @@ tools/
 | `renderer/components`              | `theme/`、`i18n/`、`src/shared` 的类型                                                                                              | `features/`、`domains/`、`stores/`、`ipc/`                                                                                                    |
 | `renderer` 共享层（`layouts/` 等） | `components/`、`domains/`、`stores/`、`ipc/`、`i18n/`、`theme/`、`lib/`                                                             | `features/`（路由汇总只在 `app/router.ts`）                                                                                                   |
 | `renderer` 中的其他文件            | `ipc/client.ts`（订阅事件）                                                                                                         | `ipc/invoke.ts`（只有 `*-api.ts` 与 `stores/` 可以导入）                                                                                      |
-| 所有代码                           | 包的公开出口                                                                                                                        | `packages/x/src/...` 深层路径；循环依赖；无法解析的导入（未声明的依赖）；孤立文件                                                             |
+| 所有代码                           | 包的公开出口与允许的子路径桶（`mc-model-anim-engine/src/*/index.ts`、`nemc-api/{demo,testing}`）                                    | `packages/x/src/...` 未声明深层路径；循环依赖；无法解析的导入（未声明的依赖）；孤立文件                                                       |
 
 ## 8. 守护工具
 
