@@ -6,6 +6,8 @@ import type {
   BoneTrack,
   EulerOrder,
   Keyframe,
+  KeyframeDataPoint,
+  MolangVec3,
   RigIkChain,
   RigPhysicsMeta,
   SceneDocument,
@@ -32,7 +34,7 @@ import {
   findGroupNode,
   resolveLegChainNodes,
   resolveLegEndPos
-} from './rig-bend-validate'
+} from './meta/rig-bend-validate'
 
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0)
 const clampVal = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
@@ -314,20 +316,30 @@ export function subtractStanceFromBoneDelta(
   }
 }
 
-function computeComposedChannelValue(
-  oldKf: Keyframe | undefined,
+function composeVecWithStance(
+  oldVec: MolangVec3 | undefined,
   value: Vec3,
-  opts: { channel: 'position' | 'rotation'; order: EulerOrder }
+  opts: { readonly channel: 'position' | 'rotation'; readonly order: EulerOrder }
 ): Vec3 {
-  const oldPre = oldKf?.dataPoints[0]?.pre
-  if (!oldPre || !oldPre.every((v): v is number => typeof v === 'number' && Number.isFinite(v)))
+  if (!oldVec || !oldVec.every((v): v is number => typeof v === 'number' && Number.isFinite(v))) {
     return roundVec3(value)
-  if (opts.channel === 'position') return roundVec3(vec3Add(value, oldPre as Vec3))
+  }
+  if (opts.channel === 'position') return roundVec3(vec3Add(value, oldVec as Vec3))
   const q = quatMultiply(
     quatFromEuler(value, opts.order),
-    quatFromEuler(oldPre as Vec3, opts.order)
+    quatFromEuler(oldVec as Vec3, opts.order)
   )
   return roundVec3(eulerFromQuat(quatNormalize(q), opts.order))
+}
+
+function offsetStanceDataPoint(
+  dp: KeyframeDataPoint,
+  value: Vec3,
+  opts: { readonly channel: 'position' | 'rotation'; readonly order: EulerOrder }
+): KeyframeDataPoint {
+  const pre = composeVecWithStance(dp.pre, value, opts)
+  const post = dp.post !== undefined ? composeVecWithStance(dp.post, value, opts) : undefined
+  return { ...dp, pre, ...(post !== undefined ? { post } : {}) }
 }
 
 function upsertStanceKey(
@@ -340,25 +352,23 @@ function upsertStanceKey(
   const lower = boneName.toLowerCase()
   const idx = tracks.findIndex((t) => t.boneName.toLowerCase() === lower && t.channel === channel)
   const oldTr = idx >= 0 ? tracks[idx] : undefined
-  const kfs = [...(oldTr?.keyframes ?? [])]
-  const kfIdx = kfs.findIndex((k) => Math.abs(k.time - timeSec) < 0.002)
-  const oldKf = kfIdx >= 0 ? kfs[kfIdx] : undefined
-  const pre = computeComposedChannelValue(oldKf, value, { channel, order })
-  const dp0 = oldKf ? { ...oldKf.dataPoints[0], pre } : { pre }
-  const nextKf: Keyframe = oldKf
-    ? { ...oldKf, dataPoints: [dp0, ...oldKf.dataPoints.slice(1)] }
-    : {
-        id: `kf_stance_${boneName}_${channel}_${Math.round(timeSec * 1000)}`,
-        time: timeSec,
-        interpolation: 'linear',
-        uniform: false,
-        dataPoints: [dp0]
-      }
-  if (kfIdx >= 0) kfs[kfIdx] = nextKf
-  else {
-    kfs.push(nextKf)
-    kfs.sort((a, b) => a.time - b.time)
-  }
+  const kfs: Keyframe[] =
+    oldTr && oldTr.keyframes.length > 0
+      ? oldTr.keyframes.map((kf) => ({
+          ...kf,
+          dataPoints: kf.dataPoints.map((dp) =>
+            offsetStanceDataPoint(dp, value, { channel, order })
+          )
+        }))
+      : [
+          {
+            id: `kf_stance_${boneName}_${channel}_${Math.round(timeSec * 1000)}`,
+            time: timeSec,
+            interpolation: 'linear',
+            uniform: false,
+            dataPoints: [{ pre: roundVec3(value) }]
+          }
+        ]
   const rawTrack: BoneTrack = oldTr
     ? { ...oldTr, keyframes: kfs }
     : { boneName, channel, keyframes: kfs }

@@ -1,15 +1,15 @@
 /** 物理离散轨迹抽稀与防过冲三次贝塞尔拟合（欧拉连续解缠 + 3D RDP + 误差校验 ClampedBezier）。 */
-import { snapTimeToFps, unwrapEulerPair } from '../animation'
+import { unwrapEulerPair } from '../animation'
 import type { BoneTrack, EulerOrder, Keyframe, Vec3 } from '../ir'
 import { eulerFromQuat } from '../math'
 import type { PhysicsStepSample } from '../physics'
 import {
   applySegmentsToKeyframes,
   fitVerifiedTrackSegments,
-  interpolatePointAtTime,
   round4,
   roundVec3
 } from './trajectory-unbake-fit'
+import { buildTargetTimeline } from './trajectory-unbake-timeline'
 
 export interface UnbakeSamplesOptions {
   readonly samples: readonly PhysicsStepSample[]
@@ -20,6 +20,7 @@ export interface UnbakeSamplesOptions {
   readonly fps?: number
   readonly fitCurves?: boolean
   readonly initialReferenceEuler?: Vec3
+  readonly precomputedEulers?: readonly Vec3[]
 }
 
 export interface UnbakeTracksResult {
@@ -45,68 +46,47 @@ function unwrapSampleEulers(
   return out
 }
 
-type ExtremumKind = 'apex' | 'trough'
-
-interface MandatoryAcc {
-  readonly mandatory: Set<number>
-  readonly kinds: Map<number, ExtremumKind>
-}
-
 function checkVelExtremum(
   samples: readonly PhysicsStepSample[],
   i: number,
-  acc: MandatoryAcc
+  mandatory: Set<number>
 ): void {
   const [prev, cur] = [samples[i - 1], samples[i]]
   if (!prev || !cur) return
   if (prev.linearVel[1] > 1e-4 && cur.linearVel[1] <= 1e-4) {
-    const idx = cur.position[1] >= prev.position[1] ? i : i - 1
-    acc.mandatory.add(idx)
-    acc.kinds.set(idx, 'apex')
+    mandatory.add(cur.position[1] >= prev.position[1] ? i : i - 1)
     return
   }
   if (prev.linearVel[1] < -1e-4 && cur.linearVel[1] >= -1e-4) {
-    const idx = cur.position[1] <= prev.position[1] ? i : i - 1
-    acc.mandatory.add(idx)
-    acc.kinds.set(idx, 'trough')
+    mandatory.add(cur.position[1] <= prev.position[1] ? i : i - 1)
   }
 }
 
 function checkPosExtremum(
   samples: readonly PhysicsStepSample[],
   i: number,
-  acc: MandatoryAcc
+  mandatory: Set<number>
 ): void {
   const [prev, cur, next] = [samples[i - 1], samples[i], samples[i + 1]]
   if (!prev || !cur || !next) return
   const dyPrev = cur.position[1] - prev.position[1]
   const dyNext = next.position[1] - cur.position[1]
-  if (dyPrev > 1e-4 && dyNext <= -1e-4) {
-    acc.mandatory.add(i)
-    acc.kinds.set(i, 'apex')
-  } else if (dyPrev < -1e-4 && dyNext >= 1e-4) {
-    acc.mandatory.add(i)
-    acc.kinds.set(i, 'trough')
+  if ((dyPrev > 1e-4 && dyNext <= -1e-4) || (dyPrev < -1e-4 && dyNext >= 1e-4)) {
+    mandatory.add(i)
   }
 }
 
-function collectMandatoryInfo(samples: readonly PhysicsStepSample[]): MandatoryAcc {
-  const acc: MandatoryAcc = {
-    mandatory: new Set<number>([0, samples.length - 1]),
-    kinds: new Map<number, ExtremumKind>()
-  }
+function collectMandatoryInfo(samples: readonly PhysicsStepSample[]): Set<number> {
+  const mandatory = new Set<number>([0, samples.length - 1])
   for (let i = 1; i < samples.length; i++) {
     const [prev, cur] = [samples[i - 1], samples[i]]
     if (!prev || !cur) continue
-    if (cur.contactCount > 0 !== prev.contactCount > 0) {
-      acc.mandatory.add(i)
-      if (cur.contactCount > 0 && !acc.kinds.has(i)) acc.kinds.set(i, 'trough')
-    }
-    if (cur.sleeping && !prev.sleeping) acc.mandatory.add(i)
-    checkVelExtremum(samples, i, acc)
-    checkPosExtremum(samples, i, acc)
+    if (cur.contactCount > 0 !== prev.contactCount > 0) mandatory.add(i)
+    if (cur.sleeping && !prev.sleeping) mandatory.add(i)
+    checkVelExtremum(samples, i, mandatory)
+    checkPosExtremum(samples, i, mandatory)
   }
-  return acc
+  return mandatory
 }
 
 function decimateSegmentRdp(opts: {
@@ -166,104 +146,6 @@ function decimateIndicesWithMandatory(opts: {
   return [...keep].sort((a, b) => a - b)
 }
 
-interface ResampledTimeline {
-  readonly times: readonly number[]
-  readonly positions: readonly Vec3[]
-  readonly eulers: readonly Vec3[]
-  readonly mandatory: ReadonlySet<number>
-}
-
-function shouldReplaceGridSlot(opts: {
-  readonly kind: ExtremumKind
-  readonly pos: Vec3
-  readonly prevKind: ExtremumKind | undefined
-  readonly existing: Vec3 | undefined
-}): boolean {
-  if (!opts.prevKind) return true
-  if (opts.kind === 'trough') return !opts.existing || opts.pos[1] < opts.existing[1]
-  return opts.prevKind !== 'trough' && (!opts.existing || opts.pos[1] > opts.existing[1])
-}
-
-function applyMandatoryToGrid(opts: {
-  readonly times: readonly number[]
-  readonly positions: readonly Vec3[]
-  readonly eulers: readonly Vec3[]
-  readonly mandatory: ReadonlySet<number>
-  readonly kinds: ReadonlyMap<number, ExtremumKind>
-  readonly gridPos: Vec3[]
-  readonly gridRot: Vec3[]
-  readonly gridLen: number
-  readonly fps: number
-  readonly fStart: number
-}): Set<number> {
-  const gridMandatory = new Set<number>([0, Math.max(0, opts.gridLen - 1)])
-  const slotKind = new Map<number, ExtremumKind>()
-  const startT = opts.times[0] ?? 0
-  for (const idx of opts.mandatory) {
-    const rawT = opts.times[idx] ?? startT
-    const frameOffset = Math.max(
-      0,
-      Math.min(opts.gridLen - 1, Math.round(rawT * opts.fps) - opts.fStart)
-    )
-    gridMandatory.add(frameOffset)
-    const [kind, pos, rot] = [opts.kinds.get(idx), opts.positions[idx], opts.eulers[idx]]
-    if (!kind || !pos || !rot) continue
-    if (
-      shouldReplaceGridSlot({
-        kind,
-        pos,
-        prevKind: slotKind.get(frameOffset),
-        existing: opts.gridPos[frameOffset]
-      })
-    ) {
-      opts.gridPos[frameOffset] = pos
-      opts.gridRot[frameOffset] = rot
-      slotKind.set(frameOffset, kind)
-    }
-  }
-  return gridMandatory
-}
-
-function buildTargetTimeline(opts: {
-  readonly times: readonly number[]
-  readonly positions: readonly Vec3[]
-  readonly eulers: readonly Vec3[]
-  readonly mandatory: ReadonlySet<number>
-  readonly kinds: ReadonlyMap<number, ExtremumKind>
-  readonly fps?: number
-}): ResampledTimeline {
-  const { times, positions, eulers, mandatory, kinds, fps } = opts
-  if (!fps || fps <= 0) {
-    return { times, positions, eulers, mandatory }
-  }
-  const startT = times[0] ?? 0
-  const endT = times[times.length - 1] ?? startT
-  const fStart = Math.round(snapTimeToFps(startT, fps) * fps)
-  const fEnd = Math.max(fStart, Math.round(snapTimeToFps(endT, fps) * fps))
-  const gridTimes: number[] = []
-  const gridPos: Vec3[] = []
-  const gridRot: Vec3[] = []
-  for (let f = fStart; f <= fEnd; f++) {
-    const t = Number((f / fps).toFixed(6))
-    gridTimes.push(t)
-    gridPos.push(interpolatePointAtTime(times, positions, t))
-    gridRot.push(interpolatePointAtTime(times, eulers, t))
-  }
-  const gridMandatory = applyMandatoryToGrid({
-    times,
-    positions,
-    eulers,
-    mandatory,
-    kinds,
-    gridPos,
-    gridRot,
-    gridLen: gridTimes.length,
-    fps,
-    fStart
-  })
-  return { times: gridTimes, positions: gridPos, eulers: gridRot, mandatory: gridMandatory }
-}
-
 function buildVerifiedChannelTrack(opts: {
   readonly boneName: string
   readonly channel: 'position' | 'rotation'
@@ -316,24 +198,31 @@ export function unbakeSamplesToBoneTracks(opts: UnbakeSamplesOptions): UnbakeTra
   const order = opts.eulerOrder ?? 'ZYX'
   const rawTimes = samples.map((s) => s.time)
   const rawPositions = samples.map((s) => s.position)
-  const rawEulers = unwrapSampleEulers(samples, order, opts.initialReferenceEuler)
-  const { mandatory: rawMandatory, kinds } = collectMandatoryInfo(samples)
+  const rawEulers =
+    opts.precomputedEulers && opts.precomputedEulers.length === samples.length
+      ? opts.precomputedEulers
+      : unwrapSampleEulers(samples, order, opts.initialReferenceEuler)
+  const rawMandatory = collectMandatoryInfo(samples)
+  const fitCurves = opts.fitCurves !== false
+  const posTolerance = Math.max(1e-5, opts.posTolerance ?? 0.15)
+  const rotToleranceDeg = Math.max(1e-4, opts.rotToleranceDeg ?? 1.0)
   const timeline = buildTargetTimeline({
     times: rawTimes,
     positions: rawPositions,
     eulers: rawEulers,
     mandatory: rawMandatory,
-    kinds,
-    fps: opts.fps
+    fps: opts.fps,
+    fitCurves,
+    posTolerance,
+    rotToleranceDeg
   })
-  const fitCurves = opts.fitCurves !== false
   const posRes = buildVerifiedChannelTrack({
     boneName,
     channel: 'position',
     times: timeline.times,
     points: timeline.positions,
     mandatory: timeline.mandatory,
-    tolerance: Math.max(1e-5, opts.posTolerance ?? 0.15),
+    tolerance: posTolerance,
     fitCurves
   })
   const rotRes = buildVerifiedChannelTrack({
@@ -342,7 +231,7 @@ export function unbakeSamplesToBoneTracks(opts: UnbakeSamplesOptions): UnbakeTra
     times: timeline.times,
     points: timeline.eulers,
     mandatory: timeline.mandatory,
-    tolerance: Math.max(1e-4, opts.rotToleranceDeg ?? 1.0),
+    tolerance: rotToleranceDeg,
     fitCurves
   })
   const union = new Set<number>([...posRes.keptIndices, ...rotRes.keptIndices])

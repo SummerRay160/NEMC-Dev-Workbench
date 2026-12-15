@@ -5,7 +5,9 @@ import {
   createEmptySceneDocument,
   diagnoseClipBoneMatch,
   diagnoseClipExportCompatibility,
+  expandSingleSegmentBendRig,
   extractControllerAnimRefs,
+  inferRigPhysicsMeta,
   type AnimationClip,
   type AnimationController,
   type SceneDocument
@@ -240,5 +242,24 @@ describe('bone-match & controller short-name matching', () => {
     expect(
       geckoDiags.some((d) => d.code === 'geckolib4_missing_rig_bone' && d.path === 'waist')
     ).toBe(true)
+  })
+
+  it('分段躯干场景识别 virtualTorsoMeta.legacyBodyName 并去重 split_torso 导出诊断', () => {
+    const steve = buildProceduralPlayerRigDocument('steve')
+    const meta = inferRigPhysicsMeta(steve)
+    const expanded = expandSingleSegmentBendRig(steve, meta, { enabled: true, splitTorso: true })
+    const legacyClip = makeClip('legacy_match', ['head', 'body', 'rightArm', 'leftArm'])
+    const match = diagnoseClipBoneMatch(expanded.doc, legacyClip)
+    expect(match.totalTrackBones).toBe(4)
+    expect(match.matchedCount).toBe(4)
+    expect(match.missingCount).toBe(0)
+
+    const splitClip = makeClip('split_dup', ['waist', 'chest'])
+    const bedrockDiags = diagnoseClipExportCompatibility(splitClip, 'bedrock_6')
+    expect(bedrockDiags.filter((d) => d.code === 'bedrock_6_split_torso_unsupported')).toHaveLength(
+      1
+    )
+    const palDiags = diagnoseClipExportCompatibility(splitClip, 'pal')
+    expect(palDiags.filter((d) => d.code === 'pal_unbaked_split_torso')).toHaveLength(1)
   })
 })

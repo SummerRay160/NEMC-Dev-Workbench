@@ -157,15 +157,18 @@ interface CubeBounds {
   readonly zs: readonly [number, number]
 }
 
+const finOr = (v: number | undefined, fb: number): number =>
+  v !== undefined && Number.isFinite(v) ? v : fb
+
 function resolveBounds(cube: CubeGeometryInput, groupInflate: number): CubeBounds {
-  const totalInflate = cube.inflate + groupInflate
+  const totalInflate = finOr(cube.inflate, 0) + finOr(groupInflate, 0)
   const axes: [number, number][] = []
   for (let i = 0; i < 3; i++) {
-    const lf = (cube.from[i] ?? 0) - (cube.origin[i] ?? 0)
-    let lt = (cube.to[i] ?? 0) - (cube.origin[i] ?? 0)
+    const lf = finOr(cube.from[i], 0) - finOr(cube.origin[i], 0)
+    let lt = finOr(cube.to[i], 0) - finOr(cube.origin[i], 0)
     if (lf === lt) lt += ZERO_THICKNESS_EPSILON
     const center = (lf + lt) * 0.5
-    const half = ((lt - lf) * 0.5 + totalInflate) * (cube.stretch[i] ?? 1)
+    const half = ((lt - lf) * 0.5 + totalInflate) * finOr(cube.stretch[i], 1)
     axes.push([center - half, center + half])
   }
   return {
@@ -196,9 +199,9 @@ function resolveFaceTexSize(texId: string | null, options: CubeGeometryOptions):
   const usePerTex = options.profile?.perTextureUvSize === true && options.viewMode !== 'uv'
   if (usePerTex && texId) {
     const custom = options.uvSizeByTextureId?.[texId]
-    if (custom) return [Math.max(1, custom[0]), Math.max(1, custom[1])]
+    if (custom) return [Math.max(1, finOr(custom[0], 1)), Math.max(1, finOr(custom[1], 1))]
   }
-  return [Math.max(1, options.textureWidth), Math.max(1, options.textureHeight)]
+  return [Math.max(1, finOr(options.textureWidth, 1)), Math.max(1, finOr(options.textureHeight, 1))]
 }
 
 function faceUvCorners(ctx: {
@@ -385,13 +388,14 @@ export function buildCubeGeometryData(
   highlight.fill(options.highlightLevel ?? 0)
   const bounds = resolveBounds(cube, options.groupInflate ?? 0)
   const rawSize: Vec3 = [
-    cube.to[0] - cube.from[0],
-    cube.to[1] - cube.from[1],
-    cube.to[2] - cube.from[2]
+    finOr(cube.to[0], 0) - finOr(cube.from[0], 0),
+    finOr(cube.to[1], 0) - finOr(cube.from[1], 0),
+    finOr(cube.to[2], 0) - finOr(cube.from[2], 0)
   ]
+  const safeUvOffset: Vec2 = [finOr(cube.uvOffset[0], 0), finOr(cube.uvOffset[1], 0)]
   const boxUvFloatSize = options.boxUvFloatSize ?? options.profile?.boxUvFloatSize ?? false
   const boxRects = cube.boxUv
-    ? computeBoxFacePixelRects(rawSize, cube.uvOffset, {
+    ? computeBoxFacePixelRects(rawSize, safeUvOffset, {
         mirrorUv: cube.mirrorUv,
         boxUvFloatSize
       })

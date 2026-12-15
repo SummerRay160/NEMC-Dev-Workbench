@@ -243,6 +243,50 @@ export function fitVerifiedTrackSegments(opts: {
   return { indices: outIndices, segments: outSegments }
 }
 
+function applyLinearBoundaryHandles(opts: {
+  readonly kf0: Keyframe
+  readonly kf1: Keyframe
+  readonly h0: MutableKfHandles
+  readonly h1: MutableKfHandles
+}): void {
+  const { kf0, kf1, h0, h1 } = opts
+  const third = round4(Math.max(1e-8, kf1.time - kf0.time) / 3)
+  const p0 = kf0.dataPoints[0]?.pre as Vec3 | undefined
+  const p1 = kf1.dataPoints[0]?.pre as Vec3 | undefined
+  if (!p0 || !p1) return
+  const dv: Vec3 = [
+    round4((p1[0] - p0[0]) / 3),
+    round4((p1[1] - p0[1]) / 3),
+    round4((p1[2] - p0[2]) / 3)
+  ]
+  h0.bezierRightTime = [third, third, third]
+  h0.bezierRightValue = dv
+  h1.bezierLeftTime = [-third, -third, -third]
+  h1.bezierLeftValue = [-dv[0], -dv[1], -dv[2]]
+}
+
+function writeSegmentPairHandles(
+  kfs: readonly Keyframe[],
+  handles: readonly MutableKfHandles[],
+  ctx: { readonly segments: readonly SegmentFitResult[]; readonly index: number }
+): void {
+  const k = ctx.index
+  const seg = ctx.segments[k]
+  const [kf0, kf1, h0, h1] = [kfs[k], kfs[k + 1], handles[k], handles[k + 1]]
+  if (!seg || !kf0 || !kf1 || !h0 || !h1) return
+  if (seg.interpolation === 'bezier' && seg.handles) {
+    h0.bezierRightTime = seg.handles.rightTime
+    h0.bezierRightValue = seg.handles.rightValue
+    h1.bezierLeftTime = seg.handles.leftTime
+    h1.bezierLeftValue = seg.handles.leftValue
+    return
+  }
+  if (kf0.interpolation === 'bezier' || kf1.interpolation === 'bezier') {
+    // 相邻段为 bezier 时，求值器按双端 bezier 解析本段；写入 1/3 线性句柄防止退化为 S 曲线
+    applyLinearBoundaryHandles({ kf0, kf1, h0, h1 })
+  }
+}
+
 /** 将验证后的分段插值模式与左右贝塞尔手柄写入关键帧数组。 */
 export function applySegmentsToKeyframes(
   kfs: Keyframe[],
@@ -252,18 +296,10 @@ export function applySegmentsToKeyframes(
   for (let k = 0; k < segments.length; k++) {
     const seg = segments[k]
     const kf0 = kfs[k]
-    if (!seg || !kf0) continue
-    kfs[k] = { ...kf0, interpolation: seg.interpolation }
-    if (seg.interpolation === 'bezier' && seg.handles) {
-      const h0 = handles[k]
-      const h1 = handles[k + 1]
-      if (h0 && h1) {
-        h0.bezierRightTime = seg.handles.rightTime
-        h0.bezierRightValue = seg.handles.rightValue
-        h1.bezierLeftTime = seg.handles.leftTime
-        h1.bezierLeftValue = seg.handles.leftValue
-      }
-    }
+    if (seg && kf0) kfs[k] = { ...kf0, interpolation: seg.interpolation }
+  }
+  for (let k = 0; k < segments.length; k++) {
+    writeSegmentPairHandles(kfs, handles, { segments, index: k })
   }
   for (let k = 0; k < kfs.length; k++) {
     const [kf, h] = [kfs[k], handles[k]]

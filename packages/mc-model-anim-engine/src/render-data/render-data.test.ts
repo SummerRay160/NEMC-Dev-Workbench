@@ -429,4 +429,27 @@ describe('render-data 纯几何构建不变量', () => {
     ]
     expect(built.groups).toEqual(expectedGroups)
   })
+
+  it('sanitizes non-finite NaN/Infinity inputs in buildCubeGeometryData without emitting non-finite floats', () => {
+    const data = buildCubeGeometryData(
+      {
+        from: [Number.NaN, 0, Number.POSITIVE_INFINITY],
+        to: [4, Number.NEGATIVE_INFINITY, 4],
+        origin: [0, Number.NaN, 0],
+        inflate: Number.NaN,
+        stretch: [1, Number.POSITIVE_INFINITY, 1],
+        boxUv: true,
+        uvOffset: [Number.NaN, 0],
+        mirrorUv: false,
+        faces: createEmptyCubeFaces(null)
+      },
+      { textureWidth: Number.NaN, textureHeight: 0, groupInflate: Number.POSITIVE_INFINITY }
+    )
+    for (let i = 0; i < data.positions.length; i++)
+      expect(Number.isFinite(data.positions[i])).toBe(true)
+    for (let i = 0; i < data.wireframePositions.length; i++) {
+      expect(Number.isFinite(data.wireframePositions[i])).toBe(true)
+    }
+    for (let i = 0; i < data.uvs.length; i++) expect(Number.isFinite(data.uvs[i])).toBe(true)
+  })
 })

@@ -4,8 +4,8 @@ export {
   buildBendGeoDocument,
   canExpandSingleSegmentBendRig,
   expandSingleSegmentBendRig
-} from './bend-rig'
-export { canSplitTorso, computeAdaptiveSeamOverlap } from './torso-split'
+} from './bend/bend-rig'
+export { canSplitTorso, computeAdaptiveSeamOverlap } from './bend/torso-split'
 export {
   bakeStancePoseToClip,
   composePoseWithStance,
@@ -23,5 +23,17 @@ export type {
   ModSdkCombatFrameRow
 } from './combat-export'
 export { buildProceduralPlayerRigDocument, hasRenderableSceneNodes } from './player-rig'
-export { normalizeRigMeta, validateRigPhysicsMeta, validateRigSidecarDocument } from './rig-meta'
-export type { RigMetaValidationResult } from './rig-meta'
+export { diagnosePoseKinematics } from './kinematics-diagnostics'
+export type {
+  PoseComDiagnostics,
+  PoseJointLimitViolation,
+  PoseKinematicsDiagnosticInput,
+  PoseKinematicsDiagnostics
+} from './kinematics-diagnostics'
+export {
+  normalizeRigMeta,
+  validateRigPhysicsMeta,
+  validateRigSidecarDocument
+} from './meta/rig-meta'
+export { validatePoseLibraryEntries } from './meta/rig-pose-validate'
+export type { RigMetaValidationResult } from './meta/rig-meta'

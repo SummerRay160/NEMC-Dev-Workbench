@@ -1,14 +1,15 @@
 /** 世界坐标物理采样至骨骼局部增量关键帧的高效转换工具（仅求值祖先链并避免静态旋转欧拉往返漂移）。 */
 import { evaluateClipPose, unwrapEulerPair } from '../animation'
-import type {
-  AnimationClip,
-  BoneGroupNode,
-  EulerOrder,
-  Mat4Tuple,
-  SceneDocument,
-  StanceBasePoseConfig,
-  Vec3,
-  Vec4
+import {
+  findBoneNode,
+  type AnimationClip,
+  type BoneGroupNode,
+  type EulerOrder,
+  type Mat4Tuple,
+  type SceneDocument,
+  type StanceBasePoseConfig,
+  type Vec3,
+  type Vec4
 } from '../ir'
 import {
   eulerFromQuat,
@@ -51,14 +52,6 @@ export interface WorldToLocalConvertOptions {
 
 const quatConj = (q: Vec4): Vec4 => [-q[0], -q[1], -q[2], q[3]]
 const round6 = (n: number): number => (Object.is(n, -0) ? 0 : Number(n.toFixed(6)))
-
-function findBoneNode(doc: SceneDocument, boneName: string): BoneGroupNode | null {
-  const lower = boneName.toLowerCase()
-  for (const node of Object.values(doc.nodes)) {
-    if (node.kind === 'group' && node.name.toLowerCase() === lower) return node
-  }
-  return null
-}
 
 function collectAncestorChain(doc: SceneDocument, bone: BoneGroupNode): BoneGroupNode[] {
   const chain: BoneGroupNode[] = []

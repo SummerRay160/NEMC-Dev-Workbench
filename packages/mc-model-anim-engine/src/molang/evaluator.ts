@@ -92,11 +92,11 @@ function resolveMemberPath(expr: MolangExpr): string | null {
   return null
 }
 
-function lookupQuery(
+function lookupQueryRaw(
   path: string,
   args: readonly MolangRuntimeValue[],
   ctx: MolangContext
-): MolangRuntimeValue {
+): MolangRuntimeValue | undefined {
   const bare = path.startsWith('q.') ? path.slice(2) : path
   if (typeof ctx.query === 'function') {
     const res = ctx.query(path, args)
@@ -109,25 +109,37 @@ function lookupQuery(
   if (bare === 'item_slot_to_bone_name') {
     return SLOT_TO_BONE[String(args[0] ?? '').toLowerCase()] ?? 'rightitem'
   }
-  return 0
+  return undefined
 }
 
-function readFromStore(
+function lookupQuery(
+  path: string,
+  args: readonly MolangRuntimeValue[],
+  ctx: MolangContext
+): MolangRuntimeValue {
+  return lookupQueryRaw(path, args, ctx) ?? 0
+}
+
+function readFromStoreRaw(
   store: Readonly<Record<string, MolangRuntimeValue>> | undefined,
   norm: string
-): MolangRuntimeValue {
-  if (!store) return 0
-  return store[norm] ?? store[norm.slice(2)] ?? 0
+): MolangRuntimeValue | undefined {
+  if (!store) return undefined
+  return store[norm] ?? store[norm.slice(2)]
+}
+
+function readPathRaw(path: string, rt: EvalRuntime): MolangRuntimeValue | undefined {
+  const norm = normalizeMolangPath(path)
+  if (norm === 'math.pi') return Math.PI
+  if (norm.startsWith('q.')) return lookupQueryRaw(norm, [], rt.ctx)
+  if (norm.startsWith('t.')) return readFromStoreRaw(rt.temps, norm)
+  if (norm.startsWith('v.')) return readFromStoreRaw(rt.ctx.variables, norm)
+  if (norm.startsWith('c.')) return readFromStoreRaw(rt.ctx.context, norm)
+  return undefined
 }
 
 function readPath(path: string, rt: EvalRuntime): MolangRuntimeValue {
-  const norm = normalizeMolangPath(path)
-  if (norm === 'math.pi') return Math.PI
-  if (norm.startsWith('q.')) return lookupQuery(norm, [], rt.ctx)
-  if (norm.startsWith('t.')) return readFromStore(rt.temps, norm)
-  if (norm.startsWith('v.')) return readFromStore(rt.ctx.variables, norm)
-  if (norm.startsWith('c.')) return readFromStore(rt.ctx.context, norm)
-  return 0
+  return readPathRaw(path, rt) ?? 0
 }
 
 function writePath(path: string, val: MolangRuntimeValue, rt: EvalRuntime): MolangRuntimeValue {
@@ -172,7 +184,7 @@ function evalLoopCall(args: readonly MolangExpr[], rt: EvalRuntime): MolangRunti
   }
   for (let i = 0; i < count; i++) {
     evalExpr(bodyExpr, rt)
-    if (rt.signal.returned) break
+    if (rt.signal.returned) return rt.signal.value
     if (rt.signal.broken) {
       rt.signal.broken = false
       break
@@ -180,6 +192,39 @@ function evalLoopCall(args: readonly MolangExpr[], rt: EvalRuntime): MolangRunti
     rt.signal.continued = false
   }
   return 0
+}
+
+function evalPathOrCallRaw(expr: MolangExpr, rt: EvalRuntime): MolangRuntimeValue | undefined {
+  if (expr.kind === 'identifier' || expr.kind === 'member') {
+    const path = resolveMemberPath(expr)
+    return path ? readPathRaw(path, rt) : undefined
+  }
+  if (expr.kind === 'index') {
+    const idx = Math.floor(toNum(evalExpr(expr.index, rt)))
+    const path = resolveMemberPath(expr.object)
+    return path ? readPathRaw(`${normalizeMolangPath(path)}[${idx}]`, rt) : undefined
+  }
+  if (expr.kind === 'call') {
+    const path = resolveMemberPath(expr.callee)
+    const norm = path ? normalizeMolangPath(path) : ''
+    if (norm.startsWith('q.')) {
+      return lookupQueryRaw(
+        norm,
+        expr.args.map((a) => evalExpr(a, rt)),
+        rt.ctx
+      )
+    }
+  }
+  return evalExpr(expr, rt)
+}
+
+function evalExprRaw(expr: MolangExpr, rt: EvalRuntime): MolangRuntimeValue | undefined {
+  if (expr.kind === 'paren') return evalExprRaw(expr.inner, rt)
+  if (expr.kind === 'binary' && expr.op === '??') {
+    const left = evalExprRaw(expr.left, rt)
+    return left !== undefined ? left : evalExprRaw(expr.right, rt)
+  }
+  return evalPathOrCallRaw(expr, rt)
 }
 
 function evalCall(
@@ -201,10 +246,13 @@ function evalBinaryExpr(
   expr: Extract<MolangExpr, { kind: 'binary' }>,
   rt: EvalRuntime
 ): MolangRuntimeValue {
+  if (expr.op === '??') {
+    const leftRaw = evalExprRaw(expr.left, rt)
+    return leftRaw !== undefined ? leftRaw : evalExpr(expr.right, rt)
+  }
   const left = evalExpr(expr.left, rt)
   if (expr.op === '&&') return toBool(left) && toBool(evalExpr(expr.right, rt)) ? 1 : 0
   if (expr.op === '||') return toBool(left) || toBool(evalExpr(expr.right, rt)) ? 1 : 0
-  if (expr.op === '??') return left !== undefined ? left : evalExpr(expr.right, rt)
   const fn = BINARY_OPS[expr.op]
   return fn ? fn(left, evalExpr(expr.right, rt)) : 0
 }
@@ -296,7 +344,8 @@ function execStatements(stmts: readonly MolangStatement[], rt: EvalRuntime): voi
       rt.signal.value = evalExpr(stmt.argument, rt)
       rt.signal.returned = true
     } else {
-      rt.signal.value = evalExpr(stmt.expression, rt)
+      const val = evalExpr(stmt.expression, rt)
+      if (!rt.signal.returned) rt.signal.value = val
     }
   }
 }

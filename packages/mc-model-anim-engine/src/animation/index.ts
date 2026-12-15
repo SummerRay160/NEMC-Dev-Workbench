@@ -4,20 +4,20 @@ export {
   evaluateClampedBezier,
   evaluateClampedBezierVec3,
   solveBezierHandlesFromPoint
-} from './clamped-bezier'
-export type { ClampedBezierOptions, SolvedBezierHandles } from './clamped-bezier'
-export { unwrapEulerPair, unwrapEulerTrack } from './euler-filter'
-export type { EulerFilterOptions } from './euler-filter'
-export { compileAnimationClip, evaluateClipPose } from './evaluator'
-export { applyLegacySixBoneCompensation } from './legacy-hierarchy'
+} from './curves/clamped-bezier'
+export type { ClampedBezierOptions, SolvedBezierHandles } from './curves/clamped-bezier'
+export { unwrapEulerPair, unwrapEulerTrack } from './curves/euler-filter'
+export type { EulerFilterOptions } from './curves/euler-filter'
+export { compileAnimationClip, evaluateClipPose } from './blend/evaluator'
+export { applyLegacySixBoneCompensation } from './blend/legacy-hierarchy'
 export type {
   CompiledAnimationClip,
   CompiledBoneTrack,
   EvaluatedBonePose,
   PoseEvaluateOptions
-} from './evaluator'
-export { stackAnimations } from './blender'
-export type { AnimationBlendLayer, StackAnimationsOptions } from './blender'
+} from './blend/evaluator'
+export { stackAnimations } from './blend/blender'
+export type { AnimationBlendLayer, StackAnimationsOptions } from './blend/blender'
 export {
   applyIntervalEdit,
   applyPoseLibraryEntry,
@@ -47,17 +47,17 @@ export {
   createControllerRuntime,
   MAX_TRANSITIONS_PER_TICK,
   stepControllerRuntime
-} from './controller-runtime'
+} from './controller/controller-runtime'
 export type {
   ControllerRuntimeState,
   ControllerStepContext,
   ControllerStepResult,
   ControllerTransitionLogEntry
-} from './controller-runtime'
+} from './controller/controller-runtime'
 export {
   autoMatchControllerShortNames,
   diagnoseClipBoneMatch,
-  diagnoseClipExportCompatibility,
   extractControllerAnimRefs
 } from './bone-match'
+export { diagnoseClipExportCompatibility } from './export-compat'
 export type { BoneMatchDiagnosticResult, MissedBoneTrackDiagnostic } from './bone-match'

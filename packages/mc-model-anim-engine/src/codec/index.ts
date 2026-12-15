@@ -9,33 +9,38 @@ export type {
   ControllerCodecDecodeResult,
   ModelParentLookup
 } from './types'
-export { decodeBedrockGeo, encodeBedrockGeo, resolveMinimalBedrockGeoVersion } from './bedrock-geo'
-export { decodeBedrockAnimation, encodeBedrockAnimation } from './bedrock-animation'
-export { decodeBedrockControllers, encodeBedrockControllers } from './bedrock-controller'
-export { decodeBedrockEntity, encodeBedrockEntity } from './bedrock-entity'
+export {
+  decodeBedrockGeo,
+  encodeBedrockGeo,
+  resolveMinimalBedrockGeoVersion
+} from './bedrock/bedrock-geo'
+export { decodeBedrockAnimation } from './bedrock/bedrock-animation'
+export { encodeBedrockAnimation } from './bedrock/bedrock-animation-encode'
+export { decodeBedrockControllers, encodeBedrockControllers } from './bedrock/bedrock-controller'
+export { decodeBedrockEntity, encodeBedrockEntity } from './bedrock/bedrock-entity'
 export type {
   BedrockEntityDecodeResult,
   BedrockEntityKind,
   BedrockEntityResource
-} from './bedrock-entity'
-export { decodeBbmodel, encodeBbmodel } from './bbmodel'
+} from './bedrock/bedrock-entity'
+export { decodeBbmodel, encodeBbmodel } from './bbmodel/bbmodel'
 export {
   decodeJavaBlock,
   encodeJavaBlock,
   JAVA_MAX_PARENT_DEPTH,
   resolveJavaTextureRef
-} from './java-block'
-export { decodeJavaModdedEntity, encodeJavaModdedEntity } from './java-modded-entity'
-export type { JavaModdedEntityPayload } from './java-modded-entity'
+} from './java/java-block'
+export { decodeJavaModdedEntity, encodeJavaModdedEntity } from './java/java-modded-entity'
+export type { JavaModdedEntityPayload } from './java/java-modded-entity'
 export {
   decodeGeckoLib4Animation,
   decodeGeckoLib4Geo,
   encodeGeckoLib4Animation,
   encodeGeckoLib4Geo
-} from './geckolib4'
-export { encodePlayerAnimator } from './player-animator'
-export type { PlayerAnimatorExportOptions } from './player-animator'
-export { bakeHierarchicalClipToFlatSixBone } from './flat-rig-bake'
-export type { FlatBakeTarget, FlatSixBoneBakeOptions } from './flat-rig-bake'
+} from './java/geckolib4'
+export { encodePlayerAnimator } from './java/player-animator'
+export type { PlayerAnimatorExportOptions } from './java/player-animator'
+export { bakeHierarchicalClipToFlatSixBone } from './java/flat-rig-bake'
+export type { FlatBakeTarget, FlatSixBoneBakeOptions } from './java/flat-rig-bake'
 export { CODEC_REGISTRY, decodeSceneByFormat, encodeSceneByFormat } from './registry'
 export type { SceneCodecEntry } from './registry'

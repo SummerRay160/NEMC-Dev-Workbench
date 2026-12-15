@@ -5,6 +5,7 @@ import {
   createFkBufferWorkspace,
   createFkLocalPoseBuffers,
   mat4FromQuat,
+  mat4FromTranslationRotationScale,
   mat4Multiply,
   quatFromEuler,
   quatMultiply,
@@ -390,5 +391,31 @@ describe('compileFkHierarchy & solveSceneFkIntoBuffers', () => {
       // Even with test-loop overhead, zero-alloc solver keeps heap delta near zero across 30k frames
       expect(afterHeap - beforeHeap).toBeLessThan(256 * 1024)
     }
+  })
+
+  it('guards against cyclic bone hierarchies in both solveSceneForwardKinematics and compileFkHierarchy (HIGH-16)', () => {
+    const base = createEmptySceneDocument({ formatId: 'bedrock_entity' })
+    const doc: SceneDocument = {
+      ...base,
+      rootNodes: ['bone:a'],
+      nodes: {
+        'bone:a': makeGroup('bone:a', 'a', { parentId: 'bone:b', children: ['bone:b'] }),
+        'bone:b': makeGroup('bone:b', 'b', { parentId: 'bone:a', children: ['bone:a'] })
+      }
+    }
+    const fk = solveSceneForwardKinematics(doc)
+    expect(fk.size).toBe(2)
+    const hierarchy = compileFkHierarchy(doc)
+    expect(hierarchy.boneCount).toBe(2)
+  })
+
+  it('supports explicit XYZ euler order in mat4FromTranslationRotationScale (LOW-01)', () => {
+    const mZyx = mat4FromTranslationRotationScale([1, 2, 3], [30, 45, 60])
+    const mXyz = mat4FromTranslationRotationScale([1, 2, 3], [30, 45, 60], {
+      scale: [2, 2, 2],
+      order: 'XYZ'
+    })
+    expectMatClose(mZyx, mat4FromQuat(quatFromEuler([30, 45, 60], 'ZYX'), [1, 2, 3], [1, 1, 1]))
+    expectMatClose(mXyz, mat4FromQuat(quatFromEuler([30, 45, 60], 'XYZ'), [1, 2, 3], [2, 2, 2]))
   })
 })

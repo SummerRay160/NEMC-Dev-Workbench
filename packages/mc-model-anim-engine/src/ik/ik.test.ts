@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { FbikChestPullConstraint } from './index'
 import {
   buildProceduralPlayerRigDocument,
   clampEulerWithLimit,
@@ -29,6 +28,7 @@ import {
   type BoneGroupNode,
   type CubeNode,
   type EulerOrder,
+  type FbikChestPullConstraint,
   type FbikEffector,
   type FkBonePoseInput,
   type RigJointLimit,
@@ -2730,5 +2730,111 @@ describe('FbikChestPullConstraint cooperative torso pull', () => {
       resHandPin.worldPos[lHandIdx * 3 + 2]!
     )
     expect(handRes).toBeLessThan(0.5)
+  })
+
+  it('尊重非 -Z forwardAxis、chestPull+lookAt 不被重置、以及按 boneRoles 识别非命名左右手', () => {
+    const steve = buildProceduralPlayerRigDocument('steve')
+    const meta = inferRigPhysicsMeta(steve)
+    const expanded = expandSingleSegmentBendRig(steve, meta, { enabled: true, splitTorso: true })
+    const ctx = createFbikRigContext(expanded.doc, expanded.rigMeta)
+    const ws = createFbikWorkspace(ctx.hierarchy.boneCount, 4)
+
+    // 1. lookAt.forwardAxis = [1, 0, 0] 指向 [+10, headY, 0] -> 本地 +X 对齐世界 +X（~0°）而非 -Z 对齐
+    const headIdx = ctx.headBoneIndex
+    const hy = expanded.doc.nodes[ctx.hierarchy.nodeIds[headIdx]!]?.kind === 'group' ? 24 : 24
+    const resLook = solveFullBodyIk(ctx, [], {
+      workspace: ws,
+      maxIterations: 16,
+      lookAt: {
+        targetPos: [0, hy, 20],
+        forwardAxis: [1, 0, 0],
+        weight: 1
+      }
+    })
+    const fwdWorld = quatRotateVec3(quatAt(resLook.worldQuats, headIdx), [1, 0, 0])
+    expect(fwdWorld[2]).toBeGreaterThan(0.9)
+
+    // 2. chestPull + lookAt(chestFollowWeight > 0)：不应在 iter<=1 重置 chestPull 脊柱弯折
+    const waistIdx = ctx.hierarchy.indexByNameLower.get('waist')!
+    const cpOnly = solveFullBodyIk(ctx, [], {
+      workspace: ws,
+      maxIterations: 12,
+      chestPull: { targetWorldPos: [0, 18, -8] }
+    })
+    const cpWaistRotX = eulerFromQuat(quatAt(cpOnly.localQuats, waistIdx), ctx.eulerOrder)[0]
+    const cpAndLook = solveFullBodyIk(ctx, [], {
+      workspace: ws,
+      maxIterations: 12,
+      chestPull: { targetWorldPos: [0, 18, -8] },
+      lookAt: { targetPos: [0, 26, -12], chestFollowWeight: 0.4, weight: 1 }
+    })
+    const combinedWaistRotX = eulerFromQuat(
+      quatAt(cpAndLook.localQuats, waistIdx),
+      ctx.eulerOrder
+    )[0]
+    expect(Math.abs(combinedWaistRotX)).toBeGreaterThan(Math.abs(cpWaistRotX) * 0.4)
+
+    // 3. 无 left/right 命名但 boneRoles 指定 arm_l/hand_l 的自定义骨架仍可触发钉手骨盆钳制
+    const makeGroup = (
+      id: string,
+      name: string,
+      parentId: string | null,
+      origin: [number, number, number]
+    ): BoneGroupNode => ({
+      id,
+      kind: 'group',
+      name,
+      parentId,
+      children: [],
+      origin,
+      rotation: [0, 0, 0],
+      colorIndex: 0,
+      visible: true,
+      locked: false,
+      mirrorUv: false,
+      reset: false,
+      export: true
+    })
+    const rootG = { ...makeGroup('g_pelvis', 'pelvisNode', null, [0, 12, 0]), children: ['g_armA'] }
+    const armG = {
+      ...makeGroup('g_armA', 'manipulatorA', 'g_pelvis', [4, 22, 0]),
+      children: ['g_handA']
+    }
+    const handG = makeGroup('g_handA', 'gripA', 'g_armA', [4, 12, 0])
+    const custom: SceneDocument = {
+      ...createEmptySceneDocument({ id: 'custom_arm_roles', formatId: 'bedrock_entity' }),
+      nodes: { g_pelvis: rootG, g_armA: armG, g_handA: handG },
+      rootNodes: ['g_pelvis']
+    }
+    const customMeta: RigPhysicsMeta = {
+      ...inferRigPhysicsMeta(custom),
+      boneRoles: { pelvisNode: 'pelvis', manipulatorA: 'arm_l', gripA: 'hand_l' }
+    }
+    const cCtx = createFbikRigContext(custom, customMeta)
+    const cWs = createFbikWorkspace(cCtx.hierarchy.boneCount, 2)
+    const cpOpt: FbikChestPullConstraint = {
+      targetWorldPos: [40, 22, 0],
+      leftHandPinned: true
+    }
+    const cRes = solveFullBodyIk(
+      cCtx,
+      [
+        {
+          boneName: 'gripA',
+          targetPos: [4, 12, 0],
+          solverMode: 'two_bone',
+          chainLength: 2,
+          weight: 1
+        }
+      ],
+      { workspace: cWs, maxIterations: 16, chestPull: cpOpt }
+    )
+    const gIdx = cCtx.hierarchy.indexByNameLower.get('gripa')!
+    const dist = Math.hypot(
+      cRes.worldPos[gIdx * 3]! - 4,
+      cRes.worldPos[gIdx * 3 + 1]! - 12,
+      cRes.worldPos[gIdx * 3 + 2]!
+    )
+    expect(dist).toBeLessThan(0.5)
   })
 })

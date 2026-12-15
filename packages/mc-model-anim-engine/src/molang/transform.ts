@@ -59,10 +59,15 @@ function walkStmtVars(stmt: MolangStatement, out: Set<string>): void {
 export function extractMolangVariables(expr: string): readonly string[] {
   const trimmed = expr.trim()
   if (!trimmed) return []
-  const program = parseMolang(trimmed)
-  const vars = new Set<string>()
-  for (const stmt of program.statements) walkStmtVars(stmt, vars)
-  return [...vars]
+  try {
+    const program = parseMolang(trimmed)
+    const vars = new Set<string>()
+    for (const stmt of program.statements) walkStmtVars(stmt, vars)
+    return [...vars]
+  } catch {
+    // 编辑过程中的不完整表达式安全返回空变量集合
+    return []
+  }
 }
 
 function negateSingleExpr(src: string, expr: MolangExpr): string {

@@ -17,11 +17,78 @@ export function snapTimeToFps(timeSec: number, fps: FpsSnapTarget | number): num
   return Number((Math.round(timeSec * safeFps) / safeFps).toFixed(6))
 }
 
-function scaleTimeHandles(v: Vec3, factor: number, nonNegative: boolean): Vec3 {
-  const absF = Math.abs(factor)
+const TIME_COLLISION_EPS = 1e-4
+
+function scaleTimeOffset(v: Vec3, factor: number, nonNegative: boolean): Vec3 {
   const clampFn = (n: number): number =>
-    nonNegative ? Math.max(0, n * absF) : Math.min(0, n * absF)
+    nonNegative ? Math.max(0, n * factor) : Math.min(0, n * factor)
   return [clampFn(v[0]), clampFn(v[1]), clampFn(v[2])]
+}
+
+function flipStepDataPoints(dataPoints: Keyframe['dataPoints']): Keyframe['dataPoints'] {
+  return dataPoints.map((dp) =>
+    dp.post
+      ? {
+          pre: [...dp.post] as unknown as typeof dp.pre,
+          post: [...dp.pre] as unknown as typeof dp.pre
+        }
+      : { pre: [...dp.pre] as unknown as typeof dp.pre }
+  )
+}
+
+function scaleSingleKeyframe(
+  kf: Keyframe,
+  opts: { readonly anchorTime: number; readonly factor: number; readonly snapFps?: number }
+): Keyframe {
+  const rawTime = Math.max(0, opts.anchorTime + (kf.time - opts.anchorTime) * opts.factor)
+  const time = opts.snapFps ? snapTimeToFps(rawTime, opts.snapFps) : Number(rawTime.toFixed(6))
+  if (opts.factor >= 0) {
+    return {
+      ...kf,
+      time,
+      ...(kf.bezierLeftTime
+        ? { bezierLeftTime: scaleTimeOffset(kf.bezierLeftTime, opts.factor, false) }
+        : {}),
+      ...(kf.bezierRightTime
+        ? { bezierRightTime: scaleTimeOffset(kf.bezierRightTime, opts.factor, true) }
+        : {})
+    }
+  }
+  const {
+    bezierLeftTime: oldLt,
+    bezierRightTime: oldRt,
+    bezierLeftValue: oldLv,
+    bezierRightValue: oldRv,
+    ...rest
+  } = kf
+  return {
+    ...rest,
+    time,
+    dataPoints: flipStepDataPoints(kf.dataPoints),
+    ...(oldRt ? { bezierLeftTime: scaleTimeOffset(oldRt, opts.factor, false) } : {}),
+    ...(oldLt ? { bezierRightTime: scaleTimeOffset(oldLt, opts.factor, true) } : {}),
+    ...(oldRv ? { bezierLeftValue: oldRv } : {}),
+    ...(oldLv ? { bezierRightValue: oldLv } : {})
+  }
+}
+
+function sortAndDedupKeyframes(
+  keyframes: Keyframe[],
+  prioritizedIds: ReadonlySet<string>
+): Keyframe[] {
+  keyframes.sort((a, b) => a.time - b.time)
+  const out: Keyframe[] = []
+  for (const kf of keyframes) {
+    const last = out[out.length - 1]
+    if (last && Math.abs(kf.time - last.time) <= TIME_COLLISION_EPS) {
+      if (prioritizedIds.has(kf.id) || !prioritizedIds.has(last.id)) {
+        out[out.length - 1] = kf
+      }
+      continue
+    }
+    out.push(kf)
+  }
+  return out
 }
 
 /** 以指定锚点时间对选中关键帧集合进行时间缩放，可选帧率吸附。 */
@@ -39,22 +106,10 @@ export function scaleKeyframesTime(
     const keyframes = tr.keyframes.map((kf) => {
       if (!opts.keyframeIds.has(kf.id)) return kf
       changed = true
-      const rawTime = Math.max(0, opts.anchorTime + (kf.time - opts.anchorTime) * opts.factor)
-      const time = opts.snapFps ? snapTimeToFps(rawTime, opts.snapFps) : Number(rawTime.toFixed(6))
-      return {
-        ...kf,
-        time,
-        ...(kf.bezierLeftTime
-          ? { bezierLeftTime: scaleTimeHandles(kf.bezierLeftTime, opts.factor, false) }
-          : {}),
-        ...(kf.bezierRightTime
-          ? { bezierRightTime: scaleTimeHandles(kf.bezierRightTime, opts.factor, true) }
-          : {})
-      }
+      return scaleSingleKeyframe(kf, opts)
     })
     if (!changed) return tr
-    keyframes.sort((a, b) => a.time - b.time)
-    return { ...tr, keyframes }
+    return { ...tr, keyframes: sortAndDedupKeyframes(keyframes, opts.keyframeIds) }
   })
   return { ...clip, tracks }
 }
@@ -89,8 +144,7 @@ export function shiftKeyframesTime(
       return { ...kf, time }
     })
     if (!changed) return tr
-    keyframes.sort((a, b) => a.time - b.time)
-    return { ...tr, keyframes }
+    return { ...tr, keyframes: sortAndDedupKeyframes(keyframes, opts.keyframeIds) }
   })
   return { ...clip, tracks }
 }
@@ -129,8 +183,10 @@ export function pasteKeyframesSelection(
   targetTime: number
 ): AnimationClip {
   let nextClip = clip
+  let maxPastedTime = clip.length
   for (const item of items) {
     const time = Math.max(0, Number((targetTime + item.offsetSec).toFixed(6)))
+    if (time > maxPastedTime) maxPastedTime = time
     const cloned: Keyframe = {
       ...item.keyframe,
       id: nextKeyframeId('kf_paste'),
@@ -148,5 +204,5 @@ export function pasteKeyframesSelection(
       keyframe: cloned
     })
   }
-  return nextClip
+  return maxPastedTime > nextClip.length ? { ...nextClip, length: maxPastedTime } : nextClip
 }

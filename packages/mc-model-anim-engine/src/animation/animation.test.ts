@@ -1529,4 +1529,202 @@ describe('legacy-hierarchy & stance-pose', () => {
     const armTrack = mirrored.tracks.find((tr) => tr.boneName === 'arm_l_lower')
     expect(armTrack?.keyframes[0]?.dataPoints[0]?.pre).toEqual([10, -20, 30])
   })
+
+  it('shiftKeyframesTime 与 scaleKeyframesTime 碰撞去重、负缩放翻转手柄、粘贴延展 clip.length', () => {
+    const clip = makeLinearClip(
+      'time_ops_edge',
+      [
+        {
+          boneName: 'head',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'k0',
+              time: 0,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [10, 0, 0], post: [20, 0, 0] }],
+              bezierLeftTime: [-0.1, -0.1, -0.1],
+              bezierLeftValue: [1, 2, 3],
+              bezierRightTime: [0.2, 0.2, 0.2],
+              bezierRightValue: [4, 5, 6]
+            },
+            {
+              id: 'k1',
+              time: 1.0,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [90, 0, 0] }]
+            }
+          ]
+        }
+      ],
+      1.0
+    )
+
+    // 平移 k0 至 1.0 碰撞 k1：优先保留被移动的 k0
+    const shiftedOnto = shiftKeyframesTime(clip, { keyframeIds: new Set(['k0']), deltaTime: 1.0 })
+    expect(shiftedOnto.tracks[0]?.keyframes).toHaveLength(1)
+    expect(shiftedOnto.tracks[0]?.keyframes[0]?.id).toBe('k0')
+    expect(evaluateClipPose(shiftedOnto, 1.0).get('head')?.rotationDeg?.[0]).toBeCloseTo(20, 4)
+
+    // factor = 0 折叠：仅保留一个关键帧（优先被缩放帧）
+    const collapsed = scaleKeyframesTime(clip, {
+      keyframeIds: new Set(['k0', 'k1']),
+      anchorTime: 0.5,
+      factor: 0
+    })
+    expect(collapsed.tracks[0]?.keyframes).toHaveLength(1)
+    expect(collapsed.tracks[0]?.keyframes[0]?.time).toBeCloseTo(0.5, 6)
+
+    // factor = -1：交换时间前后缀句柄与 step pre/post
+    const reversed = scaleKeyframesTime(clip, {
+      keyframeIds: new Set(['k0']),
+      anchorTime: 0.5,
+      factor: -1
+    })
+    const rk0 = reversed.tracks[0]?.keyframes.find((k) => k.id === 'k0')
+    expect(rk0).toBeDefined()
+    if (!rk0) throw new Error('expected k0')
+    expect(rk0.time).toBeCloseTo(1.0, 6)
+    expect(rk0.bezierLeftTime).toEqual([-0.2, -0.2, -0.2])
+    expect(rk0.bezierRightTime).toEqual([0.1, 0.1, 0.1])
+    expect(rk0.bezierLeftValue).toEqual([4, 5, 6])
+    expect(rk0.bezierRightValue).toEqual([1, 2, 3])
+    expect(rk0.dataPoints[0]?.pre).toEqual([20, 0, 0])
+    expect(rk0.dataPoints[0]?.post).toEqual([10, 0, 0])
+
+    // 粘贴超出 clip.length 时自动延展 length
+    const copied = copyKeyframesSelection(clip, new Set(['k0']))
+    const pasted = pasteKeyframesSelection(clip, copied, 2.5)
+    expect(pasted.length).toBeCloseTo(2.5, 6)
+  })
+
+  it('stackAnimations 在传入含 pelvis/waist/chest 的 basePose 时仍补偿 6 骨旧动画', () => {
+    const steve = buildProceduralPlayerRigDocument('steve')
+    const meta = inferRigPhysicsMeta(steve)
+    const expanded = expandSingleSegmentBendRig(steve, meta, { enabled: true, splitTorso: true })
+    const legacyClip = makeLinearClip('legacy_with_stance', [
+      {
+        boneName: 'body',
+        channel: 'rotation',
+        keyframes: [
+          {
+            id: 'b0',
+            time: 0,
+            interpolation: 'linear',
+            uniform: false,
+            dataPoints: [{ pre: [30, 0, 0] }]
+          }
+        ]
+      }
+    ])
+    const basePose = new Map<string, EvaluatedBonePose>([
+      ['pelvis', { position: [0, -3, 0] }],
+      ['waist', { rotationDeg: [10, 0, 0] }]
+    ])
+    const stacked = stackAnimations([{ clip: legacyClip, timeSec: 0, weight: 1 }], {
+      doc: expanded.doc,
+      basePose
+    })
+    expect(stacked.has('body')).toBe(false)
+    expect(stacked.get('pelvis')?.position?.[1]).toBeCloseTo(-3, 4)
+    expect(stacked.get('waist')?.rotationDeg?.[0]).toBeCloseTo(40, 3)
+  })
+
+  it('stepControllerRuntime 独立推进 prevStateElapsedSec 且尊重显式 0 查询返回值', () => {
+    const idle = makeLinearClip(
+      'idle',
+      [
+        {
+          boneName: 'body',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'i0',
+              time: 0,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            },
+            {
+              id: 'i1',
+              time: 2,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [90, 0, 0] }]
+            }
+          ]
+        }
+      ],
+      2
+    )
+    const walk = makeLinearClip(
+      'walk',
+      [
+        {
+          boneName: 'head',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'w0',
+              time: 0,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            },
+            {
+              id: 'w1',
+              time: 1,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [45, 0, 0] }]
+            }
+          ]
+        }
+      ],
+      1
+    )
+    const controller: AnimationController = {
+      id: 'ctrl_prev_elapsed',
+      name: 'ctrl_prev_elapsed',
+      initialState: 'idle',
+      states: {
+        idle: {
+          animations: ['idle'],
+          transitions: [{ targetState: 'walk', condition: 'v.go > 0' }],
+          blendTransition: 1.0
+        },
+        walk: { animations: ['walk'], transitions: [] }
+      }
+    }
+    const clipsByName = new Map([
+      ['idle', idle],
+      ['walk', walk]
+    ])
+    const vars: Record<string, number> = { go: 0 }
+    const ctx: ControllerStepContext = {
+      controller,
+      clipsByName,
+      molangContext: {
+        variables: vars,
+        query: { 'q.anim_time': 0 }
+      }
+    }
+    const r1 = stepControllerRuntime(createControllerRuntime(controller), 0.5, ctx)
+    expect(r1.state.stateElapsedSec).toBeCloseTo(0.5, 6)
+    vars['go'] = 1
+    const r2 = stepControllerRuntime(r1.state, 0.25, ctx)
+    expect(r2.state.currentState).toBe('walk')
+    expect(r2.state.prevState).toBe('idle')
+    expect(r2.state.stateElapsedSec).toBeCloseTo(0, 6)
+    expect(r2.state.prevStateElapsedSec).toBeCloseTo(0.75, 6)
+    const r3 = stepControllerRuntime(r2.state, 0.25, ctx)
+    const clipName = (c: (typeof r3.activeLayers)[number]['clip']): string =>
+      'name' in c ? c.name : c.clip.name
+    const prevLayer = r3.activeLayers.find((l) => clipName(l.clip) === 'idle')
+    const currLayer = r3.activeLayers.find((l) => clipName(l.clip) === 'walk')
+    expect(prevLayer?.timeSec).toBeCloseTo(1.0, 6)
+    expect(currLayer?.timeSec).toBeCloseTo(0.25, 6)
+  })
 })

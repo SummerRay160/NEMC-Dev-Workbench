@@ -6,14 +6,11 @@ export {
   decomposeSwingTwist
 } from './joint-limits'
 export type { BufferJointLimitSpec, ClampSwingTwistOptions } from './joint-limits'
-export { solveSingleBoneAimIk, solveTwoBoneIk } from './two-bone-ik'
-export type {
-  SingleBoneAimIkInput,
-  SingleBoneAimIkResult,
-  TwoBoneIkInput,
-  TwoBoneIkResult
-} from './two-bone-ik'
-export { createFbikRigContext, createFbikWorkspace, solveFullBodyIk } from './fbik-solver'
+export { solveTwoBoneIk } from './two-bone-ik'
+export type { TwoBoneIkInput, TwoBoneIkResult } from './two-bone-ik'
+export { solveSingleBoneAimIk } from './single-bone-aim-ik'
+export type { SingleBoneAimIkInput, SingleBoneAimIkResult } from './single-bone-aim-ik'
+export { createFbikRigContext, createFbikWorkspace, solveFullBodyIk } from './fbik/fbik-solver'
 export type {
   CreateFbikRigContextOptions,
   FbikChestPullConstraint,
@@ -25,4 +22,4 @@ export type {
   FbikSolveResult,
   FbikTorsoAimConstraint,
   FbikWorkspace
-} from './fbik-types'
+} from './fbik/fbik-types'

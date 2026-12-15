@@ -158,8 +158,8 @@ describe('Java Block/Item 编解码、32 层 parent 合并与环检测', () => {
     if (cube?.kind === 'cube') {
       // [0, 0, 8, 8] * [64/16, 32/16] = [0, 0, 32, 16]
       expect(cube.faces.north.uv).toEqual([0, 0, 32, 16])
-      // south 省略 uv 时计算 Relative Auto-UV：[2, 32-12, 10, 32-4] = [2, 20, 10, 28]
-      expect(cube.faces.south.uv).toEqual([2, 20, 10, 28])
+      // south 省略 uv 时计算 [0..16] Relative Auto-UV 并按 [texW/16, texH/16] 缩放为 [8, 8, 40, 24]
+      expect(cube.faces.south.uv).toEqual([8, 8, 40, 24])
       expect(cube.faces.south.enabled).toBe(true)
       expect(cube.faces.south.textureId).toBeNull()
       expect(cube.rotation).toEqual([15, -30, 60])
@@ -961,5 +961,168 @@ describe('Java Modded Entity / GeckoLib 4 / PlayerAnimator', () => {
       target: 'bedrock_6'
     })
     expect(bedrockBaked.diagnostics.some((d) => d.code === 'flat_bake_torso_step_diff')).toBe(true)
+  })
+
+  it('Java Block 64x32 贴图省略 UV 双向往返无缩放漂移', () => {
+    const raw = JSON.stringify({
+      texture_size: [64, 32],
+      textures: { all: 'demo:block/all' },
+      elements: [{ from: [2, 4, 2], to: [10, 12, 6], faces: { south: { texture: '#all' } } }]
+    })
+    const dec = decodeJavaBlock(raw)
+    const enc = encodeJavaBlock(dec.document)
+    const round = decodeJavaBlock(enc.text)
+    const cubeA = Object.values(dec.document.nodes).find((n) => n.kind === 'cube')
+    const cubeB = Object.values(round.document.nodes).find((n) => n.kind === 'cube')
+    expect(cubeA?.kind).toBe('cube')
+    expect(cubeB?.kind).toBe('cube')
+    if (cubeA?.kind === 'cube' && cubeB?.kind === 'cube') {
+      expect(cubeA.faces.south.uv).toEqual([8, 8, 40, 24])
+      expect(cubeB.faces.south.uv).toEqual([8, 8, 40, 24])
+    }
+  })
+
+  it('PlayerAnimator 保留零缩放、正确处理 XYZ 全局旋转且默认隔离未烘焙手臂位移', () => {
+    const clip: AnimationClip = {
+      id: 'pal_zero_scale',
+      name: 'pal_zero_scale',
+      loop: 'once',
+      override: false,
+      length: 1,
+      snapping: 20,
+      effects: [],
+      tracks: [
+        {
+          boneName: 'head',
+          channel: 'scale',
+          keyframes: [
+            {
+              id: 's0',
+              time: 0.5,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 2] }]
+            }
+          ]
+        },
+        {
+          boneName: 'body',
+          channel: 'rotation',
+          rotationGlobal: true,
+          keyframes: [
+            {
+              id: 'r0',
+              time: 0.5,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [20, 35, -15] }]
+            }
+          ]
+        },
+        {
+          boneName: 'rightArm',
+          channel: 'position',
+          keyframes: [
+            {
+              id: 'p0',
+              time: 0.5,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 4, 0] }]
+            }
+          ]
+        }
+      ]
+    }
+    const res = encodePlayerAnimator(clip, { eulerOrder: 'XYZ', tickRate: 20 })
+    const parsed = JSON.parse(res.text) as {
+      moves: Array<{
+        head?: { scaleX?: number; scaleY?: number; scaleZ?: number }
+        body?: { pitch?: number; yaw?: number; roll?: number }
+        rightArm?: { y?: number }
+      }>
+    }
+    const move = parsed.moves[0]!
+    expect(move.head?.scaleX).toBe(0)
+    expect(move.head?.scaleY).toBe(0)
+    expect(move.head?.scaleZ).toBe(2)
+    expect(move.rightArm?.y).toBeUndefined()
+    const expectedZyx = eulerFromQuat(quatFromEuler([20, 35, -15], 'XYZ'), 'ZYX')
+    expect(move.body?.pitch).toBeCloseTo(expectedZyx[0] * DEG_TO_RAD, 5)
+    expect(move.body?.yaw).toBeCloseTo(expectedZyx[1] * DEG_TO_RAD, 5)
+    expect(move.body?.roll).toBeCloseTo(expectedZyx[2] * DEG_TO_RAD, 5)
+  })
+
+  it('Java Modded Entity 嵌套父子零件按父节点相对坐标往返且无循环崩溃', () => {
+    const input = JSON.stringify({
+      format: 'java_modded_entity',
+      className: 'NestedModel',
+      textureWidth: 64,
+      textureHeight: 64,
+      parts: [
+        {
+          name: 'arm',
+          parent: 'torso',
+          pose: { x: 5, y: 2, z: 0, rx: 0, ry: 0, rz: 0 },
+          cubes: []
+        },
+        {
+          name: 'torso',
+          parent: null,
+          pose: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 },
+          cubes: []
+        }
+      ],
+      animations: []
+    })
+    const dec = decodeJavaModdedEntity(input)
+    const torso = dec.document.nodes['part:torso'] as BoneGroupNode
+    const arm = dec.document.nodes['part:arm'] as BoneGroupNode
+    expect(torso.origin).toEqual([0, 24, 0])
+    expect(arm.origin).toEqual([5, 22, 0])
+    const enc = JSON.parse(encodeJavaModdedEntity(dec.document).text) as {
+      parts: { name: string; parent: string | null; pose: { x: number; y: number; z: number } }[]
+    }
+    const armOut = enc.parts.find((p) => p.name === 'arm')
+    expect(armOut?.parent).toBe('torso')
+    expect(armOut?.pose.x).toBe(5)
+    expect(armOut?.pose.y).toBe(2)
+    expect(armOut?.pose.z).toBe(0)
+  })
+
+  it('无 virtualTorsoMeta 的手动分段躯干平级烘焙回退至标准 [0, 24, 0] body 枢轴', () => {
+    const steve = buildProceduralPlayerRigDocument('steve')
+    const expanded = expandSingleSegmentBendRig(steve, inferRigPhysicsMeta(steve), {
+      enabled: true,
+      splitTorso: true
+    })
+    const { virtualTorsoMeta: _omit, ...manualSplitDoc } = expanded.doc
+    const clip: AnimationClip = {
+      id: 'manual_torso',
+      name: 'manual_torso',
+      loop: 'once',
+      override: false,
+      length: 0.5,
+      snapping: 20,
+      effects: [],
+      tracks: [
+        {
+          boneName: 'chest',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'c0',
+              time: 0,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            }
+          ]
+        }
+      ]
+    }
+    const baked = bakeHierarchicalClipToFlatSixBone(clip, manualSplitDoc, { target: 'bedrock_6' })
+    const bodyPos = baked.clip.tracks.find((t) => t.boneName === 'body' && t.channel === 'position')
+    expect(bodyPos).toBeUndefined()
   })
 })

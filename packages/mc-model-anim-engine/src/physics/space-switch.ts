@@ -1,6 +1,14 @@
 /** 骨骼变换空间切换与区间烘焙：支持 local / world / parent_override 间无损转换。 */
 import { evaluateClipPose } from '../animation'
-import type { AnimationClip, BoneGroupNode, EulerOrder, SceneDocument, Vec3, Vec4 } from '../ir'
+import {
+  findBoneNode,
+  type AnimationClip,
+  type BoneGroupNode,
+  type EulerOrder,
+  type SceneDocument,
+  type Vec3,
+  type Vec4
+} from '../ir'
 import {
   eulerFromQuat,
   mat4Identity,
@@ -26,14 +34,6 @@ import {
 export type { BakeSpaceRangeOptions, BoneTransformSpace, SpaceSwitchOptions, SpaceSwitchResult }
 
 const quatConj = (q: Vec4): Vec4 => [-q[0], -q[1], -q[2], q[3]]
-
-function findBoneNode(doc: SceneDocument, boneName: string): BoneGroupNode | null {
-  const lower = boneName.toLowerCase()
-  for (const node of Object.values(doc.nodes)) {
-    if (node.kind === 'group' && node.name.toLowerCase() === lower) return node
-  }
-  return null
-}
 
 function findFkByName(
   fkMap: ReadonlyMap<string, FkBoneTransform>,

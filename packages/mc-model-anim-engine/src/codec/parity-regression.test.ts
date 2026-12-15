@@ -135,11 +135,23 @@ describe('Blockbench 几何、UV 与编解码器边界回归', () => {
     const enc = encodeBedrockGeo(dec.document, { preserveJsonc: false })
     const parsed = JSON.parse(enc.text) as {
       format_version: string
+      'minecraft:geometry': { bones: { mirror?: boolean; cubes?: { uv: unknown }[] }[] }[]
+    }
+    expect(parsed.format_version).toBe('1.12.0')
+    expect(parsed['minecraft:geometry'][0]?.bones[0]?.mirror).toBe(true)
+    expect(Array.isArray(parsed['minecraft:geometry'][0]?.bones[0]?.cubes?.[1]?.uv)).toBe(false)
+
+    const forcedLegacy = encodeBedrockGeo(dec.document, {
+      preserveJsonc: false,
+      formatVersion: '1.8.0'
+    })
+    const legacyParsed = JSON.parse(forcedLegacy.text) as {
+      format_version: string
       'geometry.legacy_nofv': { bones: { mirror?: boolean; cubes?: { uv: unknown }[] }[] }
     }
-    expect(parsed.format_version).toBe('1.8.0')
-    expect(parsed['geometry.legacy_nofv'].bones[0]?.mirror).toBe(true)
-    expect(Array.isArray(parsed['geometry.legacy_nofv'].bones[0]?.cubes?.[1]?.uv)).toBe(true)
+    expect(legacyParsed.format_version).toBe('1.8.0')
+    expect(legacyParsed['geometry.legacy_nofv'].bones[0]?.mirror).toBe(true)
+    expect(Array.isArray(legacyParsed['geometry.legacy_nofv'].bones[0]?.cubes?.[1]?.uv)).toBe(true)
   })
 
   it('Java Block 支持 texture_size、#missing、inflate 烘焙与多轴旋转往返，GeckoLib4 保留 0.0 与 bezier', () => {
@@ -163,7 +175,7 @@ describe('Blockbench 几何、UV 与编解码器边界回归', () => {
     }
     expect(jParsed.texture_size).toEqual([64, 32])
     expect(jParsed.elements[0]?.faces.up.texture).toBe('#missing')
-    expect(jParsed.elements[0]?.faces.up.uv).toEqual([0, 0, 2, 4])
+    expect(jParsed.elements[0]?.faces.up.uv).toEqual([0, 0, 8, 8])
 
     const gAnim = JSON.stringify({
       format_version: '1.8.0',

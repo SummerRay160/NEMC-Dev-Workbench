@@ -1,12 +1,20 @@
 /** 纯 TypeScript 双四元数（DQS）蒙皮求值、反足符号对齐与零模长刚性回退实现。 */
-import type { CubeFaceDir, Mat4Tuple, Vec3, Vec4 } from '../ir'
-import { mat4Invert } from '../math'
+import type { CubeFaceDir, Vec3 } from '../ir'
 import type { CubeFaceGroup } from './cube-geometry'
+import {
+  dualQuatFromQuatTranslation,
+  dualQuatIdentity,
+  IDENTITY_MAT4,
+  mat4ToDualQuat,
+  mulMat4Buffers,
+  n0,
+  n1,
+  NORM_EPSILON,
+  resolveParentInvMatrix,
+  type DualQuat
+} from './dqs-math'
 
-export interface DualQuat {
-  readonly real: readonly [number, number, number, number]
-  readonly dual: readonly [number, number, number, number]
-}
+export { dualQuatFromQuatTranslation, dualQuatIdentity, mat4ToDualQuat, type DualQuat }
 
 export interface DqsRigBindingSpec {
   readonly boneNames: readonly string[]
@@ -60,14 +68,10 @@ export interface DqsCpuEvalResult {
   readonly fellBackRigidCount: number
 }
 
-const IDENTITY_MAT4: Mat4Tuple = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-const NORM_EPSILON = 1e-12
 const DQS_SINGULAR_EPS = 1e-6
 const NORMAL_DEGEN_EPS = 1e-8
-
 const SCRATCH_MAT_A = new Float64Array(16)
 const SCRATCH_MAT_B = new Float64Array(16)
-const SCRATCH_PARENT_MAT: number[] = new Array<number>(16).fill(0)
 const SCRATCH_OUT_DQ = new Float64Array(8)
 let scratchBoneDqBuf = new Float64Array(64)
 
@@ -75,101 +79,6 @@ function acquireBoneDqBuf(boneCount: number): Float64Array {
   const needed = Math.max(1, boneCount) * 8
   if (scratchBoneDqBuf.length < needed) scratchBoneDqBuf = new Float64Array(needed)
   return scratchBoneDqBuf
-}
-
-const n0 = (a: ArrayLike<number>, i: number): number => a[i] ?? 0
-const n1 = (a: ArrayLike<number>, i: number): number => a[i] ?? 1
-
-/** 返回单位对偶四元数（无旋转无平移）。 */
-export function dualQuatIdentity(): DualQuat {
-  return { real: [0, 0, 0, 1], dual: [0, 0, 0, 0] }
-}
-
-function normalizeQuat4(q: Vec4): Vec4 {
-  const len = Math.hypot(q[0], q[1], q[2], q[3])
-  if (!(len > NORM_EPSILON)) return [0, 0, 0, 1]
-  const inv = 1 / len
-  return [q[0] * inv, q[1] * inv, q[2] * inv, q[3] * inv]
-}
-
-/** 由单位旋转四元数 [qx,qy,qz,qw] 与平移向量构造单位对偶四元数。 */
-export function dualQuatFromQuatTranslation(q: Vec4, t: Vec3): DualQuat {
-  const [qx, qy, qz, qw] = normalizeQuat4(q)
-  const [tx, ty, tz] = t
-  return {
-    real: [qx, qy, qz, qw],
-    dual: [
-      0.5 * (tx * qw + ty * qz - tz * qy),
-      0.5 * (-tx * qz + ty * qw + tz * qx),
-      0.5 * (tx * qy - ty * qx + tz * qw),
-      0.5 * (-tx * qx - ty * qy - tz * qz)
-    ]
-  }
-}
-
-function extractNormalizedBasis(m: ArrayLike<number>): readonly number[] | null {
-  const [m00, m10, m20] = [n1(m, 0), n0(m, 1), n0(m, 2)]
-  const [m01, m11, m21] = [n0(m, 4), n1(m, 5), n0(m, 6)]
-  const [m02, m12, m22] = [n0(m, 8), n0(m, 9), n1(m, 10)]
-  const sx = Math.hypot(m00, m10, m20)
-  const sy = Math.hypot(m01, m11, m21)
-  const sz = Math.hypot(m02, m12, m22)
-  if (!(sx > NORM_EPSILON && sy > NORM_EPSILON && sz > NORM_EPSILON)) return null
-  return [m00 / sx, m10 / sx, m20 / sx, m01 / sy, m11 / sy, m21 / sy, m02 / sz, m12 / sz, m22 / sz]
-}
-
-type BasisMat3 = readonly [number, number, number, number, number, number, number, number, number]
-
-function quatFromNormalizedBasis(b: readonly number[]): Vec4 {
-  const [r00, r10, r20, r01, r11, r21, r02, r12, r22] = b as BasisMat3
-  const trace = r00 + r11 + r22
-  if (trace > 0) {
-    const s = 2 * Math.sqrt(trace + 1)
-    return normalizeQuat4([(r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s, 0.25 * s])
-  }
-  if (r00 > r11 && r00 > r22) {
-    const s = 2 * Math.sqrt(1 + r00 - r11 - r22)
-    return normalizeQuat4([0.25 * s, (r01 + r10) / s, (r02 + r20) / s, (r21 - r12) / s])
-  }
-  if (r11 > r22) {
-    const s = 2 * Math.sqrt(1 + r11 - r00 - r22)
-    return normalizeQuat4([(r01 + r10) / s, 0.25 * s, (r12 + r21) / s, (r02 - r20) / s])
-  }
-  const s = 2 * Math.sqrt(1 + r22 - r00 - r11)
-  return normalizeQuat4([(r02 + r20) / s, (r12 + r21) / s, 0.25 * s, (r10 - r01) / s])
-}
-
-/** 从列主序 4x4 仿射矩阵提取单位旋转与平移并构造对偶四元数。 */
-export function mat4ToDualQuat(m: ArrayLike<number>): DualQuat {
-  const basis = extractNormalizedBasis(m)
-  const qr: Vec4 = basis ? quatFromNormalizedBasis(basis) : [0, 0, 0, 1]
-  return dualQuatFromQuatTranslation(qr, [n0(m, 12), n0(m, 13), n0(m, 14)])
-}
-
-function mulMat4Buffers(
-  a: ArrayLike<number>,
-  b: ArrayLike<number>,
-  out: Float64Array
-): Float64Array {
-  for (let col = 0; col < 4; col++) {
-    const b0 = n0(b, col * 4)
-    const b1 = n0(b, col * 4 + 1)
-    const b2 = n0(b, col * 4 + 2)
-    const b3 = n0(b, col * 4 + 3)
-    for (let row = 0; row < 4; row++) {
-      out[col * 4 + row] =
-        n0(a, row) * b0 + n0(a, 4 + row) * b1 + n0(a, 8 + row) * b2 + n0(a, 12 + row) * b3
-    }
-  }
-  return out
-}
-
-function resolveParentInvMatrix(input: DqsSkinningInput): ArrayLike<number> {
-  if (input.meshParentWorldMatrixInv) return input.meshParentWorldMatrixInv
-  const pm = input.meshParentWorldMatrix
-  if (!pm) return IDENTITY_MAT4
-  for (let i = 0; i < 16; i++) SCRATCH_PARENT_MAT[i] = n0(pm, i)
-  return mat4Invert(SCRATCH_PARENT_MAT as unknown as Mat4Tuple) ?? IDENTITY_MAT4
 }
 
 function writeDualQuatAt(buf: Float64Array, boneIdx: number, dq: DualQuat): void {
@@ -205,7 +114,9 @@ export function buildRelativeBoneDualQuats(
 ): readonly DualQuat[] {
   const count = mesh.boneNames.length
   const parentInv =
-    input.boneDualQuats || input.boneRelMatrices ? IDENTITY_MAT4 : resolveParentInvMatrix(input)
+    input.boneDualQuats || input.boneRelMatrices
+      ? IDENTITY_MAT4
+      : resolveParentInvMatrix(input.meshParentWorldMatrixInv, input.meshParentWorldMatrix)
   const out: DualQuat[] = []
   for (let i = 0; i < count; i++) {
     out.push(resolveRelativeBoneDualQuatAt(mesh, input, { index: i, parentInv }))
@@ -220,7 +131,9 @@ function fillRelativeBoneDualQuatBuf(
   const count = mesh.boneNames.length
   const buf = acquireBoneDqBuf(count)
   const parentInv =
-    input.boneDualQuats || input.boneRelMatrices ? IDENTITY_MAT4 : resolveParentInvMatrix(input)
+    input.boneDualQuats || input.boneRelMatrices
+      ? IDENTITY_MAT4
+      : resolveParentInvMatrix(input.meshParentWorldMatrixInv, input.meshParentWorldMatrix)
   for (let i = 0; i < count; i++) {
     writeDualQuatAt(buf, i, resolveRelativeBoneDualQuatAt(mesh, input, { index: i, parentInv }))
   }
@@ -228,10 +141,12 @@ function fillRelativeBoneDualQuatBuf(
 }
 
 function resolveRigidFallback(dqBuf: Float64Array, b0Off: number, outDq: Float64Array): boolean {
-  const qx = n0(dqBuf, b0Off)
-  const qy = n0(dqBuf, b0Off + 1)
-  const qz = n0(dqBuf, b0Off + 2)
-  const qw = n1(dqBuf, b0Off + 3)
+  const [qx, qy, qz, qw] = [
+    n0(dqBuf, b0Off),
+    n0(dqBuf, b0Off + 1),
+    n0(dqBuf, b0Off + 2),
+    n1(dqBuf, b0Off + 3)
+  ]
   const len0 = Math.hypot(qx, qy, qz, qw)
   if (!(len0 > NORM_EPSILON)) {
     outDq.fill(0)
@@ -239,8 +154,9 @@ function resolveRigidFallback(dqBuf: Float64Array, b0Off: number, outDq: Float64
     return true
   }
   const inv0 = 1 / len0
-  for (let k = 0; k < 8; k++)
+  for (let k = 0; k < 8; k++) {
     outDq[k] = (k === 3 ? n1(dqBuf, b0Off + k) : n0(dqBuf, b0Off + k)) * inv0
+  }
   return true
 }
 
@@ -255,28 +171,30 @@ function blendVertexDualQuat(
 ): boolean {
   const { skinIndices, skinWeights, v4, outDq } = ctx
   const b0Off = n0(skinIndices, v4) * 8
-  const r0x = n0(dqBuf, b0Off)
-  const r0y = n0(dqBuf, b0Off + 1)
-  const r0z = n0(dqBuf, b0Off + 2)
-  const r0w = n1(dqBuf, b0Off + 3)
+  const [r0x, r0y, r0z, r0w] = [
+    n0(dqBuf, b0Off),
+    n0(dqBuf, b0Off + 1),
+    n0(dqBuf, b0Off + 2),
+    n1(dqBuf, b0Off + 3)
+  ]
   const w0 = n0(skinWeights, v4)
-  let srx = w0 * r0x
-  let sry = w0 * r0y
-  let srz = w0 * r0z
-  let srw = w0 * r0w
-  let sdx = w0 * n0(dqBuf, b0Off + 4)
-  let sdy = w0 * n0(dqBuf, b0Off + 5)
-  let sdz = w0 * n0(dqBuf, b0Off + 6)
-  let sdw = w0 * n0(dqBuf, b0Off + 7)
-
+  let [srx, sry, srz, srw] = [w0 * r0x, w0 * r0y, w0 * r0z, w0 * r0w]
+  let [sdx, sdy, sdz, sdw] = [
+    w0 * n0(dqBuf, b0Off + 4),
+    w0 * n0(dqBuf, b0Off + 5),
+    w0 * n0(dqBuf, b0Off + 6),
+    w0 * n0(dqBuf, b0Off + 7)
+  ]
   for (let k = 1; k < 4; k++) {
     const wk = n0(skinWeights, v4 + k)
     if (!(wk > 0)) continue
     const bkOff = n0(skinIndices, v4 + k) * 8
-    const rkx = n0(dqBuf, bkOff)
-    const rky = n0(dqBuf, bkOff + 1)
-    const rkz = n0(dqBuf, bkOff + 2)
-    const rkw = n1(dqBuf, bkOff + 3)
+    const [rkx, rky, rkz, rkw] = [
+      n0(dqBuf, bkOff),
+      n0(dqBuf, bkOff + 1),
+      n0(dqBuf, bkOff + 2),
+      n1(dqBuf, bkOff + 3)
+    ]
     const sign = r0x * rkx + r0y * rky + r0z * rkz + r0w * rkw < 0 ? -wk : wk
     srx += sign * rkx
     sry += sign * rky
@@ -287,11 +205,8 @@ function blendVertexDualQuat(
     sdz += sign * n0(dqBuf, bkOff + 6)
     sdw += sign * n0(dqBuf, bkOff + 7)
   }
-
   const len = Math.hypot(srx, sry, srz, srw)
-  if (!(len > DQS_SINGULAR_EPS)) {
-    return resolveRigidFallback(dqBuf, b0Off, outDq)
-  }
+  if (!(len > DQS_SINGULAR_EPS)) return resolveRigidFallback(dqBuf, b0Off, outDq)
   const inv = 1 / len
   outDq[0] = srx * inv
   outDq[1] = sry * inv

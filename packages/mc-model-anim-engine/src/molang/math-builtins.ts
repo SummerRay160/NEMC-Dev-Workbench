@@ -1,5 +1,6 @@
 /** Bedrock Molang 内置 math.* 角度制三角函数与常用插值/随机函数实现。 */
 import { DEG_TO_RAD, RAD_TO_DEG } from '../math'
+import { MAX_LOOP_ITERATIONS, MolangError } from './ast'
 
 function numArg(args: readonly number[], idx: number, fallback = 0): number {
   const val = args[idx]
@@ -23,6 +24,9 @@ function lerpRotateDeg(start: number, end: number, t: number): number {
 
 function dieRoll(args: readonly number[], rng: () => number, integer: boolean): number {
   const count = Math.max(0, Math.floor(numArg(args, 0, 1)))
+  if (count > MAX_LOOP_ITERATIONS) {
+    throw new MolangError(`Die roll count ${count} exceeds limit (${MAX_LOOP_ITERATIONS})`)
+  }
   const lo = numArg(args, 1, 0)
   const hi = numArg(args, 2, 1)
   const min = Math.min(lo, hi)

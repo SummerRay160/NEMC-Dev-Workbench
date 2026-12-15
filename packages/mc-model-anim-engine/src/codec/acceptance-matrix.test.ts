@@ -788,7 +788,10 @@ describe('Acceptance: Java 核心编解码矩阵（java_block / java_modded_enti
     expect(geckoRot?.keyframes[0]?.easing).toBe('easeOutBack')
     expect(geckoRot?.keyframes[0]?.easingArgs).toEqual([1.7])
 
-    const palOut = encodePlayerAnimator(geckoAnim.animations[0]!, { tickRate: 20 })
+    const palOut = encodePlayerAnimator(geckoAnim.animations[0]!, {
+      tickRate: 20,
+      isolateFirstPersonArms: false
+    })
     const palJson = JSON.parse(palOut.text) as {
       version: number
       endTick: number
@@ -799,6 +802,12 @@ describe('Acceptance: Java 核心编解码矩阵（java_block / java_modded_enti
     expect(palJson.moves[0]?.tick).toBe(10)
     expect(palJson.moves[0]?.rightArm.pitch).toBeCloseTo(Math.PI / 2, 5)
     expect(palJson.moves[0]?.rightArm.y).toBeCloseTo(0.5, 5)
+
+    const palDefaultOut = encodePlayerAnimator(geckoAnim.animations[0]!, { tickRate: 20 })
+    const palDefaultJson = JSON.parse(palDefaultOut.text) as {
+      moves: { tick: number; rightArm: { pitch: number; y?: number } }[]
+    }
+    expect(palDefaultJson.moves[0]?.rightArm.y).toBeUndefined()
   })
 })
 

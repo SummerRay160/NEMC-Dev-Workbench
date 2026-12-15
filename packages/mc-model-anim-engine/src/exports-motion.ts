@@ -1,0 +1,162 @@
+/** 动画求值、骨架绑定、逆向运动学、物理桥接与轨迹反烘焙公开出口。 */
+
+export {
+  applyIntervalEdit,
+  applyLegacySixBoneCompensation,
+  applyPoseLibraryEntry,
+  applyTweenBias,
+  autoMatchControllerShortNames,
+  bakeAdditiveLayer,
+  captureClipPoseSnapshot,
+  clampBezierSegmentHandles,
+  collectControllerAndClipMolangVars,
+  compileAnimationClip,
+  copyKeyframesSelection,
+  createControllerRuntime,
+  DEFAULT_MIRROR_RULES,
+  diagnoseClipBoneMatch,
+  diagnoseClipExportCompatibility,
+  evaluateClampedBezier,
+  evaluateClampedBezierVec3,
+  evaluateClipPose,
+  extractControllerAnimRefs,
+  MAX_TRANSITIONS_PER_TICK,
+  mirrorClipPose,
+  pasteKeyframesSelection,
+  scaleKeyframesTime,
+  shiftKeyframesTime,
+  snapTimeToFps,
+  solveBezierHandlesFromPoint,
+  stackAnimations,
+  stepControllerRuntime,
+  unwrapEulerPair,
+  unwrapEulerTrack
+} from './animation'
+export type {
+  AnimationBlendLayer,
+  BoneMatchDiagnosticResult,
+  ClampedBezierOptions,
+  CompiledAnimationClip,
+  CompiledBoneTrack,
+  ControllerRuntimeState,
+  ControllerStepContext,
+  ControllerStepResult,
+  ControllerTransitionLogEntry,
+  EulerFilterOptions,
+  EvaluatedBonePose,
+  FpsSnapTarget,
+  IntervalDecayMode,
+  IntervalEditOptions,
+  KeyframeClipboardItem,
+  MirrorBoneRule,
+  MissedBoneTrackDiagnostic,
+  PoseBoneTransform,
+  PoseEvaluateOptions,
+  PoseLibraryEntry,
+  SolvedBezierHandles,
+  StackAnimationsOptions,
+  TweenBiasOptions
+} from './animation'
+
+export {
+  bakeStancePoseToClip,
+  buildBendGeoDocument,
+  buildCombatFrameExport,
+  buildProceduralPlayerRigDocument,
+  canExpandSingleSegmentBendRig,
+  canSplitTorso,
+  composePoseWithStance,
+  computeAdaptiveSeamOverlap,
+  computeStancePoseFromDepth,
+  diagnosePoseKinematics,
+  expandSingleSegmentBendRig,
+  hasRenderableSceneNodes,
+  inferRigPhysicsMeta,
+  normalizeRigMeta,
+  stanceConfigToBasePoseMap,
+  subtractStanceFromBoneDelta,
+  validateCombatFrames,
+  validatePoseLibraryEntries,
+  validateRigPhysicsMeta,
+  validateRigSidecarDocument
+} from './rig'
+export type {
+  CombatExportTarget,
+  CombatFrameValidationIssue,
+  JavaArpgCombatExportPayload,
+  JavaArpgCombatFrameEntry,
+  ModSdkCombatExportPayload,
+  ModSdkCombatFrameRow,
+  PoseComDiagnostics,
+  PoseJointLimitViolation,
+  PoseKinematicsDiagnosticInput,
+  PoseKinematicsDiagnostics,
+  RigMetaValidationResult
+} from './rig'
+
+export {
+  clampEulerWithLimit,
+  clampQuatBufferSwingTwist,
+  clampRotationSwingTwist,
+  createFbikRigContext,
+  createFbikWorkspace,
+  decomposeSwingTwist,
+  solveFullBodyIk,
+  solveSingleBoneAimIk,
+  solveTwoBoneIk
+} from './ik'
+export type {
+  BufferJointLimitSpec,
+  ClampSwingTwistOptions,
+  CreateFbikRigContextOptions,
+  FbikChestPullConstraint,
+  FbikEffector,
+  FbikLookAtConstraint,
+  FbikPelvisRotateConstraint,
+  FbikRigContext,
+  FbikSolveOptions,
+  FbikSolveResult,
+  FbikTorsoAimConstraint,
+  FbikWorkspace,
+  SingleBoneAimIkInput,
+  SingleBoneAimIkResult,
+  TwoBoneIkInput,
+  TwoBoneIkResult
+} from './ik'
+
+export {
+  bakeBoneTransformSpaceRange,
+  bakeSecondaryChainToClip,
+  convertWorldSamplesToLocalDelta,
+  DEFAULT_EARTH_GRAVITY_PX_S2,
+  DEFAULT_MC_GRAVITY_PX_S2,
+  DEFAULT_PX_PER_METER,
+  simulateSecondarySpringChain,
+  solveParabolicArcFromApex,
+  solveParabolicArcFromTarget,
+  switchBoneTransformSpace
+} from './physics'
+export type {
+  BakeSpaceRangeOptions,
+  BoneTransformSpace,
+  LocalPhysicsDeltaSample,
+  ParabolicArcApexOptions,
+  ParabolicArcSolution,
+  ParabolicArcTargetOptions,
+  PhysicsCompoundBox,
+  PhysicsObbBodySpec,
+  PhysicsSimulationRequest,
+  PhysicsStepSample,
+  PhysicsWorldConfig,
+  PhysicsWorldPort,
+  SecondarySpringBoneSample,
+  SecondarySpringFrameSample,
+  SecondarySpringSimOptions,
+  SecondarySpringSimResult,
+  SpaceSwitchOptions,
+  SpaceSwitchResult,
+  WorldPhysicsSample,
+  WorldToLocalConvertOptions
+} from './physics'
+export { unbakeSamplesToBoneTracks } from './unbake'
+export type { UnbakeSamplesOptions, UnbakeTracksResult } from './unbake'

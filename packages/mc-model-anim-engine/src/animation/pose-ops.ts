@@ -10,7 +10,7 @@ import type {
 } from '../ir'
 import type { PoseBoneTransform, PoseLibraryEntry } from '../ir/rig'
 import { invertMolang } from '../molang'
-import { evaluateClipPose, type PoseEvaluateOptions } from './evaluator'
+import { evaluateClipPose, type PoseEvaluateOptions } from './blend/evaluator'
 
 export type { PoseBoneTransform, PoseLibraryEntry } from '../ir/rig'
 

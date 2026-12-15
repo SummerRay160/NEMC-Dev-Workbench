@@ -1,14 +1,15 @@
 /** 次级弹簧模拟前的骨骼链拓扑解析、姿态合成与防穿模几何方向计算辅助。 */
 import { evaluateClipPose } from '../animation'
-import type {
-  AnimationClip,
-  BoneGroupNode,
-  CubeNode,
-  EulerOrder,
-  Mat4Tuple,
-  SceneDocument,
-  Vec3,
-  Vec4
+import {
+  findBoneNode,
+  type AnimationClip,
+  type BoneGroupNode,
+  type CubeNode,
+  type EulerOrder,
+  type Mat4Tuple,
+  type SceneDocument,
+  type Vec3,
+  type Vec4
 } from '../ir'
 import type { RigSecondarySpringChain } from '../ir/rig'
 import {
@@ -39,14 +40,6 @@ export interface MutableSpringState {
   tipPos: Vec3
   tipVel: Vec3
   prevDeg: Vec3 | null
-}
-
-function findBoneNode(doc: SceneDocument, name: string): BoneGroupNode | null {
-  const lower = name.toLowerCase()
-  for (const n of Object.values(doc.nodes)) {
-    if (n.kind === 'group' && n.name.toLowerCase() === lower) return n
-  }
-  return null
 }
 
 function findFk(

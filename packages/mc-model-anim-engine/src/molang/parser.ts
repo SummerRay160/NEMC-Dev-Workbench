@@ -72,7 +72,7 @@ function parseStatementList(
     p.countStatement()
     out.push(parseStatement(p, depth + 1))
     if (p.peek().value === ';') p.consume()
-    else if (!stopAtBrace && p.peek().kind !== 'eof') {
+    else if (p.peek().kind !== 'eof' && !(stopAtBrace && p.peek().value === '}')) {
       throw new MolangError(`Expected ";" at offset ${p.peek().start}`)
     }
   }

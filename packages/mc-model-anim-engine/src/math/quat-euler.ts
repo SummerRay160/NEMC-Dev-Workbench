@@ -101,9 +101,17 @@ export function mat4FromQuat(
 export function mat4FromTranslationRotationScale(
   translation: Vec3,
   eulerDeg: Vec3,
-  scale: Vec3 = [1, 1, 1]
+  scaleOrOpts: Vec3 | { readonly scale?: Vec3; readonly order?: EulerOrder } = [1, 1, 1]
 ): Mat4Tuple {
-  return mat4FromQuat(quatFromEuler(eulerDeg, 'ZYX'), translation, scale)
+  if (Array.isArray(scaleOrOpts)) {
+    return mat4FromQuat(quatFromEuler(eulerDeg, 'ZYX'), translation, scaleOrOpts as Vec3)
+  }
+  const opts = scaleOrOpts as { readonly scale?: Vec3; readonly order?: EulerOrder }
+  return mat4FromQuat(
+    quatFromEuler(eulerDeg, opts.order ?? 'ZYX'),
+    translation,
+    opts.scale ?? [1, 1, 1]
+  )
 }
 
 export function eulerFromQuat(q: Vec4, order: EulerOrder = 'ZYX'): Vec3 {

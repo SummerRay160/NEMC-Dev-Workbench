@@ -14,11 +14,13 @@ import {
   decodeBedrockControllers,
   decodeBedrockEntity,
   decodeBedrockGeo,
+  decodeSceneByFormat,
   encodeBbmodel,
   encodeBedrockAnimation,
   encodeBedrockControllers,
   encodeBedrockEntity,
   encodeBedrockGeo,
+  encodeSceneByFormat,
   resolveMinimalBedrockGeoVersion
 } from './index'
 
@@ -875,5 +877,310 @@ describe('Bedrock .animation.json / controllers / entity / attachables / .bbmode
       }
     }
     expect(resolveMinimalBedrockGeoVersion(withDisplay, undefined, true)).toBe('1.21.110')
+  })
+
+  it('Bedrock 骨骼循环引用发射 geo_bone_cycle 诊断且根节点非骨骼导出告警', () => {
+    const cyclicGeo = JSON.stringify({
+      format_version: '1.12.0',
+      'minecraft:geometry': [
+        {
+          description: { identifier: 'geometry.cycle', texture_width: 64, texture_height: 64 },
+          bones: [
+            { name: 'a', parent: 'b', pivot: [0, 0, 0] },
+            { name: 'b', parent: 'a', pivot: [0, 0, 0] }
+          ]
+        }
+      ]
+    })
+    const decoded = decodeBedrockGeo(cyclicGeo)
+    expect(decoded.diagnostics.some((d) => d.code === 'geo_bone_cycle')).toBe(true)
+    expect(decoded.document.rootNodes.length).toBeGreaterThan(0)
+
+    const docWithRootCube = {
+      ...decoded.document,
+      rootNodes: ['root_cube', ...decoded.document.rootNodes],
+      nodes: {
+        ...decoded.document.nodes,
+        root_cube: {
+          kind: 'cube' as const,
+          id: 'root_cube',
+          name: 'orphan_cube',
+          parentId: null,
+          from: [0, 0, 0] as [number, number, number],
+          to: [2, 2, 2] as [number, number, number],
+          origin: [0, 0, 0] as [number, number, number],
+          rotation: [0, 0, 0] as [number, number, number],
+          inflate: 0,
+          stretch: [1, 1, 1] as [number, number, number],
+          boxUv: true,
+          uvOffset: [0, 0] as [number, number],
+          mirrorUv: false,
+          faces: {
+            north: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            },
+            east: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            },
+            south: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            },
+            west: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            },
+            up: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            },
+            down: {
+              uv: [0, 0, 2, 2] as [number, number, number, number],
+              rotation: 0 as const,
+              textureId: null,
+              enabled: true
+            }
+          },
+          colorIndex: 0,
+          visible: true,
+          locked: false,
+          export: true
+        }
+      }
+    }
+    const enc = encodeBedrockGeo(docWithRootCube, { preserveJsonc: false })
+    expect(enc.diagnostics.some((d) => d.code === 'geo_root_non_group_skipped')).toBe(true)
+  })
+
+  it('Bedrock JSONC Span 保留注释同时支持新增/清空 item_display_transforms、补写 description 与重排骨骼', () => {
+    const raw = `{
+      // 保留顶层注释
+      "format_version": "1.21.110",
+      "minecraft:geometry": [
+        {
+          "description": {
+            "identifier": "geometry.span_ops"
+          },
+          "bones": [
+            { "name": "first", "pivot": [0, 0, 0] },
+            { "name": "second", "pivot": [0, 4, 0] }
+          ]
+        }
+      ]
+    }`
+    const dec = decodeBedrockGeo(raw)
+    const editedDoc = {
+      ...dec.document,
+      textureWidth: 128,
+      displaySlots: {
+        gui: {
+          rotation: [30, 45, 0] as [number, number, number],
+          translation: [0, 1, 0] as [number, number, number],
+          scale: [0.5, 0.5, 0.5] as [number, number, number]
+        }
+      },
+      rootNodes: [...dec.document.rootNodes].reverse()
+    }
+    const added = encodeBedrockGeo(editedDoc)
+    expect(added.text).toContain('// 保留顶层注释')
+    const addedRound = decodeBedrockGeo(added.text)
+    expect(addedRound.document.textureWidth).toBe(128)
+    expect(addedRound.document.displaySlots.gui?.rotation).toEqual([30, 45, 0])
+    expect(addedRound.document.rootNodes).toEqual(['bone:second', 'bone:first'])
+
+    const cleared = encodeBedrockGeo({ ...addedRound.document, displaySlots: {} })
+    expect(cleared.text).toContain('// 保留顶层注释')
+    const clearedRound = decodeBedrockGeo(cleared.text)
+    expect(Object.keys(clearedRound.document.displaySlots)).toHaveLength(0)
+
+    const noDescRaw = `{
+      // 保留缺失 description 注释
+      "format_version": "1.21.110",
+      "minecraft:geometry": [
+        {
+          "bones": [
+            { "name": "root", "pivot": [0, 0, 0] }
+          ],
+          "item_display_transforms": {
+            "gui": { "rotation": [10, 20, 0], "translation": [0, 0, 0], "scale": [1, 1, 1] }
+          }
+        }
+      ]
+    }`
+    const noDescDec = decodeBedrockGeo(noDescRaw)
+    const noDescPatched = encodeBedrockGeo({
+      ...noDescDec.document,
+      textureWidth: 128,
+      displaySlots: {}
+    })
+    expect(noDescPatched.text).toContain('// 保留缺失 description 注释')
+    const noDescRound = decodeBedrockGeo(noDescPatched.text)
+    expect(noDescRound.document.textureWidth).toBe(128)
+    expect(Object.keys(noDescRound.document.displaySlots)).toHaveLength(0)
+  })
+
+  it('Bedrock animation 音画特效同时间戳数组与多条目双向往返', () => {
+    const rawAnim = JSON.stringify({
+      format_version: '1.8.0',
+      animations: {
+        'animation.fx.combo': {
+          animation_length: 1.0,
+          sound_effects: {
+            '0.25': [{ effect: 'hit_a', locator: 'hand_r' }, { effect: 'hit_b' }]
+          },
+          particle_effects: {
+            '0.5': [{ effect: 'spark', pre_effect_script: 'v.x = 1;' }, { effect: 'smoke' }]
+          }
+        }
+      }
+    })
+    const dec = decodeBedrockAnimation(rawAnim)
+    const fxTracks = dec.animations[0]?.effects ?? []
+    expect(fxTracks.find((e) => e.channel === 'sound')?.keyframes).toHaveLength(2)
+    expect(fxTracks.find((e) => e.channel === 'particle')?.keyframes).toHaveLength(2)
+
+    const enc = encodeBedrockAnimation(dec.animations, { preserveJsonc: false })
+    const parsed = JSON.parse(enc.text) as {
+      animations: {
+        'animation.fx.combo': {
+          sound_effects: Record<string, unknown>
+          particle_effects: Record<string, unknown>
+        }
+      }
+    }
+    expect(Array.isArray(parsed.animations['animation.fx.combo'].sound_effects['0.25'])).toBe(true)
+    expect(Array.isArray(parsed.animations['animation.fx.combo'].particle_effects['0.5'])).toBe(
+      true
+    )
+  })
+
+  it('.bbmodel 支持特效轨道、单骨单 animator 合并、armature/skinWeights、环路防护与无效文档诊断', () => {
+    const bbRaw = JSON.stringify({
+      meta: { format_version: '4.10', model_format: 'free', box_uv: false },
+      name: 'armature_test',
+      resolution: { width: 64, height: 64 },
+      elements: [
+        {
+          type: 'mesh',
+          uuid: 'mesh1',
+          name: 'cape',
+          origin: [0, 0, 0],
+          rotation: [0, 0, 0],
+          vertices: { v0: [0, 0, 0] },
+          faces: {},
+          skin_weights: { v0: [{ bone_id: 'arm_bone_1', weight: 1 }] }
+        }
+      ],
+      outliner: [
+        {
+          type: 'armature',
+          uuid: 'arm_root',
+          name: 'arm_root',
+          origin: [0, 0, 0],
+          rotation: [0, 0, 0],
+          children: [
+            {
+              type: 'armature_bone',
+              uuid: 'arm_bone_1',
+              name: 'arm_bone_1',
+              origin: [0, 12, 0],
+              rotation: [0, 0, 0],
+              length: 6,
+              width: 1.5,
+              connected: true,
+              children: ['mesh1']
+            }
+          ]
+        }
+      ],
+      animations: [
+        {
+          uuid: 'a1',
+          name: 'cast',
+          loop: 'once',
+          length: 1,
+          snapping: 24,
+          animators: {
+            b1: {
+              name: 'arm_bone_1',
+              type: 'bone',
+              keyframes: [
+                {
+                  uuid: 'k1',
+                  channel: 'rotation',
+                  time: 0.25,
+                  interpolation: 'linear',
+                  data_points: [{ x: 10, y: 0, z: 0 }]
+                },
+                {
+                  uuid: 'k2',
+                  channel: 'position',
+                  time: 0.25,
+                  interpolation: 'linear',
+                  data_points: [{ x: 0, y: 2, z: 0 }]
+                }
+              ]
+            },
+            effects: {
+              name: 'Effects',
+              type: 'effect',
+              keyframes: [
+                { uuid: 'fx1', channel: 'sound', time: 0.5, data_points: [{ effect: 'cast_sfx' }] },
+                {
+                  uuid: 'fx2',
+                  channel: 'timeline',
+                  time: 0.5,
+                  data_points: [{ script: 'v.ok = 1;' }]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    })
+    const dec = decodeBbmodel(bbRaw)
+    expect(dec.document.nodes['arm_root']?.kind).toBe('armature')
+    expect(dec.document.nodes['arm_bone_1']?.kind).toBe('armature_bone')
+    expect(dec.document.animations[0]?.effects.length).toBeGreaterThanOrEqual(2)
+    const cyclicDoc = {
+      ...dec.document,
+      nodes: {
+        ...dec.document.nodes,
+        arm_bone_1: {
+          ...(dec.document.nodes['arm_bone_1'] as Extract<
+            (typeof dec.document.nodes)[string],
+            { kind: 'armature_bone' }
+          >),
+          children: ['arm_root']
+        }
+      }
+    }
+    const enc = encodeBbmodel(cyclicDoc)
+    const reDec = decodeBbmodel(enc.text)
+    expect(reDec.document.nodes['arm_bone_1']?.kind).toBe('armature_bone')
+    const reParsed = JSON.parse(enc.text) as {
+      animations: { animators: Record<string, unknown> }[]
+    }
+    expect(Object.keys(reParsed.animations[0]?.animators ?? {})).toHaveLength(2)
+
+    const invalidBb = decodeBbmodel('{"hello": "world"}')
+    expect(invalidBb.diagnostics.some((d) => d.code === 'bbmodel_invalid_document')).toBe(true)
+
+    const unsupportedDec = decodeSceneByFormat('optifine_jem', '{}')
+    expect(unsupportedDec.diagnostics.some((d) => d.code === 'codec_format_unsupported')).toBe(true)
+    const unsupportedEnc = encodeSceneByFormat(unsupportedDec.document)
+    expect(unsupportedEnc.diagnostics.some((d) => d.code === 'codec_format_unsupported')).toBe(true)
   })
 })

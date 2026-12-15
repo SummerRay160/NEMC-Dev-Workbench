@@ -75,6 +75,7 @@ export type {
   TorsoSplitMode
 } from './rig'
 export { createEmptySceneDocument, createSceneSnapshot, diffSceneDocuments } from './snapshot'
+export { findBoneNode, lookupCaseInsensitive } from './node-lookup'
 export type {
   RawSceneSource,
   SceneDiff,

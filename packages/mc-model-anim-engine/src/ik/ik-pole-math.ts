@@ -10,7 +10,7 @@ import {
   vec3Scale,
   vec3Sub
 } from '../math'
-import type { FbikRigContext, FbikWorkspace } from './fbik-types'
+import type { FbikRigContext, FbikWorkspace } from './fbik/fbik-types'
 
 const POLE_COL_LO = 0.02
 const POLE_COL_HI = 0.45

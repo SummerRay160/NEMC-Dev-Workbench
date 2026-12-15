@@ -238,4 +238,99 @@ describe('trajectory-unbake', () => {
     expect(Math.max(...yValues)).toBeGreaterThan(23)
     expect(res30.posTrack.keyframes.length).toBeGreaterThanOrEqual(4)
   })
+
+  it('maintains bounded pos/rot reconstruction error across fps 20, 24, 30 on multi-bounce spinning trajectory', () => {
+    const samples = makeBouncingSamples()
+    for (const fps of [20, 24, 30] as const) {
+      const posTolerance = 0.25
+      const rotToleranceDeg = 1.5
+      const res = unbakeSamplesToBoneTracks({
+        samples,
+        boneName: 'prop_box',
+        fps,
+        posTolerance,
+        rotToleranceDeg,
+        fitCurves: true
+      })
+      const clip: AnimationClip = {
+        id: `bounce_${fps}`,
+        name: `bounce_${fps}`,
+        loop: 'hold_on_last_frame',
+        override: false,
+        length: samples[samples.length - 1]!.time,
+        snapping: fps,
+        tracks: [res.posTrack, res.rotTrack],
+        effects: []
+      }
+      let maxPosErr = 0
+      let maxRotErrDeg = 0
+      for (const s of samples) {
+        const pose = evaluateClipPose(clip, s.time, { eulerOrder: 'ZYX' }).get('prop_box')
+        expect(pose?.position).toBeDefined()
+        expect(pose?.rotationDeg).toBeDefined()
+        const p = pose!.position as Vec3
+        const posErr = Math.hypot(p[0] - s.position[0], p[1] - s.position[1], p[2] - s.position[2])
+        if (posErr > maxPosErr) maxPosErr = posErr
+        const qEval = quatFromEuler(pose!.rotationDeg as Vec3, 'ZYX')
+        const dot = Math.min(
+          1,
+          Math.abs(
+            qEval[0] * s.quaternion[0] +
+              qEval[1] * s.quaternion[1] +
+              qEval[2] * s.quaternion[2] +
+              qEval[3] * s.quaternion[3]
+          )
+        )
+        const rotErr = (2 * Math.acos(dot) * 180) / Math.PI
+        if (rotErr > maxRotErrDeg) maxRotErrDeg = rotErr
+      }
+      expect(maxPosErr).toBeLessThanOrEqual(posTolerance)
+      expect(maxRotErrDeg).toBeLessThanOrEqual(rotToleranceDeg)
+    }
+  })
+
+  it('accepts precomputedEulers without gimbal-branch flips near 90 deg pitch', () => {
+    const staticRot: Vec3 = [15, 90, 20]
+    const samples: PhysicsStepSample[] = []
+    const precomputedEulers: Vec3[] = []
+    for (let i = 0; i <= 30; i++) {
+      const t = i / 60
+      const animEuler: Vec3 = [i * 2, i * 3, -i * 1.5]
+      precomputedEulers.push(animEuler)
+      const qTotal = quatFromEuler(
+        [staticRot[0] + animEuler[0], staticRot[1] + animEuler[1], staticRot[2] + animEuler[2]],
+        'ZYX'
+      )
+      samples.push({
+        time: t,
+        position: [0, 24 - 10 * t * t, 0],
+        quaternion: qTotal,
+        linearVel: [0, -20 * t, 0],
+        angularVel: [2, 3, -1.5],
+        contactCount: 0,
+        sleeping: false
+      })
+    }
+    const res = unbakeSamplesToBoneTracks({
+      samples,
+      boneName: 'prop_box',
+      eulerOrder: 'ZYX',
+      precomputedEulers,
+      fitCurves: true
+    })
+    const clip: AnimationClip = {
+      id: 'pre_euler',
+      name: 'pre_euler',
+      loop: 'hold_on_last_frame',
+      override: false,
+      length: 0.5,
+      snapping: 60,
+      tracks: [res.posTrack, res.rotTrack],
+      effects: []
+    }
+    const lastPose = evaluateClipPose(clip, 0.5, { eulerOrder: 'ZYX' }).get('prop_box')
+    expect(lastPose?.rotationDeg?.[0]).toBeCloseTo(60, 1)
+    expect(lastPose?.rotationDeg?.[1]).toBeCloseTo(90, 1)
+    expect(lastPose?.rotationDeg?.[2]).toBeCloseTo(-45, 1)
+  })
 })

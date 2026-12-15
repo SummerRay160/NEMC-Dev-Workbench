@@ -10,7 +10,7 @@ import type {
   MolangVec3,
   Vec3
 } from '../ir'
-import { stackAnimations } from './blender'
+import { stackAnimations } from './blend/blender'
 import { nextKeyframeId, upsertTrackKeyframe } from './pose-ops'
 
 export {

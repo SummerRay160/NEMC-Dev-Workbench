@@ -185,4 +185,24 @@ describe('molang 安全限制、变量提取与 invertMolang', () => {
       6
     )
   })
+
+  it('distinguishes unset variables/queries for ??, preserves loop+return, caps die_roll, and guards blocks', () => {
+    const vars = { 'v.zero': 0 }
+    expect(evaluateMolang('v.unset ?? 42', { variables: vars })).toBe(42)
+    expect(evaluateMolang('t.unset ?? 1')).toBe(1)
+    expect(evaluateMolang('q.unset ?? 2')).toBe(2)
+    expect(evaluateMolang('v.zero ?? 42', { variables: vars })).toBe(0)
+    expect(evaluateMolang('0 ?? 42')).toBe(0)
+    expect(evaluateMolang('v.unset + 5', { variables: vars })).toBe(5)
+
+    expect(evaluateMolang('loop(5, { return 42; })')).toBe(42)
+    expect(
+      evaluateMolang('loop(5, { t.i = t.i + 1; t.i == 3 ? { return 99; }; }); return -1;')
+    ).toBe(99)
+
+    expect(() => evaluateMolang('math.die_roll(1e9, 0, 1)')).toThrow(MolangError)
+    expect(() => evaluateMolang('math.die_roll_integer(1e9, 0, 1)')).toThrow(MolangError)
+    expect(() => parseMolang('{ t.a = 1 t.b = 2 }')).toThrow(MolangError)
+    expect(extractMolangVariables('q.anim_time +')).toEqual([])
+  })
 })
