@@ -10,6 +10,16 @@ export interface UpdateSettings {
   prerelease: boolean
 }
 
+/** 开发包自动更新与清理设置。 */
+export interface DevPackSettings {
+  /** 启动后是否自动检查开发包更新（默认 true）。 */
+  autoCheck: boolean
+  /** 下载完成后是否自动清理旧版本（仅作用于工作台下载目录，默认 false）。 */
+  autoCleanup: boolean
+  /** 自动清理时至少保留的最新完整版本数量（1–20，默认 3）。 */
+  keepCount: number
+}
+
 /** 应用设置：只存非敏感信息，保存在 userData/settings.json。 */
 export interface AppSettings {
   locale: Locale
@@ -19,10 +29,8 @@ export interface AppSettings {
   gitPath: string | null
   /** 资源库根目录；null 表示尚未确认（首次使用项目功能时选择）。 */
   libraryPath: string | null
-  /** 用户添加的开发包目录（docs/architecture/devpacks.md §2）。 */
-  devpackDirs: string[]
-  /** 默认开发包；null 时使用最新的完整版本。 */
-  devpackDefault: { version: string; path: string } | null
+  /** 工作台下载开发包的目录；null 表示使用默认位置。 */
+  devpackDownloadDir: string | null
   /** 启动开发包时追加的参数。 */
   devpackLaunchArgs: string
   /** 手动指定的 mcdk.exe；null 为自动查找。 */
@@ -37,9 +45,12 @@ export interface AppSettings {
   projectStorage: Record<string, string>
   /** 应用内更新设置。 */
   updates: UpdateSettings
+  /** 开发包自动检查与清理设置。 */
+  devpacks: DevPackSettings
 }
 
-/** 界面可以修改的设置；git 路径只能经系统对话框选择。 */
+/** 界面可以修改的设置；git 与开发包下载目录只能经系统对话框选择。 */
 export type AppSettingsPatch = Partial<Pick<AppSettings, 'locale' | 'theme'>> & {
   updates?: Partial<UpdateSettings>
+  devpacks?: Partial<DevPackSettings>
 }

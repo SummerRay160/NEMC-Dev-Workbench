@@ -1,8 +1,11 @@
-/** devpacks 模块：检测与管理本机的开发包（开发版游戏客户端），只读使用；设计见 docs/architecture/devpacks.md。 */
+/** devpacks 模块：检测、在线下载、后台扫描校验与安全清理本机的开发版游戏客户端。 */
 import { devPacksRoutes } from './devpacks.ipc'
-import { createDevPacksService, type DevPacksDeps } from './devpacks.service'
+import { createDevPacksService } from './devpacks.service'
+import type { DevPacksDeps } from './devpacks.types'
 
-export type { DevPacksDeps } from './devpacks.service'
+export { devPacksChannelsCacheSchema } from './devpacks.channels'
+export { devPacksScanCacheSchema, emptyScanCache } from './devpacks.scan'
+export type { DevPacksDeps } from './devpacks.types'
 
 export function createDevPacksModule(deps: DevPacksDeps) {
   const service = createDevPacksService(deps)

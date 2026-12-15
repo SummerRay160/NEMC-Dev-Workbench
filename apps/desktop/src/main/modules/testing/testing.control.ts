@@ -12,6 +12,8 @@ export interface TestingControl {
   hasRunning(projectId?: string): boolean
   /** 运行中的测试实例数量（指定项目时只看这个项目）。 */
   runningCount(projectId?: string): number
+  /** 运行中测试实例正在使用的开发包引用。 */
+  runningDevpacks(): readonly { readonly path: string | null; readonly version: string | null }[]
   /** 停止指定项目（或全部）正在运行的测试，并等待进程退出释放文件占用。 */
   stopAll(projectId?: string): Promise<Result<null>>
 }
@@ -46,6 +48,11 @@ export function createTestingControl(ctx: TestingCtx, timing?: ControlTiming): T
   return {
     hasRunning: (projectId) => ctx.registry.hasLive(projectId),
     runningCount: (projectId) => ctx.registry.listLive(projectId).length,
+    runningDevpacks: () =>
+      ctx.registry.listLive().map((s) => ({
+        path: s.devpackPath ?? null,
+        version: s.devpackVersion ?? null
+      })),
     async stopAll(projectId) {
       const live = ctx.registry.listLive(projectId)
       if (!live.length) return ok(null)

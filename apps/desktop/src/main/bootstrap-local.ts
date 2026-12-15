@@ -1,16 +1,18 @@
 /** 组合根的本地资源部分：Git 与 GitHub、资源库、项目、开发包、开发测试、模拟审查与存储；模块之间只经这里的端口协作。 */
 import { join } from 'node:path'
-import { mapOk, type Result } from '@workbench/shared'
+import { isOk, mapOk, type Result } from '@workbench/shared'
 import { app, session } from 'electron'
 import { createDevTestModules } from './bootstrap-devtest'
 import { TOOLKITS_DIR } from './bootstrap-toolkits'
+import { createDevPacksCdnClient } from './infra/devpacks-cdn'
+import { createDevPacksWorkerHost } from './infra/devpacks-worker-host'
 import { findExecutable, hostInfo } from './infra/executables'
 import type { DialogTitle, FileDialogs } from './infra/file-dialogs'
 import { encodeImage } from './infra/image-codec'
 import { createJsonStore } from './infra/json-store'
 import { launchDetached } from './infra/launch-detached'
 import { currentLogFile, type Logger } from './infra/logger'
-import { createMcStudioLocator } from './infra/mcstudio-locator'
+import { createMcStudioLocator, type McStudioLocator } from './infra/mcstudio-locator'
 import type { AppPaths } from './infra/paths'
 import { runProcess, runStreaming } from './infra/process-runner'
 import type { SecretStore } from './infra/secret-store'
@@ -19,7 +21,13 @@ import type { VsCodeLauncher } from './infra/vscode-launcher'
 import { createWebApi } from './infra/web-api'
 import type { Publish } from './ipc/events'
 import { lateBound } from './late-bound'
-import { createDevPacksModule } from './modules/devpacks'
+import {
+  createDevPacksModule,
+  devPacksChannelsCacheSchema,
+  devPacksScanCacheSchema,
+  emptyScanCache,
+  type DevPacksDeps
+} from './modules/devpacks'
 import { createGitModule } from './modules/git'
 import { createGithubModule, GITHUB_PREFIXES } from './modules/github'
 import { createLibraryModule } from './modules/library'
@@ -89,6 +97,7 @@ function createProjects(
   logger: Logger,
   p: LocalPorts & {
     chooseDir: ChooseDir
+    locateMcStudio: McStudioLocator
     library: ProjectsDeps['library']
     testing: ProjectsDeps['testing']
   }
@@ -100,7 +109,7 @@ function createProjects(
     repo: () => p.vcs.git.service.repo(),
     github: p.vcs.github.service,
     identity: p.identity,
-    locateMcStudio: createMcStudioLocator(runProcess),
+    locateMcStudio: p.locateMcStudio,
     chooseDir: p.chooseDir,
     chooseFile: (title, extensions) =>
       p.dialogs.choosePath({ title, kind: 'file', extensions: [...extensions] }),
@@ -119,17 +128,82 @@ function createProjects(
   })
 }
 
-function createDevPacks(logger: Logger, p: LocalPorts & { chooseDir: ChooseDir }) {
+function createDevPacks(
+  logger: Logger,
+  p: LocalPorts & {
+    chooseDir: ChooseDir
+    locateMcStudio: McStudioLocator
+    storageRoot: () => Promise<Result<string>>
+    runningDevpacks: DevPacksDeps['runningDevpacks']
+  }
+) {
   return createDevPacksModule({
     platform: process.platform,
-    locate: createMcStudioLocator(runProcess),
+    locate: p.locateMcStudio,
     settings: p.settings,
-    chooseDir: () => p.chooseDir('devpackDir'),
+    chooseDownloadDir: () => p.chooseDir('devpackDownloadDir'),
     openPath,
     launch: launchDetached,
     publish: (progress) => p.publish('devpacks:verify-progress', progress),
+    publishDownload: (progress) => p.publish('devpacks:download-progress', progress),
+    publishSizes: (sizes) => p.publish('devpacks:sizes-updated', sizes),
+    publishChanged: (overview) => p.publish('devpacks:changed', overview),
+    workerHost: createDevPacksWorkerHost(logger),
+    cdn: createDevPacksCdnClient(),
+    channelsStore: createJsonStore({
+      file: p.paths.devpacksChannelsFile,
+      schema: devPacksChannelsCacheSchema.nullable(),
+      defaults: () => null,
+      logger
+    }),
+    scanStore: createJsonStore({
+      file: p.paths.devpacksScanFile,
+      schema: devPacksScanCacheSchema,
+      defaults: emptyScanCache,
+      logger
+    }),
+    defaultDownloadDir: async () => {
+      const root = await p.storageRoot()
+      return isOk(root) ? join(root.value, 'devpacks') : join(p.paths.userDataDir, 'devpacks')
+    },
+    storageRootDir: async () => {
+      const root = await p.storageRoot()
+      return isOk(root) ? root.value : null
+    },
+    userDataDir: p.paths.userDataDir,
+    runningDevpacks: p.runningDevpacks,
     logger
   })
+}
+
+function createCoreLocal(logger: Logger, p: LocalPorts, chooseDir: ChooseDir) {
+  const library = createLibraryModule({
+    host: hostInfo(),
+    execPath: process.execPath,
+    settings: p.settings,
+    chooseDir: () => chooseDir('libraryDir'),
+    openPath
+  })
+  const ports = { ...p, chooseDir }
+  const locateMcStudio = createMcStudioLocator(runProcess)
+  const storageRoot = storageRootOf({ settings: p.settings, libraryRoot: library.root })
+  const testingControl = lateBound<TestingControl>('开发测试模块')
+  const projects = createProjects(logger, {
+    ...ports,
+    locateMcStudio,
+    library: library.service,
+    testing: {
+      hasRunning: (id) => testingControl.get().hasRunning(id),
+      stopForProject: (id) => testingControl.get().stopAll(id)
+    }
+  })
+  const devpacks = createDevPacks(logger, {
+    ...ports,
+    locateMcStudio,
+    storageRoot,
+    runningDevpacks: () => testingControl.get().runningDevpacks()
+  })
+  return { library, ports, storageRoot, testingControl, projects, devpacks }
 }
 
 /** 存储总览：测试数据由开发测试模块统计与清理，开发套件与测试数据随存储位置一起迁移。 */
@@ -194,25 +268,11 @@ function createReview(
 /** 本地资源：创建顺序即依赖顺序（资源库 → 项目、开发包 → 开发测试 → 模拟审查、存储总览），没有延后接上的引用。 */
 export function createLocalModules(logger: Logger, p: LocalPorts) {
   const chooseDir: ChooseDir = (title) => p.dialogs.choosePath({ title, kind: 'directory' })
-  const library = createLibraryModule({
-    host: hostInfo(),
-    execPath: process.execPath,
-    settings: p.settings,
-    chooseDir: () => chooseDir('libraryDir'),
-    openPath
-  })
-  const ports = { ...p, chooseDir }
-  const testingControl = lateBound<TestingControl>('开发测试模块')
-  const projects = createProjects(logger, {
-    ...ports,
-    library: library.service,
-    testing: {
-      hasRunning: (id) => testingControl.get().hasRunning(id),
-      stopForProject: (id) => testingControl.get().stopAll(id)
-    }
-  })
-  const devpacks = createDevPacks(logger, ports)
-  const storageRoot = storageRootOf({ settings: p.settings, libraryRoot: library.root })
+  const { library, ports, storageRoot, testingControl, projects, devpacks } = createCoreLocal(
+    logger,
+    p,
+    chooseDir
+  )
   const { mcdk, tracy, pythonEnv, testing } = createDevTestModules({
     ...p,
     logger,
@@ -235,10 +295,14 @@ export function createLocalModules(logger: Logger, p: LocalPorts) {
     projects: projects.service,
     devpacks: devpacks.service,
     testingControl: testing.control,
-    /** 启动时清理上次中断留下的临时目录。 */
-    start: () => Promise.all([review.service.sweep(), pythonEnv.service.sweep()]),
-    /** 退出时结束模拟审查与 pip 的子进程。 */
+    /** 启动时清理上次中断留下的临时目录并延迟检查开发包更新。 */
+    start: () => {
+      devpacks.service.startAutoCheck()
+      return Promise.all([review.service.sweep(), pythonEnv.service.sweep()])
+    },
+    /** 退出时取消开发包任务、释放工作线程并结束模拟审查与 pip 子进程。 */
     stop: () => {
+      devpacks.service.dispose()
       review.service.stopAll()
       pythonEnv.service.cancelInstall()
     }
