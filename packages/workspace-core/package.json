@@ -1,6 +1,6 @@
 {
   "name": "@workbench/workspace-core",
-  "version": "0.2.1-beta",
+  "version": "0.2.2-beta",
   "private": true,
   "license": "MIT",
   "description": "本地模组工程：manifest、项目标记、识别、模板与导入",

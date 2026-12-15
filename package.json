@@ -1,7 +1,7 @@
 {
   "name": "nemc-dev-workbench",
   "private": true,
-  "version": "0.2.1-beta",
+  "version": "0.2.2-beta",
   "description": "网易我的世界开发者本地聚合工作台（非官方）",
   "author": "wuming233qwq <wuming233qwq@163.com>",
   "license": "MIT",

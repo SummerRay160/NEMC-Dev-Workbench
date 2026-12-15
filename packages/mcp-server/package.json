@@ -1,6 +1,6 @@
 {
   "name": "@workbench/mcp-server",
-  "version": "0.2.1-beta",
+  "version": "0.2.2-beta",
   "private": true,
   "license": "MIT",
   "description": "MCP 协议层：方法分派与本机 Streamable HTTP 传输",

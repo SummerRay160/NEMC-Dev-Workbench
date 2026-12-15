@@ -1,6 +1,6 @@
 {
   "name": "@workbench/shared",
-  "version": "0.2.1-beta",
+  "version": "0.2.2-beta",
   "private": true,
   "license": "MIT",
   "description": "跨包共享的类型、错误模型与脱敏工具",
