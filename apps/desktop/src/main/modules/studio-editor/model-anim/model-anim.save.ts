@@ -1,18 +1,11 @@
 /** 模型与动作导出兼容性校验、待写入文件清点、宿主挂载/Sidecar 写盘与 confirmSave 原子落盘用例。 */
 import { stat } from 'node:fs/promises'
 import {
-  decodeBedrockAnimation,
-  diagnoseClipBoneMatch,
-  diagnoseClipExportCompatibility,
-  validateCombatFrames,
   validateRigSidecarDocument,
-  type AnimationClip,
-  type RigSidecarDocument,
-  type SceneDocument
+  type RigSidecarDocument
 } from '@workbench/mc-model-anim-engine'
 import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type {
-  AnimExportTargetPlatform,
   AnimValidateSaveInput,
   AnimValidateSaveResult,
   AnimValidationIssue
@@ -23,89 +16,22 @@ import {
   broadcastAllWindows,
   emitSceneChanged,
   isVirtualBuiltinPath,
+  normalizeBedrockAnimTextForDisk,
   saveAnimationFileOp,
   type EditorRuntimeContext,
   type EditorSession,
   type ModelAnimHostSaveHooks
 } from '../sessions'
-import { resolveModelAnimContext, type ResolvedModelAnimContext } from './model-anim.context'
+import {
+  isAnimFilePath,
+  resolveModelAnimContext,
+  type ResolvedModelAnimContext
+} from './model-anim.context'
 import { animDraftApplyOp } from './model-anim.draft'
+import { buildValidationIssues } from './model-anim.scene'
 import { ensureModelAnimRuntime, guardBuiltinGeometrySave } from './model-anim.virtual'
 
-function collectClipValidationIssues(
-  clip: AnimationClip,
-  opts: {
-    readonly doc: SceneDocument
-    readonly sidecar: RigSidecarDocument
-    readonly targets: readonly ('bedrock_6' | 'geckolib4' | 'pal')[]
-  },
-  issues: AnimValidationIssue[]
-): void {
-  for (const t of opts.targets) {
-    for (const d of diagnoseClipExportCompatibility(clip, t, opts.doc)) {
-      issues.push({
-        severity: d.severity,
-        code: d.code,
-        message: d.message,
-        clipName: clip.name,
-        ...(d.path ? { boneName: d.path } : {})
-      })
-    }
-  }
-  if (diagnoseClipBoneMatch(opts.doc, clip).missingCount > 0) {
-    issues.push({
-      severity: 'warning',
-      code: 'anim_missing_rig_bones',
-      message: `剪辑 ${clip.name} 存在未匹配到模型骨骼的轨道`,
-      clipName: clip.name
-    })
-  }
-  for (const cfIssue of validateCombatFrames(opts.sidecar.combatFramesByClip?.[clip.name] ?? [])) {
-    issues.push({
-      severity: 'error',
-      code: 'editor_combat_frame_invalid',
-      message: cfIssue.message,
-      clipName: clip.name
-    })
-  }
-}
-
-export function buildValidationIssues(opts: {
-  readonly doc: SceneDocument
-  readonly animText: string
-  readonly sidecar: RigSidecarDocument
-  readonly targetPlatform: AnimExportTargetPlatform
-}): AnimValidationIssue[] {
-  const issues: AnimValidationIssue[] = []
-  const dec = opts.animText.trim()
-    ? decodeBedrockAnimation(opts.animText)
-    : { animations: [], diagnostics: [] }
-  for (const d of dec.diagnostics) {
-    issues.push({ severity: d.severity, code: d.code, message: d.message })
-  }
-  const sideValid = validateRigSidecarDocument(opts.sidecar)
-  if (!sideValid.valid) {
-    for (const msg of sideValid.errors) {
-      issues.push({ severity: 'error', code: 'invalid_rig_sidecar', message: msg })
-    }
-  }
-  const platformMap: Record<
-    Exclude<AnimExportTargetPlatform, 'all'>,
-    'bedrock_6' | 'geckolib4' | 'pal'
-  > = {
-    bedrock: 'bedrock_6',
-    geckolib4: 'geckolib4',
-    player_animator: 'pal'
-  }
-  const targets =
-    opts.targetPlatform === 'all'
-      ? (['bedrock_6', 'geckolib4', 'pal'] as const)
-      : [platformMap[opts.targetPlatform]]
-  for (const clip of dec.animations) {
-    collectClipValidationIssues(clip, { doc: opts.doc, sidecar: opts.sidecar, targets }, issues)
-  }
-  return issues
-}
+export { buildValidationIssues }
 
 async function resolveSidecarWritePath(
   ctx: EditorRuntimeContext,
@@ -164,9 +90,12 @@ async function writePrimaryAnimationOrHost(
     })
     return isOk(savedAnim) ? ok(undefined) : savedAnim
   }
+  const textToWrite = isAnimFilePath(session.filePath)
+    ? normalizeBedrockAnimTextForDisk(session.currentText)
+    : session.currentText
   ctx.deps.watcher.markSelfWrite(session.filePath)
-  await writeAtomically(session.filePath, session.currentText)
-  ctx.sessions.markSaved(session.tabId, session.currentText)
+  await writeAtomically(session.filePath, textToWrite)
+  ctx.sessions.markSaved(session.tabId, textToWrite)
   return ok(undefined)
 }
 
@@ -281,6 +210,7 @@ function collectValidationReport(
     v.targetSource !== 'mounted_anim' && isVirtualBuiltinPath(session.filePath)
   const issues = buildValidationIssues({
     doc: v.doc,
+    rawDoc: v.rawDoc,
     animText: v.effectiveAnimText,
     sidecar: v.sidecar,
     targetPlatform: input.targetPlatform ?? 'bedrock'

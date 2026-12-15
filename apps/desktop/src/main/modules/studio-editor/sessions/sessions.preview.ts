@@ -1,6 +1,11 @@
 /** 动画文件新建、安全写回与宿主挂载动作缓冲同步用例。 */
 import { lstat, mkdir } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
+import {
+  decodeBedrockAnimation,
+  encodeBedrockAnimation,
+  inspectBedrockRuntimeCompat
+} from '@workbench/mc-model-anim-engine'
 import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type {
   AnimationFileCreateInput,
@@ -130,6 +135,20 @@ async function writeTargetAnimationFile(
   return ok(null)
 }
 
+/** 将含 bezier 或孤立 catmullrom 的 Bedrock .animation.json 归一化为 1.8.0 严格兼容文本。 */
+export function normalizeBedrockAnimTextForDisk(text: string): string {
+  if (!text.trim()) return text
+  const dec = decodeBedrockAnimation(text)
+  if (dec.animations.length === 0) return text
+  const flags = inspectBedrockRuntimeCompat(dec.animations)
+  if (!flags.hasBezier && !flags.hasIsolatedCatmullrom) return text
+  return encodeBedrockAnimation(dec.animations, {
+    preserveJsonc: true,
+    rawText: text,
+    bedrockRuntimeCompat: true
+  }).text
+}
+
 /** 安全写回项目内动画文件，防止覆盖其他已打开脏标签并同步宿主挂载状态。 */
 export async function saveAnimationFileOp(
   ctx: EditorRuntimeContext,
@@ -140,9 +159,10 @@ export async function saveAnimationFileOp(
   const checked = await validateAnimFileInProject(ctx, input.projectId, input.filePath)
   if (!isOk(checked)) return checked
   const { proj, absFile } = checked.value
+  const diskText = normalizeBedrockAnimTextForDisk(input.text)
   const writeRes = await writeTargetAnimationFile(ctx, {
     absFile,
-    text: input.text,
+    text: diskText,
     hostTabId: input.hostTabId
   })
   if (!isOk(writeRes)) return writeRes
@@ -151,7 +171,7 @@ export async function saveAnimationFileOp(
     host?.mountedAnim &&
     normalizePathKey(host.mountedAnim.filePath) === normalizePathKey(absFile)
   ) {
-    ctx.sessions.markMountedAnimSaved(host.tabId, input.text)
+    ctx.sessions.markMountedAnimSaved(host.tabId, diskText)
   }
   await invalidatePackRuntime(ctx, resolvePackRootForFile(proj, absFile))
   ctx.assetsCache.delete(proj.id)

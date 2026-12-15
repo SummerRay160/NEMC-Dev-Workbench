@@ -301,10 +301,16 @@ export default {
   studio_anim_clip_not_found: 'Animation clip "{clipName}" was not found in the active file',
   studio_anim_draft_base_changed:
     'The draft base text changed since preview; regenerate or discard the draft before applying',
+  studio_anim_draft_target_mismatch:
+    'The mounted animation file changed since the draft was created; discard the draft before editing the new file',
   studio_anim_timeline_step_invalid: 'Timeline batch step #{index} is invalid: {reason}',
   studio_anim_validation_failed: 'Animation validation failed with {count} error(s)',
   studio_anim_pending_draft_unapplied:
     'Pending animation or rig sidecar drafts must be applied or discarded before saving',
+  bedrock_bezier_will_bake_on_save:
+    'Clip contains bezier keyframes that will be automatically resampled to standard linear keyframes on Bedrock 1.8.0 save',
+  bedrock_isolated_catmullrom_linearized:
+    'Clip contains isolated single-frame catmullrom keyframes that will be downgraded to linear on Bedrock 1.8.0 save',
   invalid_rig_sidecar: 'Rig sidecar configuration is invalid',
   anim_missing_rig_bones: 'Animation clip references bones missing from the active model geometry',
   blockbench_missing: 'Blockbench was not found',

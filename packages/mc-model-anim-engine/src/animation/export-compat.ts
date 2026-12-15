@@ -76,6 +76,63 @@ function pushUniqueDiag(
   out.push(diag)
 }
 
+function collectRealDeclaredBoneNames(doc: SceneDocument): ReadonlySet<string> {
+  const virtualTorso = doc.virtualTorsoMeta
+    ? new Set([
+        doc.virtualTorsoMeta.pelvisName.toLowerCase(),
+        doc.virtualTorsoMeta.waistName.toLowerCase(),
+        doc.virtualTorsoMeta.chestName.toLowerCase()
+      ])
+    : null
+  const out = new Set<string>()
+  for (const node of Object.values(doc.nodes)) {
+    if (node.kind !== 'group' || !node.export) continue
+    const lower = node.name.toLowerCase()
+    if (virtualTorso?.has(lower)) continue
+    out.add(lower)
+  }
+  return out
+}
+
+function collectBedrockDiagnostics(
+  clip: AnimationClip,
+  doc: SceneDocument | undefined,
+  out: SceneDiagnostic[]
+): void {
+  if (!doc) {
+    collectBedrock6Diagnostics(clip, out)
+    return
+  }
+  const realBones = collectRealDeclaredBoneNames(doc)
+  const warned = new Set<string>()
+  for (const tr of clip.tracks) {
+    const lower = tr.boneName.toLowerCase()
+    if (realBones.has(lower)) continue
+    if (SPLIT_TORSO_BONES.has(lower)) {
+      pushUniqueDiag(out, warned, [
+        'split_torso',
+        {
+          severity: 'warning',
+          code: 'bedrock_6_split_torso_unsupported',
+          message: `模型未声明真实分段躯干骨骼 ${tr.boneName}，直接导出原版 6 骨 Bedrock 需先进行平级烘焙。`,
+          path: tr.boneName
+        }
+      ])
+    }
+    if (VIRTUAL_BEND_LIMBS.has(lower) && hasNonZeroTrackData(tr)) {
+      pushUniqueDiag(out, warned, [
+        `bend:${lower}`,
+        {
+          severity: 'warning',
+          code: 'bedrock_6_bend_flattened',
+          message: `模型未声明真实弯折骨骼 ${tr.boneName}，该轨道属于编辑器虚拟弯折骨，导出至原版 6 骨时将被扁平化。`,
+          path: tr.boneName
+        }
+      ])
+    }
+  }
+}
+
 function collectBedrock6Diagnostics(clip: AnimationClip, out: SceneDiagnostic[]): void {
   const warned = new Set<string>()
   for (const tr of clip.tracks) {
@@ -177,10 +234,10 @@ function collectGeckoLibDiagnostics(
   }
 }
 
-/** 诊断动画片段向原版 6 骨 Bedrock、Java PAL 或 GeckoLib 4 导出时的兼容性风险与欧拉角跳变。 */
+/** 诊断动画片段向 Bedrock（按真实骨架或原版 6 骨）、Java PAL 或 GeckoLib 4 导出时的兼容性风险与欧拉角跳变。 */
 export function diagnoseClipExportCompatibility(
   clip: AnimationClip,
-  target: 'bedrock_6' | 'pal' | 'geckolib4',
+  target: 'bedrock' | 'bedrock_6' | 'pal' | 'geckolib4',
   doc?: SceneDocument
 ): readonly SceneDiagnostic[] {
   const diagnostics: SceneDiagnostic[] = []
@@ -196,7 +253,8 @@ export function diagnoseClipExportCompatibility(
       })
     }
   }
-  if (target === 'bedrock_6') collectBedrock6Diagnostics(clip, diagnostics)
+  if (target === 'bedrock') collectBedrockDiagnostics(clip, doc, diagnostics)
+  else if (target === 'bedrock_6') collectBedrock6Diagnostics(clip, diagnostics)
   else if (target === 'pal') collectPalDiagnostics(clip, diagnostics)
   else collectGeckoLibDiagnostics(clip, doc, diagnostics)
   return diagnostics

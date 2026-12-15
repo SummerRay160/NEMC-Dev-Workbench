@@ -14,6 +14,7 @@ import { bakeHierarchicalClipToFlatSixBone } from '../java/flat-rig-bake'
 import type { CodecEncodeOptions, CodecEncodeResult } from '../types'
 import { convertBedrockBezierVec, convertBedrockVec3Channel } from './bedrock-animation'
 import { patchBedrockAnimationJsonc } from './bedrock-animation-span'
+import { normalizeClipsForBedrockRuntime } from './bedrock-runtime-compat'
 
 const encodeVecValue = (vec: MolangVec3, uniform: boolean): unknown =>
   uniform && vec[0] === vec[1] && vec[1] === vec[2] ? vec[0] : [vec[0], vec[1], vec[2]]
@@ -24,21 +25,27 @@ function prepareBedrockAnimationClips(
   clips: readonly AnimationClip[],
   options: CodecEncodeOptions
 ): { readonly clips: readonly AnimationClip[]; readonly diagnostics: readonly SceneDiagnostic[] } {
-  if (!options.bedrockFlatTarget || !options.sourceDoc || options.bakeHierarchyToFlat === false) {
-    return { clips, diagnostics: [] }
-  }
-  const bakedClips: AnimationClip[] = []
+  let workingClips = clips
   const diagnostics: SceneDiagnostic[] = []
-  for (const clip of clips) {
-    const baked = bakeHierarchicalClipToFlatSixBone(clip, options.sourceDoc, {
-      target: 'bedrock_6',
-      isolateFirstPersonArms: options.isolateFirstPersonArms ?? false,
-      stanceBasePose: options.stanceBasePose
-    })
-    bakedClips.push(baked.clip)
-    diagnostics.push(...baked.diagnostics)
+  if (options.bedrockFlatTarget && options.sourceDoc && options.bakeHierarchyToFlat !== false) {
+    const bakedClips: AnimationClip[] = []
+    for (const clip of workingClips) {
+      const baked = bakeHierarchicalClipToFlatSixBone(clip, options.sourceDoc, {
+        target: 'bedrock_6',
+        isolateFirstPersonArms: options.isolateFirstPersonArms ?? false,
+        stanceBasePose: options.stanceBasePose
+      })
+      bakedClips.push(baked.clip)
+      diagnostics.push(...baked.diagnostics)
+    }
+    workingClips = bakedClips
   }
-  return { clips: bakedClips, diagnostics }
+  if (options.bedrockRuntimeCompat) {
+    const compat = normalizeClipsForBedrockRuntime(workingClips)
+    workingClips = compat.clips
+    diagnostics.push(...compat.diagnostics)
+  }
+  return { clips: workingClips, diagnostics }
 }
 
 function buildBezierExtra(kf: Keyframe, channel: BoneChannel): Record<string, unknown> {
@@ -144,8 +151,33 @@ function encodeEffectTrack(track: EffectTrack): Record<string, unknown> {
   return out
 }
 
+const MANAGED_CLIP_HEADER_KEYS = new Set([
+  'loop',
+  'override_previous_animation',
+  'animation_length',
+  'anim_time_update',
+  'blend_weight',
+  'start_delay',
+  'loop_delay',
+  'bones',
+  'sound_effects',
+  'particle_effects',
+  'timeline'
+])
+
+function copyClipExtraFields(
+  extraFields: Readonly<Record<string, unknown>> | undefined,
+  out: Record<string, unknown>
+): void {
+  if (!extraFields) return
+  for (const [key, value] of Object.entries(extraFields)) {
+    if (!MANAGED_CLIP_HEADER_KEYS.has(key) && value !== undefined) out[key] = value
+  }
+}
+
 function serializeClipHeader(clip: AnimationClip): Record<string, unknown> {
   const out: Record<string, unknown> = {}
+  copyClipExtraFields(clip.extraFields, out)
   if (clip.loop === 'loop') out['loop'] = true
   else if (clip.loop === 'hold_on_last_frame') out['loop'] = 'hold_on_last_frame'
   if (clip.override) out['override_previous_animation'] = true

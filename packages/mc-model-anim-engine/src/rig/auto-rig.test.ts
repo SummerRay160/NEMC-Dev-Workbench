@@ -524,4 +524,56 @@ describe('normalizeRigMeta & validation', () => {
     })
     expect(badStanceKey.valid).toBe(false)
   })
+
+  it('does not misclassify rightElbow/leftElbow/rightKnee/leftKnee as weapon on 25-bone bendable player rigs', () => {
+    const doc = makeFixtureDoc([
+      { name: 'root', origin: [0, 0, 0] },
+      { name: 'waist', parent: 'root', origin: [0, 12, 0] },
+      { name: 'body', parent: 'waist', origin: [0, 12, 0] },
+      { name: 'head', parent: 'body', origin: [0, 24, 0] },
+      { name: 'rightArm', parent: 'body', origin: [5, 22, 0] },
+      { name: 'rightElbow', parent: 'rightArm', origin: [5, 17, 0] },
+      { name: 'rightForearm', parent: 'rightArm', origin: [5, 17, 0] },
+      { name: 'rightItem', parent: 'rightForearm', origin: [5, 12, -2] },
+      { name: 'leftArm', parent: 'body', origin: [-5, 22, 0] },
+      { name: 'leftElbow', parent: 'leftArm', origin: [-5, 17, 0] },
+      { name: 'leftForearm', parent: 'leftArm', origin: [-5, 17, 0] },
+      { name: 'rightLeg', parent: 'root', origin: [2, 12, 0] },
+      { name: 'rightKnee', parent: 'rightLeg', origin: [2, 6, 0] },
+      { name: 'rightShin', parent: 'rightLeg', origin: [2, 6, 0] },
+      { name: 'leftLeg', parent: 'root', origin: [-2, 12, 0] },
+      { name: 'leftKnee', parent: 'leftLeg', origin: [-2, 6, 0] },
+      { name: 'leftShin', parent: 'leftLeg', origin: [-2, 6, 0] }
+    ])
+
+    const meta = inferRigPhysicsMeta(doc)
+    expect(meta.skeletonKind).toBe('humanoid_14')
+    expect(meta.boneRoles['rightElbow']).toBe('custom')
+    expect(meta.boneRoles['leftElbow']).toBe('custom')
+    expect(meta.boneRoles['rightKnee']).toBe('custom')
+    expect(meta.boneRoles['leftKnee']).toBe('custom')
+    expect(meta.boneRoles['rightItem']).toBe('weapon')
+    expect(meta.boneRoles['rightForearm']).toBe('forearm_r')
+    expect(meta.boneRoles['leftForearm']).toBe('forearm_l')
+    expect(meta.ikChains.find((c) => c.id === 'right_arm')).toMatchObject({
+      bones: ['rightArm', 'rightForearm'],
+      effector: 'rightForearm'
+    })
+
+    // 旧缓存 .rig.json 中误判为 weapon 的 rightElbow / leftElbow 应在 normalizeRigMeta 时自动迁移
+    const legacyCached = {
+      ...meta,
+      boneRoles: { ...meta.boneRoles, rightElbow: 'weapon' as const, leftElbow: 'weapon' as const },
+      massOverrides: {
+        ...meta.massOverrides,
+        rightElbow: { density: 0.5 },
+        leftElbow: { density: 0.5 }
+      }
+    }
+    const migrated = normalizeRigMeta(doc, legacyCached)
+    expect(migrated.meta.boneRoles['rightElbow']).toBe('custom')
+    expect(migrated.meta.boneRoles['leftElbow']).toBe('custom')
+    expect(migrated.meta.boneRoles['rightItem']).toBe('weapon')
+    expect(migrated.meta.massOverrides['rightElbow']).toBeUndefined()
+  })
 })

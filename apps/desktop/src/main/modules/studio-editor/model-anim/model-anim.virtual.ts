@@ -47,8 +47,9 @@ export function getSessionActiveClip(session: EditorSession): string | undefined
   return activeClipBySession.get(session)
 }
 
-export function setSessionActiveClip(session: EditorSession, clipName: string): void {
-  activeClipBySession.set(session, clipName)
+export function setSessionActiveClip(session: EditorSession, clipName: string | null): void {
+  if (clipName === null) activeClipBySession.delete(session)
+  else activeClipBySession.set(session, clipName)
 }
 
 export function getExternalPreviewData(session: EditorSession): ExternalPreviewCache | null {

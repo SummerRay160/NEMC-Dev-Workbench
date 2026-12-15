@@ -191,25 +191,63 @@ const normalizeInspectLoop = (
     ? rawLoop
     : (fallback ?? 'once')
 
+function readOptStr(val: unknown, fallback?: string): string | undefined {
+  return typeof val === 'string' && val.length > 0 ? val : fallback
+}
+
+function readExtraFields(
+  val: unknown,
+  fallback?: Readonly<Record<string, unknown>>
+): Readonly<Record<string, unknown>> | undefined {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Readonly<Record<string, unknown>>)
+    : fallback
+}
+
+function readClipHeaderFields(
+  raw: Record<string, unknown>,
+  prev: AnimationClip | undefined
+): Pick<
+  AnimationClip,
+  'animTimeUpdate' | 'blendWeight' | 'startDelay' | 'loopDelay' | 'extraFields'
+> {
+  const animTimeUpdate = readOptStr(raw['animTimeUpdate'], prev?.animTimeUpdate)
+  const blendWeight = readOptStr(raw['blendWeight'], prev?.blendWeight)
+  const startDelay = readOptStr(raw['startDelay'], prev?.startDelay)
+  const loopDelay = readOptStr(raw['loopDelay'], prev?.loopDelay)
+  const extraFields = readExtraFields(raw['extraFields'], prev?.extraFields)
+  return {
+    ...(animTimeUpdate !== undefined ? { animTimeUpdate } : {}),
+    ...(blendWeight !== undefined ? { blendWeight } : {}),
+    ...(startDelay !== undefined ? { startDelay } : {}),
+    ...(loopDelay !== undefined ? { loopDelay } : {}),
+    ...(extraFields !== undefined ? { extraFields } : {})
+  }
+}
+
+const readOptBool = (val: unknown, fallback: boolean): boolean =>
+  typeof val === 'boolean' ? val : fallback
+
+const readOptArray = <T>(val: unknown): readonly T[] => (Array.isArray(val) ? (val as T[]) : [])
+
 function mapInspectClipsToAnimationClips(
   rawClips: readonly Record<string, unknown>[],
   existing: readonly AnimationClip[]
 ): AnimationClip[] {
   const prevByName = new Map(existing.map((c) => [c.name, c]))
   return rawClips.map((raw) => {
-    const name = typeof raw['name'] === 'string' ? raw['name'] : 'clip'
+    const name = readOptStr(raw['name']) ?? 'clip'
     const prev = prevByName.get(name)
     return {
       id: prev?.id ?? name,
       name,
       length: typeof raw['length'] === 'number' ? raw['length'] : 1,
       loop: normalizeInspectLoop(raw['loop'], prev?.loop),
-      override: prev?.override ?? false,
-      snapping: prev?.snapping ?? 20,
-      tracks: Array.isArray(raw['tracks']) ? (raw['tracks'] as AnimationClip['tracks']) : [],
-      effects: Array.isArray(raw['effectEvents'])
-        ? (raw['effectEvents'] as AnimationClip['effects'])
-        : []
+      override: readOptBool(raw['override'], prev?.override ?? false),
+      snapping: prev?.snapping ?? 24,
+      ...readClipHeaderFields(raw, prev),
+      tracks: readOptArray<AnimationClip['tracks'][number]>(raw['tracks']),
+      effects: readOptArray<AnimationClip['effects'][number]>(raw['effectEvents'])
     }
   })
 }
@@ -233,7 +271,7 @@ async function reconcileMountedLiveClips(
   if (insp.value.targetSource !== 'mounted_anim' || deps.ctx.assetKind.value !== 'model') return
   const mountedPath = insp.value.mountedAnimPath
   if (mountedPath && mountedPath !== deps.ctx.mountedAnim.targetFilePath.value) {
-    await deps.ctx.mountedAnim.mountProjectAnimation(mountedPath)
+    await deps.ctx.mountedAnim.mountProjectAnimation(mountedPath, { syncToMain: false })
   }
   if (deps.ctx.mountedAnim.hasTarget.value) {
     deps.ctx.mountedAnim.applyExternalClips(
@@ -248,9 +286,7 @@ async function reconcileSceneScopeState(
   ev: EditorSceneChangedEvent
 ): Promise<void> {
   if (ev.reason === 'reload') {
-    if (deps.ctx.mountedAnim.hasTarget.value && deps.ctx.mountedAnim.targetFilePath.value) {
-      await deps.ctx.mountedAnim.mountProjectAnimation(deps.ctx.mountedAnim.targetFilePath.value)
-    }
+    deps.ctx.mountedAnim.cancelPendingSync()
     return
   }
   if (ev.reason === 'draft_applied' || ev.reason === 'mutate' || ev.reason === 'checkpoint') {
@@ -263,10 +299,8 @@ async function reconcileSceneScopeState(
 }
 
 export async function reloadSessionAndMounted(deps: MetaSyncReconcileDeps): Promise<void> {
+  deps.ctx.mountedAnim.cancelPendingSync()
   await deps.session.load()
-  if (deps.ctx.mountedAnim.hasTarget.value && deps.ctx.mountedAnim.targetFilePath.value) {
-    await deps.ctx.mountedAnim.mountProjectAnimation(deps.ctx.mountedAnim.targetFilePath.value)
-  }
   await deps.rigPhysics.reloadSidecar()
 }
 

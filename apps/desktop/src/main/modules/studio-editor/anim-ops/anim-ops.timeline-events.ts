@@ -140,18 +140,80 @@ export function handleDeleteEffectEvent(
   return ok(undefined)
 }
 
+function mergeClipExtraFields(
+  existing: Readonly<Record<string, unknown>> | undefined,
+  patch: Readonly<Record<string, unknown>>
+): Readonly<Record<string, unknown>> | undefined {
+  const next: Record<string, unknown> = { ...(existing ?? {}) }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined) delete next[k]
+    else next[k] = v
+  }
+  return Object.keys(next).length > 0 ? next : undefined
+}
+
+function applyOptionalMetaString(
+  current: string | undefined,
+  patch: string | null | undefined
+): string | undefined {
+  if (patch === undefined) return current
+  const trimmed = patch === null ? '' : patch.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+const CLIP_META_STEP_KEYS: readonly (keyof AnimEditTimelineStep)[] = [
+  'clipLengthSec',
+  'loopMode',
+  'overridePreviousAnimation',
+  'animTimeUpdate',
+  'blendWeight',
+  'startDelay',
+  'loopDelay',
+  'extraFields'
+]
+
+function buildPatchedOptionalMeta(clip: AnimationClip, step: AnimEditTimelineStep) {
+  const animTimeUpdate = applyOptionalMetaString(clip.animTimeUpdate, step.animTimeUpdate)
+  const blendWeight = applyOptionalMetaString(clip.blendWeight, step.blendWeight)
+  const startDelay = applyOptionalMetaString(clip.startDelay, step.startDelay)
+  const loopDelay = applyOptionalMetaString(clip.loopDelay, step.loopDelay)
+  const extraFields = step.extraFields
+    ? mergeClipExtraFields(clip.extraFields, step.extraFields)
+    : clip.extraFields
+  return {
+    ...(animTimeUpdate !== undefined ? { animTimeUpdate } : {}),
+    ...(blendWeight !== undefined ? { blendWeight } : {}),
+    ...(startDelay !== undefined ? { startDelay } : {}),
+    ...(loopDelay !== undefined ? { loopDelay } : {}),
+    ...(extraFields !== undefined ? { extraFields } : {})
+  }
+}
+
 export function handleSetClipMeta(
   state: TimelineBatchState,
   step: AnimEditTimelineStep,
   idx: number
 ): Result<void> {
-  if (step.clipLengthSec === undefined && step.loopMode === undefined) {
-    return stepErr(idx, 'set_clip_meta 至少需要提供 clipLengthSec 或 loopMode')
+  if (!CLIP_META_STEP_KEYS.some((k) => step[k] !== undefined)) {
+    return stepErr(
+      idx,
+      'set_clip_meta 至少需要提供一个元信息字段（clipLengthSec/loopMode/overridePreviousAnimation/animTimeUpdate/blendWeight/startDelay/loopDelay/extraFields）'
+    )
   }
+  const {
+    animTimeUpdate: _a,
+    blendWeight: _b,
+    startDelay: _s,
+    loopDelay: _l,
+    extraFields: _e,
+    ...baseClip
+  } = state.clip
   state.clip = {
-    ...state.clip,
-    ...(step.clipLengthSec !== undefined ? { length: step.clipLengthSec } : {}),
-    ...(step.loopMode !== undefined ? { loop: step.loopMode } : {})
+    ...baseClip,
+    length: step.clipLengthSec ?? baseClip.length,
+    loop: step.loopMode ?? baseClip.loop,
+    override: step.overridePreviousAnimation ?? baseClip.override,
+    ...buildPatchedOptionalMeta(state.clip, step)
   }
   return ok(undefined)
 }

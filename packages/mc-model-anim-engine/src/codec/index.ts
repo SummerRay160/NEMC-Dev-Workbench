@@ -16,6 +16,14 @@ export {
 } from './bedrock/bedrock-geo'
 export { decodeBedrockAnimation } from './bedrock/bedrock-animation'
 export { encodeBedrockAnimation } from './bedrock/bedrock-animation-encode'
+export {
+  inspectBedrockRuntimeCompat,
+  normalizeClipsForBedrockRuntime
+} from './bedrock/bedrock-runtime-compat'
+export type {
+  BedrockRuntimeCompatFlags,
+  BedrockRuntimeNormalizeResult
+} from './bedrock/bedrock-runtime-compat'
 export { decodeBedrockControllers, encodeBedrockControllers } from './bedrock/bedrock-controller'
 export { decodeBedrockEntity, encodeBedrockEntity } from './bedrock/bedrock-entity'
 export type {

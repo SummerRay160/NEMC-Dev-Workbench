@@ -168,6 +168,7 @@ export const animPoseIkSchema = z
       .max(4)
       .optional(),
     groundFeet: z.boolean().optional(),
+    lockTorso: z.boolean().optional(),
     mirror: z.enum(['left_to_right', 'right_to_left', 'swap']).optional(),
     resetLocal: z.enum(['all', 'upper_body', 'lower_body', 'limbs']).optional(),
     interpolation: z.enum(['linear', 'catmullrom', 'step', 'bezier']).optional()
@@ -238,7 +239,13 @@ const timelineStepSchema = z
     effectLocator: z.string().trim().min(1).max(128).optional(),
     effectPreEffectScript: z.string().max(1024).optional(),
     clipLengthSec: z.number().finite().min(0.01).max(3600).optional(),
-    loopMode: z.enum(['loop', 'once', 'hold_on_last_frame']).optional()
+    loopMode: z.enum(['loop', 'once', 'hold_on_last_frame']).optional(),
+    overridePreviousAnimation: z.boolean().optional(),
+    animTimeUpdate: z.string().max(1024).optional(),
+    blendWeight: z.string().max(512).optional(),
+    startDelay: z.string().max(512).optional(),
+    loopDelay: z.string().max(512).optional(),
+    extraFields: z.looseObject({}).optional()
   })
   .strict()
 

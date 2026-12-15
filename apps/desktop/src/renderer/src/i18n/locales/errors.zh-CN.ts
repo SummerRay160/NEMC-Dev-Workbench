@@ -280,9 +280,15 @@ export default {
   studio_anim_builtin_readonly: '内置角色几何体（builtin://steve 或 alex）为只读，无法保存几何修改',
   studio_anim_clip_not_found: '在当前动画文件中未找到指定动画片段：{clipName}',
   studio_anim_draft_base_changed: '草稿基准内容已发生变化，请重新生成或丢弃当前草稿后再操作',
+  studio_anim_draft_target_mismatch:
+    '草稿绑定的挂载动画路径已切换，禁止应用到不同目标文件，请先丢弃草稿',
   studio_anim_timeline_step_invalid: '时间轴批量编辑步骤 #{index} 无效：{reason}',
   studio_anim_validation_failed: '动画校验未通过，共发现 {count} 项错误',
   studio_anim_pending_draft_unapplied: '当前存在未应用的动画或骨架草稿，请先应用或丢弃后再保存',
+  bedrock_bezier_will_bake_on_save:
+    '剪辑包含 bezier 关键帧，落盘 Bedrock 1.8.0 时将自动重采样为标准 linear 关键帧',
+  bedrock_isolated_catmullrom_linearized:
+    '剪辑包含孤立单帧 catmullrom，落盘 Bedrock 1.8.0 时将自动降级为 linear',
   invalid_rig_sidecar: '骨架 Sidecar 配置格式无效，未写入文件',
   anim_missing_rig_bones: '动画片段引用的骨骼在当前模型几何体中不存在',
   blockbench_missing: '没有找到 Blockbench',

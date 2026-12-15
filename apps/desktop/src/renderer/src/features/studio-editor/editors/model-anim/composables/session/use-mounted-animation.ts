@@ -28,6 +28,7 @@ import {
 } from '../rig/preview-rig-ranking'
 import {
   applyExternalClipsToMounted,
+  clearMountedSyncTimer,
   commitMountedClips,
   hydrateMountedSnapshot,
   stepMountedHistory,
@@ -110,8 +111,10 @@ async function resolveControllerRelatedClips(
 
 async function applyAnimationTarget(
   st: MountedAnimState,
-  target: { readonly filePath: string; readonly relativePath: string; readonly text: string }
+  target: { readonly filePath: string; readonly relativePath: string; readonly text: string },
+  opts?: { readonly syncToMain?: boolean }
 ): Promise<void> {
+  clearMountedSyncTimer(st)
   const decoded = decodeBedrockAnimation(target.text)
   st.mountedKind.value = 'animation'
   st.targetFilePath.value = target.filePath
@@ -131,14 +134,26 @@ async function applyAnimationTarget(
   writePreviewPrefsEntry(st.opts.projectId.value, st.opts.hostRelativePath.value, {
     modelMountedAnim: { fileRelativePath: normalizePrefRelativePath(target.relativePath) }
   })
+  if (opts?.syncToMain === false) {
+    st.lastSyncedText = target.text
+    st.lastSyncedSavedText = target.text
+    st.lastSyncedPath = target.filePath
+    return
+  }
   await syncMainBufferIfChanged(st)
 }
 
 async function applyControllerTarget(
   st: MountedAnimState,
   pid: string,
-  target: { readonly filePath: string; readonly relativePath: string; readonly text: string }
+  target: {
+    readonly filePath: string
+    readonly relativePath: string
+    readonly text: string
+    readonly syncToMain?: boolean
+  }
 ): Promise<void> {
+  clearMountedSyncTimer(st)
   const decoded = decodeBedrockControllers(target.text)
   const relatedClips = await resolveControllerRelatedClips(pid, st)
   const shortNames = extractControllerAnimRefs(decoded.controllers)
@@ -158,7 +173,13 @@ async function applyControllerTarget(
   writePreviewPrefsEntry(st.opts.projectId.value, st.opts.hostRelativePath.value, {
     modelMountedAnim: { fileRelativePath: normalizePrefRelativePath(target.relativePath) }
   })
-  await syncMainBufferIfChanged(st)
+  if (target.syncToMain === false) {
+    st.lastSyncedText = null
+    st.lastSyncedSavedText = null
+    st.lastSyncedPath = null
+  } else {
+    await syncMainBufferIfChanged(st)
+  }
   st.opts.onSwitchToControllerMode?.()
 }
 
@@ -234,13 +255,19 @@ async function restoreDefaultMountedTarget(
 }
 
 function buildMountedActions(st: MountedAnimState) {
-  const mountProjectAnimation = async (filePath: string): Promise<boolean> => {
+  const mountProjectAnimation = async (
+    filePath: string,
+    mountOpts?: { readonly syncToMain?: boolean }
+  ): Promise<boolean> => {
     const pid = st.opts.projectId.value
     if (!pid || !filePath) return false
+    const seq = (st.mountSeq ?? 0) + 1
+    st.mountSeq = seq
     const res = await st.run(() => studioEditorApi.readProjectText(pid, filePath))
-    if (!res) return false
-    if (isControllerFile(res.filePath, res.text)) await applyControllerTarget(st, pid, res)
-    else await applyAnimationTarget(st, res)
+    if (!res || seq !== st.mountSeq) return false
+    if (isControllerFile(res.filePath, res.text))
+      await applyControllerTarget(st, pid, { ...res, syncToMain: mountOpts?.syncToMain })
+    else await applyAnimationTarget(st, res, mountOpts)
     return true
   }
   return {
@@ -265,6 +292,7 @@ function buildMountedActions(st: MountedAnimState) {
     },
     saveMountedAnimation: () => saveMountedAnimFile(st),
     flushSyncToMain: () => syncMainBufferIfChanged(st),
+    cancelPendingSync: () => clearMountedSyncTimer(st),
     commitClips: (nextClips: readonly AnimationClip[]) => commitMountedClips(st, nextClips),
     applyExternalClips: (
       nextClips: readonly AnimationClip[],

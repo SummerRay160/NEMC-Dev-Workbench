@@ -232,8 +232,33 @@ function decodeLoopMode(raw: unknown): AnimationLoopMode {
   return raw === 'hold_on_last_frame' ? 'hold_on_last_frame' : 'once'
 }
 
+const KNOWN_CLIP_KEYS = new Set([
+  'loop',
+  'override_previous_animation',
+  'animation_length',
+  'anim_time_update',
+  'blend_weight',
+  'start_delay',
+  'loop_delay',
+  'bones',
+  'sound_effects',
+  'particle_effects',
+  'timeline'
+])
+
 function optStringField(val: unknown): string | undefined {
   return typeof val === 'string' || typeof val === 'number' ? String(val) : undefined
+}
+
+function collectClipExtraFields(raw: JsonObject): Readonly<Record<string, unknown>> | undefined {
+  const extras: Record<string, unknown> = {}
+  let hasExtra = false
+  for (const [key, value] of Object.entries(raw)) {
+    if (KNOWN_CLIP_KEYS.has(key) || value === undefined) continue
+    extras[key] = JSON.parse(JSON.stringify(value)) as unknown
+    hasExtra = true
+  }
+  return hasExtra ? extras : undefined
 }
 
 /** 解析 Bedrock .animation.json，输出版本中立 AnimationClip 列表。 */
@@ -249,11 +274,11 @@ export function decodeBedrockAnimation(text: string): AnimationCodecDecodeResult
   for (const [name, rawVal] of Object.entries(animsObj)) {
     const raw = asObject(rawVal)
     if (!raw) continue
-    const animTimeUpdate =
-      typeof raw['anim_time_update'] === 'string' ? raw['anim_time_update'] : undefined
+    const animTimeUpdate = optStringField(raw['anim_time_update'])
     const blendWeight = optStringField(raw['blend_weight'])
     const startDelay = optStringField(raw['start_delay'])
     const loopDelay = optStringField(raw['loop_delay'])
+    const extraFields = collectClipExtraFields(raw)
     animations.push({
       id: name,
       name,
@@ -261,10 +286,11 @@ export function decodeBedrockAnimation(text: string): AnimationCodecDecodeResult
       override: raw['override_previous_animation'] === true,
       length: readNumber(raw['animation_length']) ?? 0,
       snapping: 24,
-      ...(animTimeUpdate ? { animTimeUpdate } : {}),
-      ...(blendWeight ? { blendWeight } : {}),
-      ...(startDelay ? { startDelay } : {}),
-      ...(loopDelay ? { loopDelay } : {}),
+      ...(animTimeUpdate !== undefined ? { animTimeUpdate } : {}),
+      ...(blendWeight !== undefined ? { blendWeight } : {}),
+      ...(startDelay !== undefined ? { startDelay } : {}),
+      ...(loopDelay !== undefined ? { loopDelay } : {}),
+      ...(extraFields ? { extraFields } : {}),
       tracks: decodeClipTracks(asObject(raw['bones']) ?? {}),
       effects: decodeClipEffects(raw)
     })

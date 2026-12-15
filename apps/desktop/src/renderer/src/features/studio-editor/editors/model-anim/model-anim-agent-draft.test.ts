@@ -106,6 +106,11 @@ const apiMocks = vi.hoisted(() => ({
     }
   }),
   replyRendererRpc: vi.fn(async () => ({ kind: 'ok' as const, value: { accepted: true } })),
+  syncAnimMeta: vi.fn(async () => ({
+    kind: 'ok' as const,
+    value: { tabId: 'tab_ma_1', previewModel: null, attachments: [] }
+  })),
+  animInspect: vi.fn(async () => ({ kind: 'ok' as const, value: {} as never })),
   rpcListener: null as ((req: unknown) => void) | null
 }))
 
@@ -118,6 +123,8 @@ vi.mock('../../studio-editor-api', () => ({
     testingReload: vi.fn(async () => ({ kind: 'ok' as const, value: { reloaded: true } })),
     animValidateSave: apiMocks.animValidateSave,
     syncMountedAnim: apiMocks.syncMountedAnim,
+    syncAnimMeta: apiMocks.syncAnimMeta,
+    animInspect: apiMocks.animInspect,
     modelLoad: apiMocks.modelLoad,
     loadPreviewRig: apiMocks.loadPreviewRig,
     vanillaPlayerAssets: apiMocks.vanillaPlayerAssets,
@@ -1328,5 +1335,108 @@ describe('ModelAnim 草稿/确认弹窗/差异弹窗 Vue SFC 规范、极端文�
     expect(msg.draftBaseChanged).toBe(true)
     expect(msg.draftId).toBe('anim_dr_2')
     expect(outcome).toBe('cancelled')
+  })
+
+  it('回归 P0-4: 主进程热切 animationPath 触发 reload 时渲染器不得用旧路径反写，且 draft_applied 保留顶层运行期元数据', async () => {
+    const { reconcileMainMetaAndSidecar } =
+      await import('./composables/session/model-anim-meta-sync')
+    apiMocks.syncMountedAnim.mockClear()
+    const mountProjectAnimation = vi.fn(async () => true)
+    const cancelPendingSync = vi.fn()
+    const applyExternalClips = vi.fn()
+    const reloadSidecar = vi.fn(async () => undefined)
+    const applyExternalSidecar = vi.fn()
+    const deps = {
+      tabId: vueRuntime.ref('tab_hot_switch'),
+      session: { load: vi.fn(async () => undefined) } as never,
+      ctx: {
+        assetKind: vueRuntime.computed(() => 'model' as const),
+        canEditModel: vueRuntime.computed(() => true),
+        mountedAnim: {
+          hasTarget: vueRuntime.computed(() => true),
+          targetFilePath: vueRuntime.ref('C:/proj/animations/combo.animation.json'),
+          clips: vueRuntime.shallowRef([]),
+          mountProjectAnimation,
+          cancelPendingSync,
+          applyExternalClips
+        },
+        previewRig: { rigSource: vueRuntime.ref({ kind: 'none' }), clearPreviewRig: vi.fn() },
+        rigAttachments: { attachments: vueRuntime.ref([]), setAttachments: vi.fn() }
+      } as never,
+      rigPhysics: { reloadSidecar, applyExternalSidecar } as never
+    }
+    const syncCtrl = { pause: vi.fn(), markSynced: vi.fn() }
+    vi.mocked(studioEditorApi.syncAnimMeta).mockResolvedValue({
+      kind: 'ok',
+      value: { tabId: 'tab_hot_switch', previewModel: null, attachments: [] }
+    })
+
+    // 1. reload 事件：绝不重挂旧路径 combo.animation.json，也绝不反写 syncMountedAnim
+    await reconcileMainMetaAndSidecar(
+      deps,
+      { tabId: 'tab_hot_switch', reason: 'reload', scope: 'scene', hasDraft: false } as never,
+      syncCtrl
+    )
+    expect(cancelPendingSync).toHaveBeenCalledTimes(1)
+    expect(mountProjectAnimation).not.toHaveBeenCalled()
+    expect(apiMocks.syncMountedAnim).not.toHaveBeenCalled()
+
+    // 2. draft_applied 事件：切至新路径时强制 syncToMain=false，且保留 animTimeUpdate/override/extraFields
+    vi.mocked(studioEditorApi.animInspect).mockResolvedValueOnce({
+      kind: 'ok',
+      value: {
+        tabId: 'tab_hot_switch',
+        target: 'live',
+        targetSource: 'mounted_anim',
+        filePath: 'C:/proj/models/bend.geo.json',
+        mountedAnimPath: 'C:/proj/animations/other.animation.json',
+        timeSec: 0,
+        bones: [],
+        bendConfig: null,
+        stanceBasePose: null,
+        clips: [
+          {
+            name: 'animation.hero.other',
+            length: 0.6,
+            loop: 'once',
+            override: true,
+            animTimeUpdate: 'query.anim_time + query.delta_time * v.hitstop',
+            blendWeight: '1',
+            extraFields: { custom_tag: 'edgewake' },
+            trackCount: 0,
+            tracks: [],
+            combatFrames: [],
+            effectEvents: [],
+            audioTrack: null
+          }
+        ],
+        activeClipName: 'animation.hero.other',
+        attachments: [],
+        previewModel: null,
+        draftStatus: { hasDraft: false, baseChanged: false, draftId: null, draftLabel: null }
+      }
+    })
+    await reconcileMainMetaAndSidecar(
+      deps,
+      {
+        tabId: 'tab_hot_switch',
+        reason: 'draft_applied',
+        scope: 'scene',
+        hasDraft: false
+      } as never,
+      syncCtrl
+    )
+    expect(mountProjectAnimation).toHaveBeenCalledWith('C:/proj/animations/other.animation.json', {
+      syncToMain: false
+    })
+    expect(applyExternalClips).toHaveBeenCalledTimes(1)
+    const syncedClips = applyExternalClips.mock.calls[0]?.[0] as readonly Record<string, unknown>[]
+    expect(syncedClips[0]).toMatchObject({
+      name: 'animation.hero.other',
+      override: true,
+      animTimeUpdate: 'query.anim_time + query.delta_time * v.hitstop',
+      blendWeight: '1',
+      extraFields: { custom_tag: 'edgewake' }
+    })
   })
 })

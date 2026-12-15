@@ -43,6 +43,7 @@ export interface CodecEncodeOptions {
   readonly bedrockFlatTarget?: boolean
   readonly isolateFirstPersonArms?: boolean
   readonly stanceBasePose?: StanceBasePoseConfig
+  readonly bedrockRuntimeCompat?: boolean
 }
 
 export interface CodecDecodeResult {

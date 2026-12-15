@@ -100,7 +100,9 @@ function matchCentralRole(norm: string): RigBoneRole | null {
   if (/^(?:head|skull|neck)$/.test(norm)) return 'head'
   if (/tail/.test(norm)) return 'tail'
   if (/cape|cloak/.test(norm)) return 'cape'
-  if (/weapon|sword|blade|shield|staff|bow|rightitem|leftitem|item/.test(norm)) return 'weapon'
+  if (/(?:^|_)(?:bow|item)(?:_|$)|weapon|sword|blade|shield|staff|rightitem|leftitem/.test(norm)) {
+    return 'weapon'
+  }
   return null
 }
 
@@ -186,6 +188,13 @@ function assignFallbackTopologyRoles(
   summaries: Map<SceneNodeId, BoneSummary>,
   roles: Record<string, RigBoneRole>
 ): boolean {
+  const existing = new Set(Object.values(roles))
+  if (
+    (existing.has('arm_l') || existing.has('arm_r')) &&
+    (existing.has('thigh_l') || existing.has('thigh_r'))
+  ) {
+    return false
+  }
   const unmapped = [...summaries.values()].filter(
     (s) => (!roles[s.node.name] || roles[s.node.name] === 'custom') && s.cubeCount > 0
   )
@@ -208,6 +217,37 @@ function assignFallbackTopologyRoles(
   assignPairRoles(first, ['thigh_l', 'thigh_r'], roles)
   if (last !== first) assignPairRoles(last, ['arm_l', 'arm_r'], roles)
   return false
+}
+
+const normalizeBoneKey = (name: string): string =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+
+const isExplicitLowerBone = (role: RigBoneRole | undefined, norm: string): boolean =>
+  ((role === 'forearm_l' || role === 'forearm_r') && /forearm|lower_?arm|ulna/.test(norm)) ||
+  ((role === 'shin_l' || role === 'shin_r') && /shin|calf|lower_?leg|tibia/.test(norm))
+
+const isAuxJointName = (role: RigBoneRole | undefined, norm: string): boolean =>
+  ((role === 'forearm_l' || role === 'forearm_r') && /elbow/.test(norm)) ||
+  ((role === 'shin_l' || role === 'shin_r') && /knee/.test(norm))
+
+function demoteAuxiliaryJointRoles(
+  summaries: Map<SceneNodeId, BoneSummary>,
+  roles: Record<string, RigBoneRole>
+): void {
+  const explicitLower = new Set<RigBoneRole>()
+  for (const s of summaries.values()) {
+    const role = roles[s.node.name]
+    if (role && isExplicitLowerBone(role, normalizeBoneKey(s.node.name))) explicitLower.add(role)
+  }
+  for (const s of summaries.values()) {
+    const role = roles[s.node.name]
+    if (role && explicitLower.has(role) && isAuxJointName(role, normalizeBoneKey(s.node.name))) {
+      roles[s.node.name] = 'custom'
+    }
+  }
 }
 
 function assignLexicalRoles(
@@ -235,6 +275,7 @@ function assignLexicalRoles(
     const limb = side ? matchSidedLimbRole(norm, side, s.cubeCount) : null
     roles[s.node.name] = limb ?? 'custom'
   }
+  demoteAuxiliaryJointRoles(summaries, roles)
   return quadrupedNamedHits
 }
 

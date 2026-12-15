@@ -202,7 +202,9 @@ export {
   encodeJavaModdedEntity,
   encodePlayerAnimator,
   encodeSceneByFormat,
+  inspectBedrockRuntimeCompat,
   JAVA_MAX_PARENT_DEPTH,
+  normalizeClipsForBedrockRuntime,
   resolveJavaTextureRef,
   resolveMinimalBedrockGeoVersion
 } from './codec'
@@ -211,6 +213,8 @@ export type {
   BedrockEntityDecodeResult,
   BedrockEntityKind,
   BedrockEntityResource,
+  BedrockRuntimeCompatFlags,
+  BedrockRuntimeNormalizeResult,
   CodecDecodeOptions,
   CodecDecodeResult,
   CodecEncodeOptions,

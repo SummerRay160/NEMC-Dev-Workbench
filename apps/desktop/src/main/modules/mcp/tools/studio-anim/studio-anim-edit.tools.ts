@@ -17,7 +17,7 @@ export const studioAnimPoseIk = defineTool({
   risk: 'local',
   title: 'FBIK 全身语义姿态控制',
   description:
-    '基于角色语义的 FBIK 全身与局部姿态控制：支持骨盆（pelvis）位移/旋转、胸腔（chest：chest_move 带转 / aim 朝向）、头部注视（head）、四肢末端 IK（arm_l/arm_r/leg_l/leg_r）、一键双脚接地（groundFeet）、左右镜像与中心局部复位，默认写入 draft。',
+    '基于角色语义的 FBIK 全身与局部姿态控制：支持骨盆（pelvis）位移/旋转、胸腔（chest：chest_move 带转 / aim 朝向）、头部注视（head）、四肢末端 IK（arm_l/arm_r/leg_l/leg_r）、一键双脚接地（groundFeet）、左右镜像与中心局部复位，默认写入 draft。rotationDeg 与 studio_anim_inspect.bones[].localRotDeg 同属编辑器内部右手系，落盘 Bedrock .animation.json 时自动执行旋转 (-rx, -ry, rz) 与位移 (-px, py, pz) 坐标转换。',
   input: {
     tabId: animTabIdSchema,
     target: targetSchema,
@@ -67,7 +67,15 @@ export const studioAnimPoseIk = defineTool({
     groundFeet: z
       .boolean()
       .optional()
-      .describe('计算脚底最低 Y 并调整 pelvis.position.y 使双脚贴合 y=0 地面'),
+      .describe(
+        '计算脚底最低 Y 并调整双腿与骨盆的最近公共祖先骨骼（如 root 或 pelvis）的 position.y 使双脚贴合 y=0 地面'
+      ),
+    lockTorso: z
+      .boolean()
+      .optional()
+      .describe(
+        '四肢 IK 求解时是否锁定躯干（body/waist）不参与肩部代偿，默认 true（保护分层动画结构）；传 false 允许躯干随伸展联动'
+      ),
     mirror: z.enum(['left_to_right', 'right_to_left', 'swap']).optional().describe('左右姿态镜像'),
     resetLocal: z
       .enum(['all', 'upper_body', 'lower_body', 'limbs'])
@@ -159,7 +167,13 @@ const timelineStepSchema = z
     effectLocator: z.string().trim().min(1).max(128).optional(),
     effectPreEffectScript: z.string().max(1024).optional(),
     clipLengthSec: z.number().finite().min(0.01).max(3600).optional(),
-    loopMode: z.enum(['loop', 'once', 'hold_on_last_frame']).optional()
+    loopMode: z.enum(['loop', 'once', 'hold_on_last_frame']).optional(),
+    overridePreviousAnimation: z.boolean().optional(),
+    animTimeUpdate: z.string().max(1024).optional(),
+    blendWeight: z.string().max(512).optional(),
+    startDelay: z.string().max(512).optional(),
+    loopDelay: z.string().max(512).optional(),
+    extraFields: z.looseObject({}).optional()
   })
   .strict()
 
@@ -169,7 +183,7 @@ export const studioAnimEditTimeline = defineTool({
   risk: 'local',
   title: '原子批量编辑动作时间轴',
   description:
-    '原子批量编辑时间轴（最多 64 步扁平操作，默认写入 draft）：增删关键帧、插值与贝塞尔手柄、倍速缩放、对称镜像、欧拉角滤波、战斗帧窗口与音效/粒子/脚本事件轨；任一步失败整体回滚。',
+    '原子批量编辑时间轴（最多 64 步扁平操作，默认写入 draft）：增删关键帧、插值与贝塞尔手柄、倍速缩放、对称镜像、欧拉角滤波、战斗帧窗口、音效/粒子/脚本事件轨与剪辑元信息；任一步失败整体回滚。坐标系约定：rotation/position 的 value 使用编辑器内部右手系（与 studio_anim_inspect 返回的 localRotDeg/localPos 一致），保存为 Bedrock .animation.json 时自动转换为旋转 (-rx, -ry, rz) 与位移 (-px, py, pz)。',
   input: {
     tabId: animTabIdSchema,
     target: targetSchema,

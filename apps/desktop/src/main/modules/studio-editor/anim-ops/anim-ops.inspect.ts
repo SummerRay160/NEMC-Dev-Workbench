@@ -1,7 +1,6 @@
 /** 模型与动作检视、局部复位范围匹配、左右姿态镜像、双脚接地及场景视图映射。 */
 import {
   composePoseWithStance,
-  diagnosePoseKinematics,
   eulerFromQuat,
   evaluateClipPose,
   getFormatProfile,
@@ -188,7 +187,9 @@ export function mirrorSolvedPoses(
     ['shin_l', 'shin_r'],
     ['foot_l', 'foot_r'],
     ['leftArm', 'rightArm'],
-    ['leftLeg', 'rightLeg']
+    ['leftForearm', 'rightForearm'],
+    ['leftLeg', 'rightLeg'],
+    ['leftShin', 'rightShin']
   ]
   for (const [lName, rName] of pairs) {
     const lKey = [...poses.keys()].find((k) => k.toLowerCase() === lName.toLowerCase()) ?? lName
@@ -203,32 +204,6 @@ export function mirrorSolvedPoses(
       setOrDeleteMirroredPose({ poses, targetKey: rKey, srcPose: lp, order })
     }
   }
-}
-
-export function applyGroundFeetShift(opts: {
-  readonly doc: SceneDocument
-  readonly rigMeta: RigPhysicsMeta
-  readonly stanceBasePose?: StanceBasePoseConfig
-  readonly pelvisName: string | null
-  readonly poses: Map<string, EvaluatedBonePose>
-  readonly order: EulerOrder
-}): number {
-  if (!opts.pelvisName) return 0
-  const diag = diagnosePoseKinematics({
-    doc: opts.doc,
-    poses: opts.poses,
-    rigMeta: opts.rigMeta,
-    stanceBasePose: opts.stanceBasePose,
-    eulerOrder: opts.order,
-    groundY: 0
-  })
-  const footMinY = diag.footMinY ?? diag.lowestVertexY
-  if (Math.abs(footMinY) <= 1e-4) return 0
-  const deltaY = round4(-footMinY)
-  const prev = opts.poses.get(opts.pelvisName)
-  const pos = prev?.position ?? [0, 0, 0]
-  opts.poses.set(opts.pelvisName, { ...prev, position: [pos[0], pos[1] + deltaY, pos[2]] })
-  return deltaY
 }
 
 export function commitSolvedPoses(
@@ -310,6 +285,14 @@ function summarizeInspectClips(v: ResolvedModelAnimContext, includeTracks: boole
     name: c.name,
     length: c.length,
     loop: c.loop,
+    override: c.override,
+    ...(c.animTimeUpdate !== undefined ? { animTimeUpdate: c.animTimeUpdate } : {}),
+    ...(c.blendWeight !== undefined ? { blendWeight: c.blendWeight } : {}),
+    ...(c.startDelay !== undefined ? { startDelay: c.startDelay } : {}),
+    ...(c.loopDelay !== undefined ? { loopDelay: c.loopDelay } : {}),
+    ...(c.extraFields && Object.keys(c.extraFields).length > 0
+      ? { extraFields: c.extraFields }
+      : {}),
     trackCount: c.tracks.length,
     ...(includeTracks ? { tracks: c.tracks } : {}),
     combatFrames: v.sidecar.combatFramesByClip?.[c.name] ?? [],
@@ -336,6 +319,7 @@ function buildInspectExtras(v: ResolvedModelAnimContext, input: AnimInspectInput
       ? {
           validation: buildValidationIssues({
             doc: v.doc,
+            rawDoc: v.rawDoc,
             animText: v.effectiveAnimText,
             sidecar: v.sidecar,
             targetPlatform: 'all'

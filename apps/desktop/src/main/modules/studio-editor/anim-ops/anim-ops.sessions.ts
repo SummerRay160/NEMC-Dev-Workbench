@@ -11,15 +11,18 @@ import type {
 } from '../../../../shared/dto/studio-editor'
 import { classifyPackAsset, isRealPathInsideDir } from '../assets'
 import {
+  ensureModelAnimRuntime,
   isAnimFilePath,
   openVirtualBuiltinSessionOp,
   setSessionActiveClip,
   stripExternalPreviewRawText
 } from '../model-anim'
 import {
+  broadcastAllWindows,
   emitSceneChanged,
   isSessionDirty,
   isVirtualBuiltinPath,
+  normalizePathKey,
   openSessionForFile,
   type EditorRuntimeContext,
   type EditorSession
@@ -97,6 +100,21 @@ async function resolveProjectAssetPath(projDir: string, rawPath: string): Promis
   return ok(candidate)
 }
 
+function resetStaleMountDraft(session: EditorSession, nextFilePath: string): boolean {
+  const rt = ensureModelAnimRuntime(session)
+  const prevPath = session.mountedAnim?.filePath ?? null
+  const nextPathKey = normalizePathKey(nextFilePath)
+  const switchedAnim = prevPath !== null && normalizePathKey(prevPath) !== nextPathKey
+  const draftPath = rt.draft?.targetSource === 'mounted_anim' ? rt.draft.mountedFilePath : undefined
+  const draftMismatched =
+    draftPath !== undefined && (!draftPath || normalizePathKey(draftPath) !== nextPathKey)
+  if (switchedAnim || draftMismatched) {
+    rt.draft = null
+    setSessionActiveClip(session, null)
+  }
+  return rt.draft !== null
+}
+
 async function mountAnimationOnSession(
   ctx: EditorRuntimeContext,
   session: EditorSession,
@@ -117,6 +135,7 @@ async function mountAnimationOnSession(
     })
   }
   const text = await readFile(pathRes.value, 'utf8')
+  const hasDraft = resetStaleMountDraft(session, pathRes.value)
   ctx.sessions.syncMountedAnim(session.tabId, {
     filePath: pathRes.value,
     relativePath: relPath,
@@ -128,8 +147,10 @@ async function mountAnimationOnSession(
     selectedPath: session.selectedPath,
     highlightPaths: [],
     reason: 'reload',
-    scope: 'scene'
+    scope: 'scene',
+    hasDraft
   })
+  await broadcastAllWindows(ctx)
   return ok(undefined)
 }
 
