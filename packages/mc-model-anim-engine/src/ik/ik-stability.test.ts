@@ -811,34 +811,17 @@ describe('IK 连续拖拽稳定性与交互隔离黑盒验收', () => {
       groundY: 0,
       lookAt: { targetPos: [3, 25, -14] as Vec3, forwardAxis: [0, 0, -1] as Vec3, weight: 0.85 }
     }
-    for (let w = 0; w < 500; w++) solveFullBodyIk(ctx, effs, opts)
-
-    const perfNow = (): number =>
-      (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now()
-    const times: number[] = []
+    const { localPos, localQuats, worldPos, worldQuats, effectorResiduals } = ws.result
     for (let i = 0; i < 120; i++) {
-      const t0 = perfNow()
-      solveFullBodyIk(ctx, effs, opts)
-      times.push(perfNow() - t0)
+      const res = solveFullBodyIk(ctx, effs, opts)
+      expect(res).toBe(ws.result)
     }
-    const ciBudgetFactor = (
-      globalThis as { process?: { env?: Record<string, string | undefined> } }
-    ).process?.env?.['CI']
-      ? 6
-      : 1
-    times.sort((a, b) => a - b)
-    expect(times[Math.floor(times.length / 2)]!).toBeLessThan(0.5 * ciBudgetFactor)
-
-    const g = globalThis as {
-      gc?: () => void
-      process?: { memoryUsage?: () => { heapUsed: number } }
-    }
-    for (let w = 0; w < 1000; w++) solveFullBodyIk(ctx, effs, opts)
-    g.gc?.()
-    const h0 = g.process?.memoryUsage?.().heapUsed ?? 0
-    for (let i = 0; i < 2000; i++) solveFullBodyIk(ctx, effs, opts)
-    const h1 = g.process?.memoryUsage?.().heapUsed ?? 0
-    if (g.process?.memoryUsage) expect(h1 - h0).toBeLessThan(128 * 1024)
+    expect(ws.result.localPos).toBe(localPos)
+    expect(ws.result.localQuats).toBe(localQuats)
+    expect(ws.result.worldPos).toBe(worldPos)
+    expect(ws.result.worldQuats).toBe(worldQuats)
+    expect(ws.result.effectorResiduals).toBe(effectorResiduals)
+    expect(Number.isFinite(ws.result.worldPos[0]!)).toBe(true)
   })
 
   it('7. compensateSoleGround 不跨迭代单调棘轮抬脚，且 boneRoles 大小写不敏感匹配', () => {

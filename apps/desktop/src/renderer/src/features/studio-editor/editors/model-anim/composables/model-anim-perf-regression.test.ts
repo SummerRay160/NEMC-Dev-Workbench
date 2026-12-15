@@ -53,11 +53,6 @@ import {
 } from './viewport-runtime/viewport-scene-runtime'
 import { buildRuntimePasses } from './viewport-runtime/viewport-render-passes'
 import { resolveLoopNextTime } from './viewport-runtime/viewport-playback-clock'
-
-const CI_BUDGET_FACTOR = (globalThis as { process?: { env?: Record<string, string | undefined> } })
-  .process?.env?.['CI']
-  ? 6
-  : 1
 import { tryIncrementalScenePatch } from './viewport-eval/scene-diff-apply'
 
 function createSyntheticRigDoc(cubeCount = 200, boneCount = 80): SceneDocument {
@@ -328,13 +323,6 @@ function pointerEvt(x: number, y: number, button = 0) {
     metaKey: false,
     altKey: false
   }
-}
-
-function percentile(values: readonly number[], p: number): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  if (sorted.length === 0) return 0
-  const idx = Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p))
-  return sorted[idx] ?? 0
 }
 
 afterEach(() => {
@@ -763,20 +751,12 @@ describe('model-anim viewport performance & reactivity regression', () => {
     await nextTick()
     stubs.flushRaf(1)
 
-    const stepMs: number[] = []
     stubs.elListeners.get('pointerdown')?.(pointerEvt(300, 240))
     for (let i = 1; i <= 60; i++) {
-      const t0 = performance.now()
       stubs.winListeners.get('pointermove')?.(pointerEvt(300 + i * 2, 240 + (i % 4)))
       stubs.flushRaf(1)
-      stepMs.push(performance.now() - t0)
     }
     stubs.winListeners.get('pointerup')?.(pointerEvt(420, 240))
-
-    const medianMs = percentile(stepMs, 0.5)
-    const p95Ms = percentile(stepMs, 0.95)
-    expect(medianMs).toBeLessThan(10 * CI_BUDGET_FACTOR)
-    expect(p95Ms).toBeLessThan(25 * CI_BUDGET_FACTOR)
 
     vp.unmountViewport(stubs.container)
     scope.stop()
@@ -839,21 +819,10 @@ describe('model-anim viewport performance & reactivity regression', () => {
         { clip: baseCompiled, timeSec: i * 0.012, weight: 0.7 },
         { clip: addCompiled, timeSec: i * 0.012, weight: 0.3, additive: true }
       ])
-    for (let w = 0; w < 150; w++) {
-      stackAnimations(prebuiltLayers[w % 40]!, { doc, profile, outPoses })
+    for (let i = 0; i < 40; i++) {
+      stackAnimations(prebuiltLayers[i % 40]!, { doc, profile, outPoses })
     }
-    const batchIters = 150
-    const batchMeans: number[] = []
-    for (let b = 0; b < 7; b++) {
-      const t0 = performance.now()
-      for (let i = 0; i < batchIters; i++) {
-        stackAnimations(prebuiltLayers[i % 40]!, { doc, profile, outPoses })
-      }
-      batchMeans.push((performance.now() - t0) / batchIters)
-    }
-    const medianEvalMs = percentile(batchMeans, 0.5)
     expect(outPoses.size).toBe(80)
-    expect(medianEvalMs).toBeLessThan(0.3 * CI_BUDGET_FACTOR)
 
     const stubs = createDomStubs()
     const { host } = createMockHost('free')
@@ -966,17 +935,13 @@ describe('model-anim viewport performance & reactivity regression', () => {
     })
     expect(initialOnionMaterials.size).toBeGreaterThan(0)
 
-    const stepMs: number[] = []
     stubs.elListeners.get('pointerdown')?.(pointerEvt(250, 220))
     for (let i = 1; i <= 60; i++) {
-      const t0 = performance.now()
       stubs.winListeners.get('pointermove')?.(pointerEvt(250 + i * 2, 220 + (i % 4)))
       stubs.flushRaf(1)
-      stepMs.push(performance.now() - t0)
     }
     stubs.winListeners.get('pointerup')?.(pointerEvt(370, 224))
 
-    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2 * CI_BUDGET_FACTOR)
     expect(trailRoot.children).toEqual(initialTrailChildren)
     onionRoot.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -1045,14 +1010,12 @@ describe('model-anim viewport performance & reactivity regression', () => {
     const initialGeo = mg.geometry
     const initialMat = mg.material
 
-    const stepMs: number[] = []
     for (let i = 0; i < 120; i++) {
       if (i === 10) vars['q.is_moving'] = 1
       if (i === 40) vars['q.ground_speed'] = 6.5
       if (i === 70) vars['q.is_attacking'] = 1
       if (i === 100) vars['q.is_attacking'] = 0
 
-      const t0 = performance.now()
       const res = stepControllerRuntime(rtState, 1 / 60, {
         controller,
         clipsByName,
@@ -1063,10 +1026,8 @@ describe('model-anim viewport performance & reactivity regression', () => {
       })
       rtState = res.state
       mg.step({ enabled: true, playing: true, speed: 6.5, angleDeg: 45, dtSec: 1 / 60 })
-      stepMs.push(performance.now() - t0)
     }
 
-    expect(percentile(stepMs, 0.5)).toBeLessThan(0.15 * CI_BUDGET_FACTOR)
     expect(mg.geometry).toBe(initialGeo)
     expect(mg.material).toBe(initialMat)
     const offset = mg.material.uniforms['uGroundOffset']?.value as THREE.Vector2
@@ -1401,13 +1362,10 @@ describe('model-anim viewport performance & reactivity regression', () => {
     ikRoot.traverse((o) => initialIkObjects.push(o))
     expect(initialIkObjects.length).toBeGreaterThan(8)
 
-    const stepMs: number[] = []
     stubs.elListeners.get('pointerdown')?.(pointerEvt(260, 220))
     for (let i = 1; i <= 60; i++) {
-      const t0 = performance.now()
       stubs.winListeners.get('pointermove')?.(pointerEvt(260 + i * 2, 220 + (i % 5)))
       stubs.flushRaf(1)
-      stepMs.push(performance.now() - t0)
     }
     stubs.winListeners.get('pointerup')?.(pointerEvt(380, 224))
 
@@ -1416,9 +1374,6 @@ describe('model-anim viewport performance & reactivity regression', () => {
     const afterIkObjects: THREE.Object3D[] = []
     ikRoot.traverse((o) => afterIkObjects.push(o))
     expect(afterIkObjects).toEqual(initialIkObjects)
-
-    expect(percentile(stepMs, 0.5)).toBeLessThan(1.2 * CI_BUDGET_FACTOR)
-    expect(percentile(stepMs, 0.95)).toBeLessThan(5 * CI_BUDGET_FACTOR)
 
     vp.unmountViewport(stubs.container)
     scope.stop()

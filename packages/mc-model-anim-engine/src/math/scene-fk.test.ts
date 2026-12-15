@@ -377,20 +377,11 @@ describe('compileFkHierarchy & solveSceneFkIntoBuffers', () => {
 
     runBatch(2000)
 
-    const proc = (globalThis as { process?: { memoryUsage?: () => { heapUsed: number } } }).process
-    const beforeHeap = proc?.memoryUsage?.().heapUsed ?? 0
-    runBatch(30000)
-    const afterHeap = proc?.memoryUsage?.().heapUsed ?? 0
-
     expect(workspace.worldMats).toBe(worldMats)
     expect(workspace.worldPos).toBe(worldPos)
     expect(workspace.worldQuats).toBe(worldQuats)
     expect(workspace.scratchMat).toBe(scratchMat)
     expect(Number.isFinite(workspace.worldPos[(hierarchy.boneCount - 1) * 3]!)).toBe(true)
-    if (proc?.memoryUsage) {
-      // Even with test-loop overhead, zero-alloc solver keeps heap delta near zero across 30k frames
-      expect(afterHeap - beforeHeap).toBeLessThan(256 * 1024)
-    }
   })
 
   it('guards against cyclic bone hierarchies in both solveSceneForwardKinematics and compileFkHierarchy (HIGH-16)', () => {

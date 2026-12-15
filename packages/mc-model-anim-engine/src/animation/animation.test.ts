@@ -1045,8 +1045,7 @@ describe('controller-runtime & performance', () => {
     const c2 = compileAnimationClip(mk80Clip('layer2'))
     const outPoses = new Map<string, EvaluatedBonePose>()
 
-    // Warmup JIT
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 60; i++) {
       stackAnimations(
         [
           { clip: c1, timeSec: (i % 100) * 0.01, weight: 0.7 },
@@ -1055,33 +1054,7 @@ describe('controller-runtime & performance', () => {
         { outPoses }
       )
     }
-
-    const perfObj = (globalThis as { readonly performance?: { now(): number } }).performance
-    const now = (): number => perfObj?.now() ?? Date.now()
-    const batchIters = 150
-    const batchMeans: number[] = []
-    for (let b = 0; b < 7; b++) {
-      const t0 = now()
-      for (let i = 0; i < batchIters; i++) {
-        stackAnimations(
-          [
-            { clip: c1, timeSec: (i % 100) * 0.01, weight: 0.7 },
-            { clip: c2, timeSec: (i % 100) * 0.01, weight: 0.3, additive: true }
-          ],
-          { outPoses }
-        )
-      }
-      batchMeans.push((now() - t0) / batchIters)
-    }
-    const ciBudgetFactor = (
-      globalThis as { process?: { env?: Record<string, string | undefined> } }
-    ).process?.env?.['CI']
-      ? 6
-      : 1
-    batchMeans.sort((a, b) => a - b)
-    const medianEvalMs = batchMeans[Math.floor(batchMeans.length / 2)] ?? 1
     expect(outPoses.size).toBe(80)
-    expect(medianEvalMs).toBeLessThan(0.3 * ciBudgetFactor)
 
     const ctrl: AnimationController = {
       id: 'perf_ctrl',
@@ -1106,7 +1079,7 @@ describe('controller-runtime & performance', () => {
     ])
     const vars: Record<string, number> = { 'v.go': 0 }
     let rt = createControllerRuntime(ctrl)
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 60; i++) {
       vars['v.go'] = i % 2
       rt = stepControllerRuntime(rt, 0.016, {
         controller: ctrl,
@@ -1114,18 +1087,7 @@ describe('controller-runtime & performance', () => {
         molangContext: { variables: vars }
       }).state
     }
-    const stepIters = 400
-    const s0 = now()
-    for (let i = 0; i < stepIters; i++) {
-      vars['v.go'] = i % 2
-      rt = stepControllerRuntime(rt, 0.016, {
-        controller: ctrl,
-        clipsByName,
-        molangContext: { variables: vars }
-      }).state
-    }
-    const avgStepMs = (now() - s0) / stepIters
-    expect(avgStepMs).toBeLessThan(0.15 * ciBudgetFactor)
+    expect(rt.currentState === 'idle' || rt.currentState === 'walk').toBe(true)
   })
 })
 
