@@ -1,6 +1,6 @@
 {
   "name": "@workbench/mc-model-anim-engine",
-  "version": "0.2.1-beta",
+  "version": "0.2.2-beta",
   "private": true,
   "license": "MIT",
   "description": "跨版本纯 TypeScript Minecraft 模型与动作核心引擎",
