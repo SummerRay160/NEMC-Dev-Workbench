@@ -1,6 +1,6 @@
 # 架构决策记录（ADR）
 
-> 状态：生效 · 更新：2026-12-03
+> 状态：生效 · 更新：2026-12-15
 
 重要且难以撤回的技术选择记录在这里。模板与写法见 [文档规范 §3](../../conventions/documentation.md#3-adr)。
 
@@ -37,3 +37,4 @@
 | [0029](0029-agent-tools-and-editor-chat.md)    | Agent 工具页、本机 CLI 登记与编辑器动态设计工具               | 已接受                                                     | 2026-12-02 |
 | [0030](0030-mcp-scoped-routing.md)             | MCP 会话级分面暴露、双全局元工具与编辑域隔离                  | 已接受                                                     | 2026-12-03 |
 | [0031](0031-project-structure-and-import.md)   | 标准项目文件结构解析与导入流程收敛                            | 已接受                                                     | 2026-12-03 |
+| [0032](0032-devpacks-download-and-worker.md)   | ModPC 开发包公开渠道下载、Worker 异步管线与安全清理护栏       | 已接受                                                     | 2026-12-15 |
