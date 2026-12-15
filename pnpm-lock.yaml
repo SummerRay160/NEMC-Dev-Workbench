@@ -254,6 +254,9 @@ importers:
       '@workbench/nemc-api':
         specifier: workspace:*
         version: link:../../packages/nemc-api
+      '@workbench/plugin-contract':
+        specifier: workspace:*
+        version: link:../../packages/plugin-contract
       '@workbench/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -331,6 +334,8 @@ importers:
       '@workbench/shared':
         specifier: workspace:*
         version: link:../shared
+
+  packages/plugin-contract: {}
 
   packages/shared: {}
 

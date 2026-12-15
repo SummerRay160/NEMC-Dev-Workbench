@@ -15,6 +15,7 @@ import {
   mcpFileSchema,
   type McpDeps
 } from './modules/mcp'
+import type { McpPluginsPort } from './modules/plugins'
 
 interface McpPorts {
   readonly paths: AppPaths
@@ -25,6 +26,23 @@ interface McpPorts {
   readonly secrets: SecretStore
   readonly focusWindow: () => void
   readonly identity: McpDeps['identity']
+  readonly plugins?: McpPluginsPort
+}
+
+function adaptPluginsPort(port: McpPluginsPort | undefined): McpDeps['plugins'] {
+  if (!port) return undefined
+  return {
+    listDynamicTools: () =>
+      port.listDynamicMcpTools().map((t) => ({
+        name: t.toolName,
+        pluginId: t.pluginId,
+        title: t.title,
+        description: t.description,
+        risk: t.risk,
+        inputSchema: { ...t.inputSchema }
+      })),
+    callDynamicTool: (pluginId, toolName, args) => port.callDynamicMcpTool(pluginId, toolName, args)
+  }
 }
 
 export function createMcp(p: McpPorts) {
@@ -50,6 +68,7 @@ export function createMcp(p: McpPorts) {
     cliProber: createCliProber({ run: runProcess }),
     // 开发时的程序是 Electron 本身，要带上应用目录
     bridge: { command: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] },
+    plugins: adaptPluginsPort(p.plugins),
     appVersion: app.getVersion(),
     logger: p.logger
   })

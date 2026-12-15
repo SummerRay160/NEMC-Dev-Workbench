@@ -18,6 +18,16 @@ export interface AppPaths {
   mcpFile: string
   /** 编辑器 Agent 对话历史记录（不含机密与大图二进制）。 */
   agentChatHistoryFile: string
+  /** 开发包远程通道元数据缓存。 */
+  devpacksChannelsFile: string
+  /** 开发包本地扫描与目录体积缓存。 */
+  devpacksScanFile: string
+  /** 插件安装状态与启用指针（仅存相对版本，不存存储根目录前缀）。 */
+  pluginsStateFile: string
+  /** 插件市场静态索引缓存。 */
+  pluginsRegistryCacheFile: string
+  /** 插件图标缓存目录。 */
+  pluginsIconsCacheDir: string
 }
 
 export function resolvePaths(userDataDir: string): AppPaths {
@@ -31,6 +41,11 @@ export function resolvePaths(userDataDir: string): AppPaths {
     secretsFile: join(userDataDir, 'secrets.json'),
     mcdkOptionsFile: join(userDataDir, 'mcdk-options.json'),
     mcpFile: join(userDataDir, 'mcp.json'),
-    agentChatHistoryFile: join(userDataDir, 'agent-chat-history.json')
+    agentChatHistoryFile: join(userDataDir, 'agent-chat-history.json'),
+    devpacksChannelsFile: join(userDataDir, 'cache', 'devpacks-channels.json'),
+    devpacksScanFile: join(userDataDir, 'cache', 'devpacks-scan.json'),
+    pluginsStateFile: join(userDataDir, 'plugins-state.json'),
+    pluginsRegistryCacheFile: join(userDataDir, 'cache', 'plugins-registry.json'),
+    pluginsIconsCacheDir: join(userDataDir, 'cache', 'plugins-icons')
   }
 }

@@ -19,6 +19,7 @@ import { rankRoutes } from '../features/rank'
 import { loginRoutes } from '../features/login'
 import { marketingRoutes } from '../features/marketing'
 import { mcpRoutes } from '../features/mcp'
+import { pluginsRoutes } from '../features/plugins'
 import { projectsRoutes } from '../features/projects'
 import { settingsRoutes } from '../features/settings'
 import { studioEditorRoutes } from '../features/studio-editor'
@@ -43,6 +44,7 @@ export const router = createRouter({
     ...devdocsRoutes,
     ...devpacksRoutes,
     ...mcpRoutes,
+    ...pluginsRoutes,
     ...projectsRoutes,
     ...logsRoutes,
     ...studioEditorRoutes,

@@ -52,7 +52,11 @@ const launchInput = {
     .array(z.string().min(1).max(64))
     .max(20)
     .optional()
-    .describe('新建时一起装载的其他项目；省略时带上项目的前置')
+    .describe('新建时一起装载的其他项目；省略时带上项目的前置'),
+  safeMode: z
+    .boolean()
+    .optional()
+    .describe('无插件安全启动：跳过全部插件附加包、MCDK 动态库、窗口覆盖与生命周期钩子')
 }
 
 type LaunchArgs = z.infer<z.ZodObject<typeof launchInput>>
@@ -64,7 +68,10 @@ async function inputFor(ctx: ToolContext, args: LaunchArgs): Promise<Result<Test
   if (args.saveId) {
     const save = saves.find((s) => s.id === args.saveId)
     return save
-      ? ok(relaunchInput(save))
+      ? ok({
+          ...relaunchInput(save),
+          ...(args.safeMode !== undefined ? { safeMode: args.safeMode } : {})
+        })
       : fail('invalid', '这个项目没有这个测试存档', { code: 'unknown_save' })
   }
   const detail = await ctx.call('projects:peek', { id: args.projectId })
@@ -82,7 +89,8 @@ async function inputFor(ctx: ToolContext, args: LaunchArgs): Promise<Result<Test
     },
     resetWorld: false,
     extraProjectIds: args.extraProjectIds ?? [...detail.value.testWith],
-    devpackPath: null
+    devpackPath: null,
+    ...(args.safeMode !== undefined ? { safeMode: args.safeMode } : {})
   })
 }
 

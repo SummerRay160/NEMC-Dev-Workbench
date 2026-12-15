@@ -51,6 +51,10 @@ async function saveAndLaunch(save: TestSaveView, form: TestForm): Promise<void> 
   if (await testing.saveAndLaunch(save.projectId, save.id, form)) editing.value = null
 }
 
+async function saveAndLaunchSafe(save: TestSaveView, form: TestForm): Promise<void> {
+  if (await testing.saveAndLaunchSafe(save.projectId, save.id, form)) editing.value = null
+}
+
 async function remove(): Promise<void> {
   if (removing.value && (await testing.remove(removing.value))) removing.value = null
 }
@@ -107,6 +111,7 @@ onMounted(testing.load)
             :busy="busy"
             :edit-disabled="editDisabledFor(group.id, group.known)"
             @enter="testing.enter"
+            @enter-safe="testing.enterSafe"
             @stop="testing.stop"
             @edit="editing = $event"
             @reload="testing.reload"
@@ -143,6 +148,7 @@ onMounted(testing.load)
       @close="editing = null"
       @save-only="saveOnly"
       @save-and-launch="saveAndLaunch"
+      @save-and-launch-safe="saveAndLaunchSafe"
     />
 
     <RemoveSaveDialog

@@ -1,12 +1,31 @@
 /** 开发包的 IPC 契约：检测与管理本机的开发版客户端；路径参数必须是最近一次扫描结果中的路径。 */
 import type {
+  DevPackCleanupPreview,
+  DevPackCleanupResult,
+  DevPackDownloadProgress,
   DevPacksOverview,
+  DevPackTrack,
   DevPackVerifyProgress,
   DevPackVerifyResult
 } from '../../dto/devpacks'
 
 export interface DevPacksContract {
   'devpacks:overview': { request: null; response: DevPacksOverview }
+  /** 强制刷新远端通道清单并更新概览。 */
+  'devpacks:check-updates': { request: null; response: DevPacksOverview }
+  /** 下载指定轨道版本到工作台下载目录；进度经 devpacks:download-progress 推送。 */
+  'devpacks:download': {
+    request: { version: string; track: DevPackTrack }
+    response: DevPackDownloadProgress
+  }
+  'devpacks:cancel-download': { request: null; response: null }
+  'devpacks:preview-cleanup': { request: null; response: DevPackCleanupPreview }
+  'devpacks:cleanup': { request: null; response: DevPackCleanupResult }
+  /** 删除工作台下载目录中的指定版本；只读来源拒绝删除。 */
+  'devpacks:delete-version': { request: { path: string }; response: DevPacksOverview }
+  'devpacks:choose-download-dir': { request: null; response: DevPacksOverview }
+  'devpacks:reset-download-dir': { request: null; response: DevPacksOverview }
+  'devpacks:open-download-dir': { request: null; response: null }
   /** 经系统对话框选择目录并加入设置。 */
   'devpacks:add-dir': { request: null; response: DevPacksOverview }
   'devpacks:remove-dir': { request: { path: string }; response: DevPacksOverview }
@@ -30,10 +49,22 @@ export interface DevPacksContract {
 
 export interface DevPacksEvents {
   'devpacks:verify-progress': DevPackVerifyProgress
+  'devpacks:download-progress': DevPackDownloadProgress
+  'devpacks:sizes-updated': Record<string, number>
+  'devpacks:changed': DevPacksOverview
 }
 
 export const DEVPACKS_CHANNELS = [
   'devpacks:overview',
+  'devpacks:check-updates',
+  'devpacks:download',
+  'devpacks:cancel-download',
+  'devpacks:preview-cleanup',
+  'devpacks:cleanup',
+  'devpacks:delete-version',
+  'devpacks:choose-download-dir',
+  'devpacks:reset-download-dir',
+  'devpacks:open-download-dir',
   'devpacks:add-dir',
   'devpacks:remove-dir',
   'devpacks:set-default',
@@ -47,5 +78,8 @@ export const DEVPACKS_CHANNELS = [
 ] as const satisfies readonly (keyof DevPacksContract)[]
 
 export const DEVPACKS_EVENT_CHANNELS = [
-  'devpacks:verify-progress'
+  'devpacks:verify-progress',
+  'devpacks:download-progress',
+  'devpacks:sizes-updated',
+  'devpacks:changed'
 ] as const satisfies readonly (keyof DevPacksEvents)[]

@@ -1,18 +1,33 @@
 /** 启动一次开发测试：收集包、写 MCDK 配置、按存档的隔离方式启动，并登记实例开始拉取日志。 */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type { TestLaunchInput } from '../../../../shared/dto/testing'
 import { pathExists } from '../../../infra/fs-probe'
 import type { JsonStore } from '../../../infra/json-store'
+import { modpcPort } from '../inspect'
 import { openLogWriter, type Registry } from '../logs'
 import { newSaveId } from '../testing.ids'
 import { laneOf, SHARED_SESSION, sessionOf } from '../testing.isolation'
 import { mcdkProjectOf, type TestingPaths } from '../testing.paths'
-import type { McdkCliPort, ProjectPacksPort, TestingDeps } from '../testing.ports'
+import type {
+  ContributedAuxPack,
+  McdkCliPort,
+  ProjectPacksPort,
+  TestingDeps
+} from '../testing.ports'
 import { nameTaken, putSave } from '../testing.records'
 import type { SavesFile, TestSave } from '../testing.schema'
 import { buildMcdkConfig, RUN_SETS } from './saves.config'
+import {
+  applyOptionsTxt,
+  applyWindowStyleOverride,
+  cleanupStaleRuntimePlugins,
+  recordLaunchLedger,
+  resolveContributions,
+  resolveMcdkPlugins,
+  restoreOptionsTxt
+} from './saves.plugins'
 
 export interface LaunchLocks {
   readonly saves: Set<string>
@@ -123,7 +138,13 @@ async function ignoreRuntime(projectDir: string): Promise<void> {
 
 async function writeConfig(
   save: TestSave,
-  input: Collected & { exe: string; options: Record<string, unknown> }
+  input: Collected & {
+    exe: string
+    options: Record<string, unknown>
+    auxPacks?: readonly ContributedAuxPack[]
+    configPlugins?: readonly Record<string, unknown>[]
+    windowStyle?: Record<string, unknown>
+  }
 ): Promise<string> {
   const project = mcdkProjectOf(input.main.dir)
   const file = join(project, 'configs', `${save.id}.json`)
@@ -134,17 +155,21 @@ async function writeConfig(
   return file
 }
 
-async function start(
-  ctx: LaunchCtx,
-  input: {
-    save: TestSave
-    collected: Collected
-    cli: McdkCliPort
-    config: string
-    hotReload: boolean
-    background: boolean
-  }
-): Promise<Result<null>> {
+interface StartInput {
+  readonly save: TestSave
+  readonly collected: Collected
+  readonly cli: McdkCliPort
+  readonly config: string
+  readonly devpackPath: string
+  readonly hotReload: boolean
+  readonly background: boolean
+  readonly env?: Readonly<Record<string, string>>
+  readonly debuggerPort: number | null
+  readonly injectedPlugins: readonly string[]
+  readonly dllPaths: readonly string[]
+}
+
+async function start(ctx: LaunchCtx, input: StartInput): Promise<Result<null>> {
   const { save, collected } = input
   const project = mcdkProjectOf(collected.main.dir)
   const session = sessionOf(save)
@@ -156,7 +181,8 @@ async function start(
     lane,
     sets: await setsFor(ctx.deps, save),
     hotReload: input.hotReload,
-    background: input.background
+    background: input.background,
+    ...(input.env ? { env: input.env } : {})
   })
   if (!isOk(run)) return run
   const startedAt = Date.now()
@@ -169,7 +195,14 @@ async function start(
     saveName: save.name,
     startedAt,
     target: { project, session },
-    writer: await openLogWriter(ctx.paths.logs(save.projectId, save.id), startedAt)
+    writer: await openLogWriter(ctx.paths.logs(save.projectId, save.id), startedAt),
+    devpackPath: input.devpackPath,
+    devpackVersion: save.devpackVersion,
+    isolation: save.isolation,
+    gamePid: run.value.gamePid ?? null,
+    debuggerPort: input.debuggerPort,
+    injectedPlugins: input.injectedPlugins,
+    dllPaths: input.dllPaths
   })
   return ok(null)
 }
@@ -191,6 +224,64 @@ function reserveLaunch(ctx: LaunchCtx, save: TestSave): Result<() => void> {
   })
 }
 
+interface PreparedLaunch {
+  readonly auxPacks: readonly ContributedAuxPack[]
+  readonly configPlugins: readonly Record<string, unknown>[]
+  readonly windowStyle: Record<string, unknown> | undefined
+  readonly env: Readonly<Record<string, string>> | undefined
+  readonly injectedPlugins: readonly string[]
+  readonly dllPaths: readonly string[]
+}
+
+async function preparePluginLaunch(
+  ctx: LaunchCtx,
+  input: {
+    readonly save: TestSave
+    readonly mcdkConfig: Record<string, unknown>
+    readonly devpackVersion: string
+    readonly safeMode?: boolean
+  }
+): Promise<Result<PreparedLaunch>> {
+  await cleanupStaleRuntimePlugins(ctx.paths, input.save)
+  const contribRes = await resolveContributions({
+    deps: ctx.deps,
+    save: input.save,
+    devpackVersion: input.devpackVersion,
+    safeMode: input.safeMode
+  })
+  if (!isOk(contribRes)) return contribRes
+  const contrib = contribRes.value
+  const pluginCfg = resolveMcdkPlugins(input.mcdkConfig, contrib.mcdkPlugins)
+  const windowStyle = applyWindowStyleOverride(
+    input.mcdkConfig,
+    contrib.windowStyle,
+    ctx.deps.mcdk.windowStyleOf
+  )
+  const optionsTxtMarker = await applyOptionsTxt({
+    paths: ctx.paths,
+    save: input.save,
+    overrides: contrib.optionsTxt,
+    logger: ctx.deps.logger
+  })
+  const injectedPlugins = await recordLaunchLedger({
+    paths: ctx.paths,
+    save: input.save,
+    contributions: contrib,
+    optionsTxtMarker
+  })
+  return ok({
+    auxPacks: contrib.packs,
+    configPlugins: pluginCfg.configPlugins,
+    windowStyle,
+    env:
+      pluginCfg.envPlugins.length > 0
+        ? { MCDEV_PLUGINS: pluginCfg.envPlugins.join(';') }
+        : undefined,
+    injectedPlugins,
+    dllPaths: pluginCfg.activeDllPaths
+  })
+}
+
 async function runReservedLaunch(
   ctx: LaunchCtx,
   chosen: TestSave,
@@ -209,10 +300,20 @@ async function runReservedLaunch(
     lastError: null
   }
   const options = await ctx.deps.mcdk.launch()
+  const prepared = await preparePluginLaunch(ctx, {
+    save,
+    mcdkConfig: options.config,
+    devpackVersion: command.value.version,
+    safeMode: input.safeMode
+  })
+  if (!isOk(prepared)) return prepared
   const config = await writeConfig(save, {
     ...collected.value,
     exe: command.value.exe,
-    options: options.config
+    options: options.config,
+    auxPacks: prepared.value.auxPacks,
+    configPlugins: prepared.value.configPlugins,
+    windowStyle: prepared.value.windowStyle
   })
   // 先记下存档再启动：启动后的任何失败都不会留下没有记录的存档目录与游戏
   await putSave(ctx.store, save)
@@ -221,15 +322,23 @@ async function runReservedLaunch(
     collected: collected.value,
     cli: cli.value,
     config,
+    devpackPath: dirname(command.value.exe),
     hotReload: options.hotReload,
-    background: options.background
+    background: options.background,
+    env: prepared.value.env,
+    debuggerPort: modpcPort(options.config),
+    injectedPlugins: prepared.value.injectedPlugins,
+    dllPaths: prepared.value.dllPaths
   })
   if (isOk(started)) return ok(save)
+  await restoreOptionsTxt(ctx.paths, save)
   ctx.deps.logger.warn('testing', `开发测试启动失败：${started.message}`)
+  const injected = prepared.value.injectedPlugins
   const lastError = {
     code: started.code ?? 'launch_failed',
     message: started.message,
-    ...(started.params ? { params: started.params } : {})
+    ...(started.params ? { params: started.params } : {}),
+    ...(injected.length > 0 ? { injectedPlugins: [...injected] } : {})
   }
   await putSave(ctx.store, { ...save, lastError })
   return started

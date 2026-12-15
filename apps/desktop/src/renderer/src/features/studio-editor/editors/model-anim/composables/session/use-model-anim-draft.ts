@@ -189,10 +189,13 @@ async function runApplyDraftAction(
 }
 
 function createDraftActions(opts: UseModelAnimDraftOptions, st: DraftActionState) {
-  const refreshDraft = async (): Promise<ModelAnimDraftComparison | null> => {
+  const refreshDraft = async (refreshOpts?: {
+    readonly skipFlush?: boolean
+  }): Promise<ModelAnimDraftComparison | null> => {
     st.loading.value = true
     try {
-      await opts.ctx.mountedAnim.flushSyncToMain()
+      if (refreshOpts?.skipFlush) opts.ctx.mountedAnim.cancelPendingSync()
+      else await opts.ctx.mountedAnim.flushSyncToMain()
       const res = await studioEditorApi.animDraftPreview(opts.tabId.value)
       if (res.kind !== 'ok') return null
       st.comparison.value = res.value
@@ -269,15 +272,18 @@ function bindDraftScopeLifecycle(
   opts: UseModelAnimDraftOptions,
   st: {
     readonly comparison: Ref<ModelAnimDraftComparison | null>
-    readonly refreshDraft: () => Promise<ModelAnimDraftComparison | null>
+    readonly refreshDraft: (refreshOpts?: {
+      readonly skipFlush?: boolean
+    }) => Promise<ModelAnimDraftComparison | null>
   },
   metaSync: ReturnType<typeof createMetaSyncScheduler>
 ): void {
   let unsubScope: (() => void) | null = null
   onMounted(() => {
     unsubScope = opts.session.onScopeChanged((ev) => {
+      if (ev.reason === 'reload') opts.ctx.mountedAnim.cancelPendingSync()
       if (ev.scope === 'draft' || ev.scope === 'sidecar' || ev.hasDraft !== undefined) {
-        void st.refreshDraft()
+        void st.refreshDraft({ skipFlush: ev.reason === 'reload' })
       }
       if (ev.scope === 'sidecar' || ev.scope === 'scene') {
         void reconcileMainMetaAndSidecar(opts, ev, metaSync)

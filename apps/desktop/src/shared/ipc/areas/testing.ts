@@ -45,7 +45,7 @@ interface SavesContract {
   /** 给存档的世界拍快照（游戏没在运行时）。 */
   'testing:snapshot': { request: { saveId: string }; response: null }
   /** 把测试世界写回项目的世界目录（世界类项目；游戏没在运行时）。 */
-  'testing:write-back': { request: { saveId: string }; response: null }
+  'testing:write-back': { request: { saveId: string; confirmMutating?: boolean }; response: null }
   /** 用快照替换存档的世界。 */
   'testing:restore': { request: { saveId: string; snapshotId: string }; response: null }
   /** 复制存档（连同世界）；suffix 为副本名称的后缀。 */

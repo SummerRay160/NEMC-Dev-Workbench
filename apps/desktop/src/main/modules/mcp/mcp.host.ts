@@ -19,14 +19,17 @@ import {
   runDiscoverTool,
   type HostedToolEntry
 } from './mcp.meta-tools'
+import { validateJsonSchema } from './mcp.plugins'
 import { describeIssues, descriptorOf, renderOutput, type McpTool, type ToolContext } from './tools'
 
 export interface ToolHostDeps {
   readonly tools: readonly McpTool[]
+  /** 动态工具提供器（例如插件系统动态注册的 MCP 工具）。 */
+  readonly dynamicTools?: () => readonly McpTool[]
   readonly permission: (tool: McpTool) => McpPermission
   /** 默认工具暴露模式（会话 URL 未传 ?mode= 时使用）；省略时按 full 兼容直出单测。 */
   readonly exposureMode?: () => McpExposureMode
-  /** 强制解禁权限开启时跳过主界面确认弹窗，直接执行未停用的工具。 */
+  /** 强制解禁权限开启时跳过主界面确认弹窗，直接执行未停用的工具（插件组除外）。 */
   readonly unrestricted?: () => boolean
   readonly approvals: Approvals
   /** 当前开发者账号：确认框显示它，确认期间切换了账号时不执行。 */
@@ -45,6 +48,8 @@ export interface ToolHost {
     client: McpClient | null
     session?: McpSessionState
   }): Promise<ToolResult | null>
+  /** 重新同步动态工具快照（插件启停或卸载后调用）。 */
+  refresh(): void
 }
 
 const DISABLED = '这个工具已在 NEMC Workbench 中停用。'
@@ -89,12 +94,18 @@ function recordCall(
   })
 }
 
+function shouldSkipApproval(deps: ToolHostDeps, tool: McpTool): boolean {
+  const perm = deps.permission(tool)
+  if (tool.group === 'plugins') return perm !== 'ask'
+  return Boolean(deps.unrestricted?.()) || perm !== 'ask'
+}
+
 async function approveToolCall(
   deps: ToolHostDeps,
   tool: McpTool,
   call: { readonly args: Record<string, unknown>; readonly client: McpClient | null }
 ): Promise<Answer> {
-  if (deps.unrestricted?.() || deps.permission(tool) !== 'ask') return 'allow'
+  if (shouldSkipApproval(deps, tool)) return 'allow'
   const before = await deps.identity()
   const answer = await deps.approvals.ask({
     tool: tool.name,
@@ -108,6 +119,19 @@ async function approveToolCall(
   return after?.platformKey === before?.platformKey ? 'allow' : 'accountChanged'
 }
 
+function validateToolArgs(
+  tool: McpTool,
+  rawArgs: unknown
+):
+  | { readonly ok: true; readonly data: Record<string, unknown> }
+  | { readonly ok: false; readonly message: string } {
+  if (tool.rawInputSchema) return validateJsonSchema(tool.rawInputSchema, rawArgs)
+  const parsed = tool.schema.safeParse(rawArgs ?? {})
+  return parsed.success
+    ? { ok: true, data: parsed.data }
+    : { ok: false, message: describeIssues(parsed.error) }
+}
+
 async function invokeTool(
   deps: ToolHostDeps,
   tool: McpTool,
@@ -116,9 +140,9 @@ async function invokeTool(
   if (deps.permission(tool) === 'deny') {
     return { outcome: 'disabled' as const, result: errorResult(DISABLED) }
   }
-  const parsed = tool.schema.safeParse(call.args ?? {})
-  if (!parsed.success) {
-    return { outcome: 'invalid' as const, result: errorResult(describeIssues(parsed.error)) }
+  const parsed = validateToolArgs(tool, call.args)
+  if (!parsed.ok) {
+    return { outcome: 'invalid' as const, result: errorResult(parsed.message) }
   }
   const answer = await approveToolCall(deps, tool, { args: parsed.data, client: call.client })
   if (answer !== 'allow') {
@@ -164,13 +188,28 @@ async function callViaMetaInvoke(
 }
 
 export function createToolHost(deps: ToolHostDeps): ToolHost {
-  const entries: readonly HostedToolEntry[] = deps.tools.map((tool) => ({
-    tool,
-    descriptor: descriptorOf(tool)
-  }))
-  const byName = new Map(entries.map((e) => [e.tool.name, e.tool]))
+  const builtinNames = new Set(deps.tools.map((t) => t.name))
+  let entries: readonly HostedToolEntry[] = []
+  let byName = new Map<string, McpTool>()
+
+  const rebuild = (): void => {
+    const next: HostedToolEntry[] = deps.tools.map((tool) => ({
+      tool,
+      descriptor: descriptorOf(tool)
+    }))
+    const seen = new Set(builtinNames)
+    for (const tool of deps.dynamicTools?.() ?? []) {
+      if (seen.has(tool.name)) continue
+      seen.add(tool.name)
+      next.push({ tool, descriptor: descriptorOf(tool) })
+    }
+    entries = next
+    byName = new Map(next.map((e) => [e.tool.name, e.tool]))
+  }
+  rebuild()
 
   return {
+    refresh: rebuild,
     list(session) {
       const exposure = parseSessionExposure(session?.query, deps.exposureMode?.() ?? 'full')
       const direct = entries

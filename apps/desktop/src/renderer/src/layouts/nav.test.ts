@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountFallback, navOwner } from './nav'
+import { accountFallback, isSidebarPluginActive, navOwner } from './nav'
 
 describe('navOwner', () => {
   it('子页面归属到侧栏入口', () => {
@@ -7,6 +7,33 @@ describe('navOwner', () => {
     expect(navOwner('analyticsItem')).toBe('analytics')
     expect(navOwner('support')).toBe('messages')
     expect(navOwner('home')).toBe('home')
+  })
+
+  it('插件侧栏页面不归属到内置 plugins 市场入口', () => {
+    expect(navOwner('pluginSidebarPage')).toBe('pluginSidebarPage')
+    expect(accountFallback('pluginSidebarPage')).toBeNull()
+  })
+})
+
+describe('isSidebarPluginActive', () => {
+  it('仅当路由名与 pluginId/viewId 完全匹配时高亮对应插件侧栏项', () => {
+    const itemA = { pluginId: 'alpha-plugin', viewId: 'main' }
+    const itemB = { pluginId: 'alpha-plugin', viewId: 'secondary' }
+    const itemC = { pluginId: 'beta-plugin', viewId: 'main' }
+    const activeRoute = {
+      name: 'pluginSidebarPage',
+      params: { pluginId: 'alpha-plugin', viewId: 'main' }
+    }
+
+    expect(isSidebarPluginActive(activeRoute, itemA)).toBe(true)
+    expect(isSidebarPluginActive(activeRoute, itemB)).toBe(false)
+    expect(isSidebarPluginActive(activeRoute, itemC)).toBe(false)
+    expect(
+      isSidebarPluginActive(
+        { name: 'plugins', params: { pluginId: 'alpha-plugin', viewId: 'main' } },
+        itemA
+      )
+    ).toBe(false)
   })
 })
 

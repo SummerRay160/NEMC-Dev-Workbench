@@ -263,7 +263,12 @@ export default {
   },
   domains: {
     jsonui: '界面编辑',
-    modelAnim: '模型与动作'
+    modelAnim: '模型与动作',
+    pluginContextProject: '项目：{id}',
+    pluginContextFile: '当前文件：{path}',
+    pluginContextNone: '未打开文件标签页',
+    pluginUnavailableTitle: '插件编辑域不可用',
+    pluginUnavailableDesc: '对应插件已禁用或视图尚未就绪，请检查插件状态后重试。'
   },
   dock: {
     leftRegion: '左侧停靠栏',

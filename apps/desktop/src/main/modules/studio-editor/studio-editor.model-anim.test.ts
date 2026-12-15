@@ -7,7 +7,13 @@ import { isOk, ok, type Result } from '@workbench/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileWatcherPort } from '../../infra/file-watcher'
 import type { EditorWindowsPort } from './studio-editor.ports'
-import { encodeBedrockAnimation, decodeBedrockAnimation } from '@workbench/mc-model-anim-engine'
+import {
+  decodeBedrockAnimation,
+  decodeBedrockGeo,
+  diagnosePoseKinematics,
+  encodeBedrockAnimation,
+  inferRigPhysicsMeta
+} from '@workbench/mc-model-anim-engine'
 import { encodeRgbaToPng } from './assets'
 import { studioEditorRoutes } from './studio-editor.ipc'
 import { createStudioEditorService } from './studio-editor.service'
@@ -1161,5 +1167,369 @@ describe('studio-editor preview rig, external readonly model & mounted animation
     const oversized = await service.openProject({ projectId: proj.id, filePath: hugeFile })
     expect(isOk(oversized)).toBe(false)
     if (!isOk(oversized)) expect(oversized.code).toBe('file_too_large')
+  })
+
+  it('25 骨自定义可弯折模型端到端回归：切挂载路径隔离、顶层字段保留、2-Bone 前臂 IK、root 公共祖先接地与 Bedrock 1.8.0 落盘合规', async () => {
+    const proj = makeProject()
+    const bendGeoPath = join(proj.rp, 'models', 'entity', 'bend_player_25.geo.json')
+    const bendGeoJson = JSON.stringify(
+      {
+        format_version: '1.12.0',
+        'minecraft:geometry': [
+          {
+            description: {
+              identifier: 'geometry.custom_bend_player',
+              texture_width: 64,
+              texture_height: 64
+            },
+            bones: [
+              { name: 'root', pivot: [0, 0, 0] },
+              { name: 'waist', parent: 'root', pivot: [0, 12, 0] },
+              {
+                name: 'body',
+                parent: 'waist',
+                pivot: [0, 12, 0],
+                cubes: [{ origin: [-4, 12, -2], size: [8, 12, 4], uv: [16, 16] }]
+              },
+              {
+                name: 'head',
+                parent: 'body',
+                pivot: [0, 24, 0],
+                cubes: [{ origin: [-4, 24, -4], size: [8, 8, 8], uv: [0, 0] }]
+              },
+              {
+                name: 'rightArm',
+                parent: 'body',
+                pivot: [-5, 22, 0],
+                cubes: [{ origin: [-8, 17, -2], size: [4, 7, 4], uv: [40, 16] }]
+              },
+              { name: 'rightElbow', parent: 'rightArm', pivot: [-5, 17, 0] },
+              {
+                name: 'rightForearm',
+                parent: 'rightArm',
+                pivot: [-5, 17, 0],
+                cubes: [{ origin: [-8, 11, -2], size: [4, 6, 4], uv: [40, 22] }]
+              },
+              { name: 'rightItem', parent: 'rightForearm', pivot: [-6, 12, -2] },
+              {
+                name: 'leftArm',
+                parent: 'body',
+                pivot: [5, 22, 0],
+                cubes: [{ origin: [4, 17, -2], size: [4, 7, 4], uv: [32, 48] }]
+              },
+              { name: 'leftElbow', parent: 'leftArm', pivot: [5, 17, 0] },
+              {
+                name: 'leftForearm',
+                parent: 'leftArm',
+                pivot: [5, 17, 0],
+                cubes: [{ origin: [4, 11, -2], size: [4, 6, 4], uv: [32, 54] }]
+              },
+              {
+                name: 'rightLeg',
+                parent: 'root',
+                pivot: [-2, 12, 0],
+                cubes: [{ origin: [-4, 6, -2], size: [4, 6, 4], uv: [0, 16] }]
+              },
+              {
+                name: 'rightShin',
+                parent: 'rightLeg',
+                pivot: [-2, 6, 0],
+                cubes: [{ origin: [-4, 0, -2], size: [4, 6, 4], uv: [0, 22] }]
+              },
+              {
+                name: 'leftLeg',
+                parent: 'root',
+                pivot: [2, 12, 0],
+                cubes: [{ origin: [0, 6, -2], size: [4, 6, 4], uv: [16, 48] }]
+              },
+              {
+                name: 'leftShin',
+                parent: 'leftLeg',
+                pivot: [2, 6, 0],
+                cubes: [{ origin: [0, 0, -2], size: [4, 6, 4], uv: [16, 54] }]
+              }
+            ]
+          }
+        ]
+      },
+      null,
+      2
+    )
+    writeFileSync(bendGeoPath, bendGeoJson)
+
+    const anim1Path = join(proj.rp, 'animations', 'anim_1.animation.json')
+    const anim1Original = JSON.stringify(
+      {
+        format_version: '1.8.0',
+        animations: {
+          'animation.hero.anim1': {
+            override_previous_animation: true,
+            animation_length: 0.5,
+            anim_time_update: 'query.anim_time + query.delta_time * v.a1',
+            bones: { head: { rotation: [5, 0, 0] } }
+          }
+        }
+      },
+      null,
+      2
+    )
+    writeFileSync(anim1Path, anim1Original)
+
+    const anim2Path = join(proj.rp, 'animations', 'anim_2.animation.json')
+    const anim2Original = `{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.hero.combo_slash": {
+      "loop": false,
+      "override_previous_animation": true,
+      "animation_length": 0.8,
+      "anim_time_update": "query.anim_time + query.delta_time * v.hitstop",
+      "blend_weight": 1,
+      "custom_combat_tag": "heavy_combo_1",
+      "bones": {
+        "root": {
+          "position": {
+            "0.0": [0, 1.5, 0]
+          }
+        },
+        "waist": {
+          "rotation": {
+            "0.0": [5, 0, 0]
+          }
+        },
+        "leftForearm": {
+          "rotation": {
+            "0.0": [-20, 0, 0]
+          }
+        },
+        "leftShin": {
+          "rotation": {
+            "0.0": [10, 0, 0]
+          }
+        },
+        "rightShin": {
+          "rotation": {
+            "0.0": [10, 0, 0]
+          }
+        }
+      }
+    }
+  }
+}
+`
+    writeFileSync(anim2Path, anim2Original)
+
+    const { service } = makeHarness(proj)
+    const ops = service.modelAnimAgentOps!
+
+    // 1. 先打开模型并挂载 anim_1，写入一份草稿；再复用同一标签页切换挂载 anim_2
+    const open1 = await ops.animOpen({
+      projectId: proj.id,
+      filePath: bendGeoPath,
+      animationPath: anim1Path
+    })
+    expect(isOk(open1)).toBe(true)
+    if (!isOk(open1)) return
+    const tabId = open1.value.tabId
+
+    await ops.animEditTimeline({
+      tabId,
+      target: 'draft',
+      steps: [
+        {
+          op: 'set_keyframe',
+          boneName: 'head',
+          channel: 'rotation',
+          timeSec: 0.2,
+          value: [15, 0, 0]
+        }
+      ]
+    })
+
+    const open2 = await ops.animOpen({
+      projectId: proj.id,
+      filePath: bendGeoPath,
+      animationPath: anim2Path
+    })
+    expect(isOk(open2)).toBe(true)
+    if (!isOk(open2)) return
+    expect(open2.value.tabId).toBe(tabId)
+    expect(open2.value.mountedAnimPath).toBe(anim2Path)
+
+    // 切换后旧草稿已清空，新草稿必然绑定 anim_2 而非 anim_1
+    const previewAfterSwitch = await ops.animDraftPreview(tabId)
+    expect(isOk(previewAfterSwitch) && previewAfterSwitch.value.hasDraft).toBe(false)
+
+    // 2. 检视返回顶层运行期字段，且 Auto-Rig 不把 rightElbow 误判为 weapon
+    const inspected = await ops.animInspect({ tabId, includeValidation: true })
+    expect(isOk(inspected)).toBe(true)
+    if (!isOk(inspected)) return
+    const clipMeta = inspected.value.clips[0] as Record<string, unknown>
+    expect(clipMeta['override']).toBe(true)
+    expect(clipMeta['animTimeUpdate']).toBe('query.anim_time + query.delta_time * v.hitstop')
+    expect(clipMeta['extraFields']).toEqual({ custom_combat_tag: 'heavy_combo_1' })
+    const elbowBone = inspected.value.bones.find((b) => b['name'] === 'rightElbow')
+    expect(elbowBone?.['role']).toBe('custom')
+    expect(
+      inspected.value.validation?.filter(
+        (v) =>
+          v.code === 'bedrock_6_bend_flattened' || v.code === 'bedrock_6_split_torso_unsupported'
+      )
+    ).toEqual([])
+
+    // 3. 2-Bone 右臂 IK（默认锁 body）+ groundFeet 应移动公共祖先 root 而非 waist
+    const poseRes = await ops.animPoseIk({
+      tabId,
+      target: 'draft',
+      timeSec: 0,
+      limbs: [{ chain: 'arm_r', targetWorld: [5, 22, -10] }],
+      groundFeet: true
+    })
+    expect(isOk(poseRes)).toBe(true)
+    if (!isOk(poseRes)) return
+    expect(poseRes.value.solvedBones).toContain('rightArm')
+    expect(poseRes.value.solvedBones).toContain('rightForearm')
+    expect(poseRes.value.solvedBones).not.toContain('body')
+    expect(poseRes.value.solvedBones).toContain('root')
+    expect(poseRes.value.solvedBones).not.toContain('waist')
+    expect(poseRes.value.pelvisDeltaY).toBeLessThan(-0.5)
+
+    // 验证草稿比对 mountedFilePath 已精确同步到 anim_2
+    const compare2 = await ops.animDraftPreview(tabId)
+    expect(isOk(compare2)).toBe(true)
+    if (!isOk(compare2)) return
+    expect(compare2.value.mountedFilePath).toBe(anim2Path)
+
+    // 验证接地后双脚最低点已贴近 y=0
+    const bendDoc = decodeBedrockGeo(bendGeoJson).document
+    const bendMeta = inferRigPhysicsMeta(bendDoc)
+    const draftClipAfterIk = decodeBedrockAnimation(compare2.value.draftAnimText!).animations[0]!
+    const diagAfterGround = diagnosePoseKinematics({
+      doc: bendDoc,
+      clip: draftClipAfterIk,
+      timeSec: 0,
+      rigMeta: bendMeta
+    })
+    expect(Math.abs(diagAfterGround.footMinY ?? 99)).toBeLessThan(0.05)
+
+    // 4. 写入 bezier、step、孤立 catmullrom、连续 catmullrom 与 set_clip_meta
+    const editRes = await ops.animEditTimeline({
+      tabId,
+      target: 'draft',
+      steps: [
+        {
+          op: 'set_keyframe',
+          boneName: 'leftArm',
+          channel: 'rotation',
+          timeSec: 0,
+          value: [0, 0, 0],
+          interpolation: 'bezier',
+          bezierOut: [0.05, 70]
+        },
+        {
+          op: 'set_keyframe',
+          boneName: 'leftArm',
+          channel: 'rotation',
+          timeSec: 0.4,
+          value: [85, 0, 0],
+          interpolation: 'bezier',
+          bezierIn: [-0.05, -5]
+        },
+        {
+          op: 'set_keyframe',
+          boneName: 'head',
+          channel: 'rotation',
+          timeSec: 0,
+          value: [0, 0, 0],
+          interpolation: 'step'
+        },
+        {
+          op: 'set_keyframe',
+          boneName: 'head',
+          channel: 'rotation',
+          timeSec: 0.3,
+          value: [30, 0, 0],
+          interpolation: 'linear'
+        },
+        {
+          op: 'set_keyframe',
+          boneName: 'waist',
+          channel: 'rotation',
+          timeSec: 0.2,
+          value: [15, 0, 0],
+          interpolation: 'catmullrom'
+        },
+        {
+          op: 'set_keyframe',
+          boneName: 'waist',
+          channel: 'rotation',
+          timeSec: 0.5,
+          value: [0, 0, 0],
+          interpolation: 'linear'
+        },
+        {
+          op: 'set_clip_meta',
+          extraFields: { reviewed_by_mcp: true }
+        }
+      ]
+    })
+    expect(isOk(editRes)).toBe(true)
+
+    // 5. 干跑校验：对真实 25 骨模型不应出现任何 bedrock_6 误报
+    const dryVal = await ops.animValidateSave({
+      tabId,
+      targetPlatform: 'bedrock',
+      confirmSave: false,
+      includeDraft: true
+    })
+    expect(isOk(dryVal)).toBe(true)
+    if (!isOk(dryVal)) return
+    expect(dryVal.value.readyToSave).toBe(true)
+    expect(dryVal.value.issues.filter((i) => i.code.startsWith('bedrock_6_'))).toEqual([])
+
+    // 6. 正式落盘并验证磁盘 JSON 100% 符合网易基岩版 1.8.0 规范
+    const saved = await ops.animValidateSave({
+      tabId,
+      targetPlatform: 'bedrock',
+      confirmSave: true,
+      includeDraft: true
+    })
+    expect(isOk(saved) && saved.value.saved).toBe(true)
+
+    // anim_1 必须毫发无损
+    expect(readFileSync(anim1Path, 'utf8')).toBe(anim1Original)
+
+    const diskText = readFileSync(anim2Path, 'utf8')
+    expect(diskText).not.toContain('"lerp_mode": "bezier"')
+    expect(diskText).not.toContain('"lerp_mode": "step"')
+    expect(diskText).not.toContain('bezier_right_value')
+    const diskJson = JSON.parse(diskText) as {
+      animations: { 'animation.hero.combo_slash': Record<string, unknown> }
+    }
+    const diskClip = diskJson.animations['animation.hero.combo_slash']
+    expect(diskClip['override_previous_animation']).toBe(true)
+    expect(diskClip['anim_time_update']).toBe('query.anim_time + query.delta_time * v.hitstop')
+    expect(diskClip['custom_combat_tag']).toBe('heavy_combo_1')
+    expect(diskClip['reviewed_by_mcp']).toBe(true)
+    const diskBones = diskClip['bones'] as Record<string, Record<string, Record<string, unknown>>>
+    for (const keptBone of [
+      'root',
+      'waist',
+      'rightArm',
+      'rightForearm',
+      'leftArm',
+      'leftForearm',
+      'leftShin',
+      'rightShin'
+    ]) {
+      expect(diskBones[keptBone]).toBeDefined()
+    }
+    expect(Object.keys(diskBones['leftArm']?.['rotation'] ?? {}).length).toBeGreaterThan(2)
+    expect(diskBones['head']?.['rotation']?.['0.3']).toEqual({
+      pre: [0, 0, 0],
+      post: [-30, 0, 0]
+    })
+    // 孤立 catmullrom 已降级为纯数组 linear
+    expect(Array.isArray(diskBones['waist']?.['rotation']?.['0.2'])).toBe(true)
   })
 })

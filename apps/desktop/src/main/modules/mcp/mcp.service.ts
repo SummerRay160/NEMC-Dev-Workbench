@@ -23,7 +23,7 @@ import {
 import { buildScopedMcpUrl } from './mcp.exposure'
 import { choicesOf, isRestricted, toolViewOf } from './mcp.permissions'
 import type { McpDeps } from './mcp.ports'
-import { MCP_TOOLS } from './tools'
+import type { McpTool } from './tools'
 
 interface McpConnectionOptions {
   readonly mode?: McpExposureMode
@@ -46,6 +46,8 @@ export interface McpService {
     permission: McpPermission
   ): Promise<Result<readonly McpToolView[]>>
   resetPermissions(): Promise<readonly McpToolView[]>
+  /** 插件列表或状态变化后刷新动态 MCP 工具表并通知已连接客户端。 */
+  refreshTools(): void
   readonly agents: AgentsService
   readonly approvals: Pick<Approvals, 'pending' | 'answer'>
   /** 返回当前内存中的 MCP 访问令牌（仅主进程内部脱敏器使用）。 */
@@ -59,16 +61,19 @@ export interface McpService {
 }
 
 const toolViews = (ctx: McpCtx) =>
-  MCP_TOOLS.map((tool) =>
-    toolViewOf(tool, ctx.state.settings.permissions, ctx.state.settings.unrestricted)
-  )
+  ctx
+    .allTools()
+    .map((tool) =>
+      toolViewOf(tool, ctx.state.settings.permissions, ctx.state.settings.unrestricted)
+    )
 
 /** 关闭强制解禁时，把受限工具曾经设过的 allow 收回为默认权限。 */
 function clampPermissions(
-  saved: Readonly<Record<string, McpPermission>>
+  saved: Readonly<Record<string, McpPermission>>,
+  tools: readonly McpTool[]
 ): Record<string, McpPermission> {
   const next: Record<string, McpPermission> = { ...saved }
-  for (const tool of MCP_TOOLS) {
+  for (const tool of tools) {
     if (isRestricted(tool) && next[tool.name] === 'allow') delete next[tool.name]
   }
   return next
@@ -80,7 +85,8 @@ async function setPermission(
   permission: McpPermission
 ): Promise<Result<readonly McpToolView[]>> {
   const unrestricted = ctx.state.settings.unrestricted
-  const tools = names.map((name) => MCP_TOOLS.find((t) => t.name === name))
+  const available = ctx.allTools()
+  const tools = names.map((name) => available.find((t) => t.name === name))
   if (tools.some((t) => !t || !choicesOf(t, unrestricted).includes(permission))) {
     return fail('invalid', '工具不存在或不支持这个权限', { code: 'mcp_permission_invalid' })
   }
@@ -101,10 +107,11 @@ const createCliPrefsPort = (ctx: McpCtx) => ({
 })
 
 async function setUnrestrictedOp(ctx: McpCtx, unrestricted: boolean): Promise<McpOverview> {
+  const available = ctx.allTools()
   await saveSettings(ctx, (file) => ({
     ...file,
     unrestricted,
-    permissions: unrestricted ? file.permissions : clampPermissions(file.permissions)
+    permissions: unrestricted ? file.permissions : clampPermissions(file.permissions, available)
   }))
   if (unrestricted) ctx.approvals.clear()
   ctx.runtime.toolsChanged()
@@ -174,6 +181,11 @@ export function createMcpService(deps: McpDeps): McpService {
       await saveSettings(ctx, (file) => ({ ...file, permissions: {} }))
       ctx.runtime.toolsChanged()
       return toolViews(ctx)
+    },
+    refreshTools() {
+      ctx.host.refresh()
+      ctx.runtime.toolsChanged()
+      ctx.deps.publish('mcp:changed', overviewOf(ctx))
     },
     agents: createAgentsService({
       dirs: deps.dirs,

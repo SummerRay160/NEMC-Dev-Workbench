@@ -4,13 +4,14 @@ import { createMcpServer, MCP_PATH } from '@workbench/mcp-server'
 import type { McpCallView, McpOverview } from '../../../shared/dto/mcp'
 import { createApprovals, type Approvals } from './mcp.approval'
 import { parseSessionExposure } from './mcp.exposure'
-import { createToolHost } from './mcp.host'
+import { createToolHost, type ToolHost } from './mcp.host'
 import { instructionsForSession, mcpServerInfo } from './mcp.instructions'
 import { permissionOf } from './mcp.permissions'
+import { buildPluginMcpTools } from './mcp.plugins'
 import type { McpDeps } from './mcp.ports'
 import { createRuntime, type McpRuntime } from './mcp.runtime'
 import { emptyMcpFile, type McpFile } from './mcp.schema'
-import { MCP_TOOLS } from './tools'
+import { MCP_TOOLS, type McpTool } from './tools'
 
 const TOKEN_KEY = 'mcp.token'
 const APPROVAL_TIMEOUT_MS = 120_000
@@ -32,6 +33,8 @@ export interface McpCtx {
   readonly deps: McpDeps
   readonly state: McpState
   readonly approvals: Approvals
+  readonly host: ToolHost
+  readonly allTools: () => readonly McpTool[]
   readonly runtime: McpRuntime
   readonly stopPublish: () => void
   tokenPromise: Promise<string> | null
@@ -65,8 +68,11 @@ export function createMcpContext(deps: McpDeps): McpCtx {
     timeoutMs: APPROVAL_TIMEOUT_MS,
     limit: APPROVAL_LIMIT
   })
+  const builtinNames = new Set(MCP_TOOLS.map((t) => t.name))
+  const dynamicTools = () => buildPluginMcpTools(deps.plugins, builtinNames)
   const host = createToolHost({
     tools: MCP_TOOLS,
+    dynamicTools,
     permission: (tool) =>
       permissionOf(tool, state.settings.permissions, state.settings.unrestricted),
     exposureMode: () => state.settings.exposureMode,
@@ -97,6 +103,8 @@ export function createMcpContext(deps: McpDeps): McpCtx {
     deps,
     state,
     approvals,
+    host,
+    allTools: () => [...MCP_TOOLS, ...dynamicTools()],
     runtime,
     stopPublish: publisher.cancel,
     tokenPromise: null,

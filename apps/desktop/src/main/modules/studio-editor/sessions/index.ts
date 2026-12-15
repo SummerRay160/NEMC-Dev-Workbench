@@ -26,7 +26,12 @@ export {
   parseVirtualBuiltinVariant,
   virtualBuiltinPath
 } from './sessions.records'
-export { createAnimationFileOp, saveAnimationFileOp, syncMountedAnimOp } from './sessions.preview'
+export {
+  createAnimationFileOp,
+  normalizeBedrockAnimTextForDisk,
+  saveAnimationFileOp,
+  syncMountedAnimOp
+} from './sessions.preview'
 export {
   createSessionRegistry,
   isSessionDirty,

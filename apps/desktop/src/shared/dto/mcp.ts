@@ -9,7 +9,8 @@ export const MCP_TOOL_GROUPS = [
   'testing',
   'platform',
   'data',
-  'docs'
+  'docs',
+  'plugins'
 ] as const
 export type McpToolGroup = (typeof MCP_TOOL_GROUPS)[number]
 

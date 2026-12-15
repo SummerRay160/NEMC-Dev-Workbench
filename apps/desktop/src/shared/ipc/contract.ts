@@ -23,6 +23,7 @@ import type { DevPacksContract, DevPacksEvents } from './areas/devpacks'
 import type { ProjectsContract, ProjectsEvents } from './areas/projects'
 import type { ReviewContract, ReviewEvents } from './areas/review'
 import type { TestingContract, TestingEvents } from './areas/testing'
+import type { PluginsContract, PluginsEvents } from './areas/plugins'
 import type { ToolsContract, ToolsEvents } from './areas/tools'
 import type { UpdaterContract, UpdaterEvents } from './areas/updater'
 
@@ -53,7 +54,8 @@ interface IpcContract
     StudioEditorContract,
     AgentChatContract,
     McpContract,
-    UpdaterContract {}
+    UpdaterContract,
+    PluginsContract {}
 
 /** 主进程推送给渲染进程的事件。 */
 interface IpcEvents
@@ -69,7 +71,8 @@ interface IpcEvents
     StudioEditorEvents,
     AgentChatEvents,
     McpEvents,
-    UpdaterEvents {}
+    UpdaterEvents,
+    PluginsEvents {}
 
 export type IpcChannel = keyof IpcContract
 export type IpcRequest<C extends IpcChannel> = IpcContract[C]['request']

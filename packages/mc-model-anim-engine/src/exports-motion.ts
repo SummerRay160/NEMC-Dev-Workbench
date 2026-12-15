@@ -95,12 +95,17 @@ export type {
 } from './rig'
 
 export {
+  augmentDocWithDistalTips,
   clampEulerWithLimit,
   clampQuatBufferSwingTwist,
   clampRotationSwingTwist,
+  computeBoneDistalOffsetY,
   createFbikRigContext,
   createFbikWorkspace,
   decomposeSwingTwist,
+  fbikTipNameOf,
+  isVirtualDistalTipName,
+  needsVirtualDistalTip,
   solveFullBodyIk,
   solveSingleBoneAimIk,
   solveTwoBoneIk

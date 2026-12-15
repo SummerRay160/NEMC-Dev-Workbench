@@ -22,6 +22,7 @@ export interface MountedSyncTargetState {
   lastSyncedPath: string | null
   syncTimer: ReturnType<typeof setTimeout> | null
   pendingSyncTabId: string | null
+  mountSeq?: number
 }
 
 export interface MountedFullTargetState extends MountedSyncTargetState {
@@ -45,7 +46,7 @@ export interface MountedFullTargetState extends MountedSyncTargetState {
 
 const MAX_UNDO_HISTORY = 100
 
-function clearMountedSyncTimer(st: MountedSyncTargetState): void {
+export function clearMountedSyncTimer(st: MountedSyncTargetState): void {
   if (st.syncTimer) {
     clearTimeout(st.syncTimer)
     st.syncTimer = null
@@ -123,6 +124,7 @@ export function hydrateMountedSnapshot(
   formatVersion: string
 ): void {
   clearMountedSyncTimer(st)
+  st.mountSeq = (st.mountSeq ?? 0) + 1
   const decoded = decodeBedrockAnimation(snap.currentText)
   st.mountedKind.value = 'animation'
   st.targetFilePath.value = snap.filePath

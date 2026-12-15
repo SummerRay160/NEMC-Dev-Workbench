@@ -8,6 +8,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
+  Puzzle,
   RefreshCw,
   ScrollText,
   Sparkles,
@@ -19,6 +20,7 @@ import type { AccountView } from '../../../../shared/dto/accounts'
 import type { McpOverview } from '../../../../shared/dto/mcp'
 import type { Locale } from '../../../../shared/dto/settings'
 import type { ThemePreference } from '../../../../shared/theme'
+import type { RegisteredPluginCommand } from '../../stores/plugins.store'
 import type { PaletteItem } from './palette-types'
 
 type Translate = (key: string, params?: Record<string, unknown>) => string
@@ -41,6 +43,8 @@ export interface CommandContext {
   readonly mcp: McpOverview | null
   readonly toggleMcp: (enabled: boolean) => Promise<void>
   readonly checkUpdate: () => Promise<void>
+  readonly pluginCommands?: readonly RegisteredPluginCommand[]
+  readonly runPluginCommand?: (pluginId: string, commandId: string) => Promise<void>
 }
 
 const THEME_SPECS: readonly {
@@ -145,6 +149,22 @@ function buildAccountCommands(ctx: CommandContext): PaletteItem[] {
   return items
 }
 
+function buildPluginCommands(ctx: CommandContext): PaletteItem[] {
+  const list = ctx.pluginCommands ?? []
+  const run = ctx.runPluginCommand
+  return list.map((entry) => ({
+    id: `cmd:plugin:${entry.pluginId}:${entry.command.id}`,
+    group: 'commands',
+    title: entry.command.title,
+    subtitle: entry.pluginName,
+    badge: ctx.t('nav.plugins'),
+    icon: Puzzle,
+    keywords: ['plugin', '插件', entry.pluginId, entry.pluginName, entry.command.id],
+    recordRecent: true,
+    run: () => (run ? run(entry.pluginId, entry.command.id) : Promise.resolve())
+  }))
+}
+
 export function buildCommandItems(ctx: CommandContext): PaletteItem[] {
   const { t } = ctx
   const mcpEnabled = ctx.mcp?.enabled ?? false
@@ -198,6 +218,7 @@ export function buildCommandItems(ctx: CommandContext): PaletteItem[] {
     },
     ...buildThemeCommands(ctx),
     ...buildLocaleCommands(ctx),
-    ...buildAccountCommands(ctx)
+    ...buildAccountCommands(ctx),
+    ...buildPluginCommands(ctx)
   ]
 }

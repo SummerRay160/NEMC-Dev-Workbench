@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { utilityProcess, type UtilityProcess } from 'electron'
 import type { RenderSceneOptions, RenderSceneResult } from '@etrnex-studio/jsonui-engine'
 import type { Logger } from './logger'
+import { filterWorkerEnv } from './worker-env'
 
 export interface EditorWorkerHost {
   renderScene(options: RenderSceneOptions): Promise<RenderSceneResult>
@@ -38,17 +39,6 @@ interface WorkerHostState {
 const REQUEST_TIMEOUT_MS = 12_000
 const DEFAULT_IDLE_TERMINATE_MS = 30_000
 const MAX_PENDING = 64
-const SENSITIVE_ENV_KEY =
-  /^(?:NEMC_MCP_TOKEN|MCWB_MCP_TOKEN)$|(?:^|_)(?:TOKEN|SECRET|PASSWORD|API_KEY|COOKIE|CREDENTIAL|PRIVATE_KEY)(?:$|_)/i
-
-function filterWorkerEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const filtered: Record<string, string> = {}
-  for (const [key, value] of Object.entries(source)) {
-    if (typeof value !== 'string' || SENSITIVE_ENV_KEY.test(key)) continue
-    filtered[key] = value
-  }
-  return filtered
-}
 
 function safeKill(proc: UtilityProcess): void {
   try {

@@ -143,6 +143,7 @@ export interface AnimPoseIkInput {
     readonly blend?: number
   }[]
   readonly groundFeet?: boolean
+  readonly lockTorso?: boolean
   readonly mirror?: 'left_to_right' | 'right_to_left' | 'swap'
   readonly resetLocal?: 'all' | 'upper_body' | 'lower_body' | 'limbs'
   readonly interpolation?: 'linear' | 'catmullrom' | 'step' | 'bezier'
@@ -237,6 +238,12 @@ export interface AnimEditTimelineStep {
   readonly effectPreEffectScript?: string
   readonly clipLengthSec?: number
   readonly loopMode?: 'loop' | 'once' | 'hold_on_last_frame'
+  readonly overridePreviousAnimation?: boolean
+  readonly animTimeUpdate?: string
+  readonly blendWeight?: string
+  readonly startDelay?: string
+  readonly loopDelay?: string
+  readonly extraFields?: Readonly<Record<string, unknown>>
 }
 
 export interface AnimEditTimelineInput {

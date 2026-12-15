@@ -7,6 +7,7 @@ import {
   lineIndent,
   memberValue,
   parseJsonc,
+  removeObjectMember,
   rootStart,
   skip,
   type TextEdit,
@@ -14,59 +15,134 @@ import {
 } from '@workbench/shared/jsonc'
 import { deepJsonEqual } from './bedrock-geo-span'
 
-function patchObjectEntry(
-  text: string,
-  objSpan: ValueSpan,
-  entry: { readonly key: string; readonly value: unknown; readonly edits: TextEdit[] }
+const MOLANG_SCALAR_HEADER_KEYS = new Set([
+  'anim_time_update',
+  'blend_weight',
+  'start_delay',
+  'loop_delay'
+])
+
+interface ObjectPatchOptions {
+  readonly baseIndent: string
+  readonly isClipLevel?: boolean
+}
+
+function shouldKeepOmittedClipKey(key: string, oldVal: unknown): boolean {
+  return (
+    (key === 'loop' && oldVal === false) ||
+    (key === 'override_previous_animation' && oldVal === false)
+  )
+}
+
+function isEquivalentHeaderValue(key: string, oldVal: unknown, newVal: unknown): boolean {
+  if (
+    MOLANG_SCALAR_HEADER_KEYS.has(key) &&
+    (typeof oldVal === 'number' || typeof oldVal === 'string') &&
+    (typeof newVal === 'number' || typeof newVal === 'string')
+  ) {
+    return String(oldVal) === String(newVal)
+  }
+  return deepJsonEqual(oldVal, newVal)
+}
+
+function removeDeletedKeys(
+  objText: string,
+  newObj: Readonly<Record<string, unknown>>,
+  isClipLevel: boolean
+): string | null {
+  let cur = objText
+  const parsed = asObject(parseJsonc(cur))
+  if (!parsed) return null
+  for (const [key, oldVal] of Object.entries(parsed)) {
+    if (Object.prototype.hasOwnProperty.call(newObj, key)) continue
+    if (isClipLevel && shouldKeepOmittedClipKey(key, oldVal)) continue
+    const rem = removeObjectMember(cur, 0, key)
+    if (!rem) return null
+    cur = applyEdits(cur, rem)
+  }
+  return cur
+}
+
+function patchObjectValueText(
+  cur: string,
+  entry: {
+    readonly key: string
+    readonly value: unknown
+    readonly isClipLevel: boolean
+    readonly fallbackIndent: string
+    readonly edits: TextEdit[]
+  }
 ): boolean {
-  const existing = memberValue(text, objSpan.start, entry.key)
+  const existing = memberValue(cur, 0, entry.key)
   if (!existing) return false
-  const oldVal = parseJsonc(text.slice(existing.start, existing.end))
-  if (!deepJsonEqual(oldVal, entry.value)) {
+  const valIndent = existing.indent || entry.fallbackIndent
+  const oldSlice = cur.slice(existing.start, existing.end)
+  const oldVal = parseJsonc(oldSlice)
+  if (entry.isClipLevel && entry.key === 'bones') {
+    const newBones = asObject(entry.value)
+    if (newBones && cur[existing.start] === '{') {
+      const patchedBones = patchObjectTextInPlace(oldSlice, newBones, {
+        baseIndent: valIndent
+      })
+      if (patchedBones !== oldSlice) {
+        entry.edits.push({ start: existing.start, end: existing.end, text: patchedBones })
+      }
+      return true
+    }
+  }
+  const unchanged = entry.isClipLevel
+    ? isEquivalentHeaderValue(entry.key, oldVal, entry.value)
+    : deepJsonEqual(oldVal, entry.value)
+  if (!unchanged) {
     entry.edits.push({
       start: existing.start,
       end: existing.end,
-      text: format(entry.value, existing.indent)
+      text: format(entry.value, valIndent)
     })
   }
   return true
 }
 
-function patchBonesObject(
-  text: string,
-  bonesSpan: ValueSpan,
-  newBones: Readonly<Record<string, unknown>>
-): TextEdit[] | null {
-  if (text[bonesSpan.start] !== '{') return null
-  const oldBones = asObject(parseJsonc(text.slice(bonesSpan.start, bonesSpan.end)))
-  if (!oldBones) return null
-  const removed = Object.keys(oldBones).filter(
-    (k) => !Object.prototype.hasOwnProperty.call(newBones, k)
-  )
-  if (removed.length > 0) {
-    return [
-      { start: bonesSpan.start, end: bonesSpan.end, text: format(newBones, bonesSpan.indent) }
-    ]
-  }
+function patchObjectTextInPlace(
+  objText: string,
+  newObj: Readonly<Record<string, unknown>>,
+  opts: ObjectPatchOptions
+): string {
+  if (objText[0] !== '{') return format(newObj, opts.baseIndent)
+  const isClipLevel = Boolean(opts.isClipLevel)
+  const afterRemovals = removeDeletedKeys(objText, newObj, isClipLevel)
+  if (afterRemovals === null) return format(newObj, opts.baseIndent)
   const edits: TextEdit[] = []
   const missing: string[] = []
-  const first = skip(text, bonesSpan.start + 1)
-  const entryIndent = text[first] === '"' ? lineIndent(text, first) : `${bonesSpan.indent}  `
-  for (const [key, value] of Object.entries(newBones)) {
-    if (!patchObjectEntry(text, bonesSpan, { key, value, edits })) {
+  const first = skip(afterRemovals, 1)
+  const hasNewlineBeforeFirst = afterRemovals.lastIndexOf('\n', first) >= 0
+  const entryIndent =
+    afterRemovals[first] === '"' && hasNewlineBeforeFirst
+      ? lineIndent(afterRemovals, first)
+      : `${opts.baseIndent}  `
+  for (const [key, value] of Object.entries(newObj)) {
+    if (
+      !patchObjectValueText(afterRemovals, {
+        key,
+        value,
+        isClipLevel,
+        fallbackIndent: entryIndent,
+        edits
+      })
+    ) {
       missing.push(`${JSON.stringify(key)}: ${format(value, entryIndent)}`)
     }
   }
   if (missing.length > 0) {
-    const last = lastBefore(text, bonesSpan.end - 1)
-    const comma = text[last] === ',' || text[last] === '{' ? '' : ','
+    const last = lastBefore(afterRemovals, afterRemovals.length - 1)
+    const comma = afterRemovals[last] === ',' || afterRemovals[last] === '{' ? '' : ','
     edits.push({
       start: last + 1,
       end: last + 1,
-      text: `${comma}\n${entryIndent}${missing.join(`,\n${entryIndent}`)}\n${bonesSpan.indent}`
+      text: `${comma}\n${entryIndent}${missing.join(`,\n${entryIndent}`)}\n${opts.baseIndent}`
     })
   }
-  return edits
+  return edits.length > 0 ? applyEdits(afterRemovals, edits) : afterRemovals
 }
 
 function patchSingleClip(
@@ -85,20 +161,14 @@ function patchSingleClip(
       missingLine: `${JSON.stringify(entry.clipName)}: ${format(entry.clipData, entry.clipIndent)}`
     }
   }
-  const oldClip = asObject(parseJsonc(text.slice(clipSpan.start, clipSpan.end)))
-  if (deepJsonEqual(oldClip, entry.clipData)) return { edits: [] }
-  const bonesSpan = memberValue(text, clipSpan.start, 'bones')
-  const newBones = asObject(entry.clipData['bones'])
-  const oldWithoutBones = oldClip ? { ...oldClip, bones: undefined } : null
-  const newWithoutBones = { ...entry.clipData, bones: undefined }
-  if (bonesSpan && newBones && deepJsonEqual(oldWithoutBones, newWithoutBones)) {
-    const boneEdits = patchBonesObject(text, bonesSpan, newBones)
-    if (boneEdits) return { edits: boneEdits }
-  }
+  const origClipText = text.slice(clipSpan.start, clipSpan.end)
+  const patchedClipText = patchObjectTextInPlace(origClipText, entry.clipData, {
+    baseIndent: clipSpan.indent,
+    isClipLevel: true
+  })
+  if (patchedClipText === origClipText) return { edits: [] }
   return {
-    edits: [
-      { start: clipSpan.start, end: clipSpan.end, text: format(entry.clipData, clipSpan.indent) }
-    ]
+    edits: [{ start: clipSpan.start, end: clipSpan.end, text: patchedClipText }]
   }
 }
 
@@ -118,7 +188,7 @@ function appendMissingClipsEdit(
   }
 }
 
-/** 按 animations.<clipName>.bones.<boneName> 原位写回变更通道，失败返回 null 触发回退。 */
+/** 按 animations.<clipName> 逐字段与 bones.<boneName> 原位写回，保留注释、未知顶层字段与未改动骨骼。 */
 export function patchBedrockAnimationJsonc(
   rawText: string,
   animationsMap: Readonly<Record<string, Readonly<Record<string, unknown>>>>

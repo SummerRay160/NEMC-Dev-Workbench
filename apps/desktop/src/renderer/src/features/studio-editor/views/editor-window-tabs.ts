@@ -1,13 +1,17 @@
 /** 编辑器窗口标签与宿主辅助：Agent 宽度持久化、WebGL 宿主管理、后台草稿快照渲染与窗口操作构建。 */
 import { inferRigPhysicsMeta, type RigSidecarDocument } from '@workbench/mc-model-anim-engine'
-import { onBeforeUnmount, provide, watch, type Ref } from 'vue'
+import { onBeforeUnmount, provide, ref, watch, type Ref } from 'vue'
 import { crc32 } from '@workbench/shared'
 import type {
   EditorTabSummary,
   ModelAnimDraftComparison
 } from '../../../../../shared/dto/studio-editor'
 import type { useRequest } from '../../../composables/use-request'
-import type { EditorAgentCanvasSnapshot } from '../agent'
+import type {
+  AgentChatPanelHandle,
+  EditorAgentAttachment,
+  EditorAgentCanvasSnapshot
+} from '../agent'
 import type { CreateAssetTemplateItem } from '../components/create-asset-templates'
 import type { EditorDomainId } from '../components/EditorDomainBar.vue'
 import {
@@ -26,11 +30,11 @@ import { renderPoseSnapshotDataUrl } from '../editors/model-anim/rendering/conta
 import { studioEditorApi } from '../studio-editor-api'
 
 const AGENT_WIDTH_KEY = 'nw.studioEditor.agentWidth'
-export const DEFAULT_AGENT_WIDTH = 400
-export const MIN_AGENT_WIDTH = 300
-export const MAX_AGENT_WIDTH = 720
+const DEFAULT_AGENT_WIDTH = 400
+const MIN_AGENT_WIDTH = 300
+const MAX_AGENT_WIDTH = 720
 
-export function loadAgentWidth(): number {
+function loadAgentWidth(): number {
   try {
     const n = Number(localStorage.getItem(AGENT_WIDTH_KEY))
     if (Number.isFinite(n) && n >= MIN_AGENT_WIDTH && n <= MAX_AGENT_WIDTH) return n
@@ -40,11 +44,59 @@ export function loadAgentWidth(): number {
   return DEFAULT_AGENT_WIDTH
 }
 
-export function saveAgentWidth(width: number): void {
+function saveAgentWidth(width: number): void {
   try {
     localStorage.setItem(AGENT_WIDTH_KEY, String(width))
   } catch {
     // 忽略存储异常
+  }
+}
+
+export function useWindowAgentPanelState() {
+  const agentOpen = ref(false)
+  const agentMounted = ref(false)
+  const agentWidth = ref(loadAgentWidth())
+  const agentPanelRef = ref<AgentChatPanelHandle | null>(null)
+  let pendingAgentSend: { readonly att: EditorAgentAttachment; readonly draft?: string } | null =
+    null
+
+  watch(agentPanelRef, (panel) => {
+    if (!panel || !pendingAgentSend) return
+    const next = pendingAgentSend
+    pendingAgentSend = null
+    panel.receiveAttachment(next.att, next.draft)
+  })
+
+  return {
+    agentOpen,
+    agentMounted,
+    agentWidth,
+    agentPanelRef,
+    toggleAgent(): void {
+      if (!agentOpen.value) agentMounted.value = true
+      agentOpen.value = !agentOpen.value
+    },
+    onAgentResize(delta: number): void {
+      const upper = Math.min(
+        MAX_AGENT_WIDTH,
+        Math.max(MIN_AGENT_WIDTH, Math.floor(window.innerWidth * 0.62))
+      )
+      const next = Math.min(upper, Math.max(MIN_AGENT_WIDTH, agentWidth.value - delta))
+      agentWidth.value = next
+      saveAgentWidth(next)
+    },
+    resetAgentWidth(): void {
+      agentWidth.value = DEFAULT_AGENT_WIDTH
+      saveAgentWidth(DEFAULT_AGENT_WIDTH)
+    },
+    handleSendToAgent(attachment: EditorAgentAttachment, draft?: string): void {
+      if (!agentOpen.value) {
+        agentMounted.value = true
+        agentOpen.value = true
+      }
+      if (agentPanelRef.value) agentPanelRef.value.receiveAttachment(attachment, draft)
+      else pendingAgentSend = { att: attachment, draft }
+    }
   }
 }
 

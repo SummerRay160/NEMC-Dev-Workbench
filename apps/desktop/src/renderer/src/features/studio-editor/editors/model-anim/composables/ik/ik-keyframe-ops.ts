@@ -1,5 +1,6 @@
 /** IK 拖拽关键帧写入、旋转增量解算与欧拉连续解缠纯辅助。 */
 import {
+  computeBoneDistalOffsetY,
   eulerFromQuat,
   quatFromEuler,
   quatMultiply,
@@ -11,8 +12,6 @@ import {
   vec3Sub,
   type AnimationClip,
   type BoneChannel,
-  type BoneGroupNode,
-  type CubeNode,
   type EulerOrder,
   type FkBoneTransform,
   type Keyframe,
@@ -43,15 +42,6 @@ const quatConj = (q: Vec4): Vec4 => [-q[0], -q[1], -q[2], q[3]]
 function wrapDeg180(deg: number): number {
   const w = ((((deg + 180) % 360) + 360) % 360) - 180
   return w === -180 && deg > 0 ? 180 : w
-}
-
-export function computeBoneDistalOffsetY(doc: SceneDocument, node: BoneGroupNode): number {
-  let minY = Infinity
-  for (const cid of node.children) {
-    const child = doc.nodes[cid] as CubeNode | undefined
-    if (child?.kind === 'cube') minY = Math.min(minY, child.from[1], child.to[1])
-  }
-  return Number.isFinite(minY) && minY < node.origin[1] - 0.5 ? minY - node.origin[1] : -6
 }
 
 /** 计算链末端世界位置：若末端骨无独立子节点则沿子方块下界推算肢体远端。 */

@@ -29,6 +29,7 @@ import developer from './webapp/developer.zh-CN'
 import incentive from './webapp/incentive.zh-CN'
 import errorCodes from './errors.zh-CN'
 import palette from './palette.zh-CN'
+import plugins from './plugins.zh-CN'
 import studioEditor from './studio-editor.zh-CN'
 
 const zhCN = {
@@ -41,6 +42,7 @@ const zhCN = {
       works: '作品管理',
       data: '数据与收益',
       tools: '工具',
+      plugins: '扩展页面',
       account: '账号'
     },
     webTag: '网页端',
@@ -56,6 +58,7 @@ const zhCN = {
     devdocs: '开发文档',
     devpacks: '开发包',
     mcp: 'Agent 工具',
+    plugins: '插件',
     messages: '系统消息',
     settings: '设置',
     accounts: '账号管理',
@@ -87,12 +90,16 @@ const zhCN = {
       restricted: '账号受限'
     },
     quitConfirm: {
-      title: '仍有开发测试在运行',
+      title: '仍有任务在运行',
       message: '当前有 {n} 个开发测试正在运行。',
+      pluginMessage: '当前有 {n} 个插件长任务正在运行。',
+      bothMessage: '当前有 {tests} 个开发测试与 {tasks} 个插件长任务正在运行。',
       detail:
-        '可以先停止测试再退出，也可以直接退出（游戏进程会继续运行，下次打开工作台时会自动接回）。',
+        '可以先停止测试与插件任务再退出，也可以直接退出（游戏进程会继续运行，下次打开工作台时会自动接回）。',
+      pluginDetail: '可以先停止插件任务与托管进程再退出，也可以直接退出。',
       quitAnyway: '直接退出',
-      stopAndQuit: '停止测试并退出'
+      stopAndQuit: '停止测试并退出',
+      stopTasksAndQuit: '停止任务并退出'
     }
   },
   session: {
@@ -347,6 +354,7 @@ const zhCN = {
     codes: errorCodes
   },
   palette,
+  plugins,
   studioEditor,
   common: {
     close: '关闭',

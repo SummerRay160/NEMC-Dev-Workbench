@@ -310,6 +310,8 @@ export interface StudioEditorService {
   rigMetaSave(input: RigMetaSaveInput): Promise<Result<RigMetaSaveResult>>
   exportBendGeo(input: BendGeoExportInput): Promise<Result<BendGeoExportResult>>
   readonly modelAnimAgentOps?: StudioEditorModelAnimAgentOps
+  /** 插件列表或状态变化后向已打开的编辑器窗口推送最新插件插槽状态。 */
+  refreshPluginSlots(): Promise<void>
   sendToWindow(windowId: string, channel: string, payload: unknown): boolean
   dispose(): void
 }

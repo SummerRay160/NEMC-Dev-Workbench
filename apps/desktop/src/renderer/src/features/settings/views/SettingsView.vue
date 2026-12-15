@@ -12,6 +12,7 @@ import LibraryCard from '../components/LibraryCard.vue'
 import McdkCard from '../components/McdkCard.vue'
 import TracyCard from '../components/TracyCard.vue'
 import PythonEnvCard from '../components/PythonEnvCard.vue'
+import DevPacksCard from '../components/DevPacksCard.vue'
 import McdkOptionsCard from '../components/mcdk-options/McdkOptionsCard.vue'
 import StorageCard from '../components/StorageCard.vue'
 import GithubCard from '../components/GithubCard.vue'
@@ -48,6 +49,7 @@ const tab = computed({
         <McdkOptionsCard />
         <TracyCard />
         <PythonEnvCard />
+        <DevPacksCard />
       </div>
       <div v-else-if="tab === 'vcs'" key="vcs" class="general">
         <GitCard />

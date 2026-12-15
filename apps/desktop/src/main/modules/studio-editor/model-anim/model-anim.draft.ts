@@ -13,6 +13,7 @@ import {
   broadcastAllWindows,
   emitSceneChanged,
   isSessionDirty,
+  normalizePathKey,
   type EditorRuntimeContext,
   type EditorSession
 } from '../sessions'
@@ -56,23 +57,42 @@ interface AnimWriteOpts {
   readonly notes?: string
 }
 
+function isSameMountedPath(a: string | null, b: string | null): boolean {
+  if (!a || !b) return a === b
+  return normalizePathKey(a) === normalizePathKey(b)
+}
+
+function isSameDraftTarget(existing: ModelAnimDraftPayload, opts: AnimWriteOpts): boolean {
+  if (existing.targetSource !== opts.targetSource) return false
+  if (opts.targetSource !== 'mounted_anim') return true
+  return isSameMountedPath(existing.mountedFilePath, opts.mountedFilePath)
+}
+
+function hasMountedTargetMismatch(draft: ModelAnimDraftPayload, session: EditorSession): boolean {
+  if (draft.targetSource !== 'mounted_anim') return false
+  return (
+    !session.mountedAnim || !isSameMountedPath(draft.mountedFilePath, session.mountedAnim.filePath)
+  )
+}
+
 function resolveDraftBase(
   existing: ModelAnimDraftPayload | null,
   session: EditorSession,
   opts: AnimWriteOpts
 ) {
-  const baseAnimText = existing ? existing.baseAnimText : opts.liveAnimText
-  const baseSidecarJson = existing ? existing.baseSidecarJson : (session.sidecarCurrentText ?? null)
-  const fallbackSidecar = existing ? existing.draftSidecarJson : baseSidecarJson
+  const reusable = existing && isSameDraftTarget(existing, opts) ? existing : null
+  const baseAnimText = reusable ? reusable.baseAnimText : opts.liveAnimText
+  const baseSidecarJson = reusable ? reusable.baseSidecarJson : (session.sidecarCurrentText ?? null)
+  const fallbackSidecar = reusable ? reusable.draftSidecarJson : baseSidecarJson
   const draftSidecarJson =
     opts.nextSidecarJson !== undefined ? opts.nextSidecarJson : fallbackSidecar
-  return { baseAnimText, baseSidecarJson, draftSidecarJson }
+  return { reusable, baseAnimText, baseSidecarJson, draftSidecarJson }
 }
 
 function upsertDraftEdit(ctx: EditorRuntimeContext, session: EditorSession, opts: AnimWriteOpts) {
   const rt = ensureModelAnimRuntime(session)
   const existing = rt.draft
-  const { baseAnimText, baseSidecarJson, draftSidecarJson } = resolveDraftBase(
+  const { reusable, baseAnimText, baseSidecarJson, draftSidecarJson } = resolveDraftBase(
     existing,
     session,
     opts
@@ -80,7 +100,7 @@ function upsertDraftEdit(ctx: EditorRuntimeContext, session: EditorSession, opts
   const draftAnimText =
     opts.targetSource === 'sidecar_only'
       ? null
-      : (opts.nextAnimText ?? existing?.draftAnimText ?? null)
+      : (opts.nextAnimText ?? reusable?.draftAnimText ?? null)
   const { summary } = computeModelAnimDraftDiff({
     baseAnimText,
     draftAnimText,
@@ -89,9 +109,9 @@ function upsertDraftEdit(ctx: EditorRuntimeContext, session: EditorSession, opts
     notes: opts.notes
   })
   const payload: ModelAnimDraftPayload = {
-    draftId: existing?.draftId ?? `anim_dr_${randomBytes(4).toString('hex')}`,
-    createdAt: existing?.createdAt ?? Date.now(),
-    label: existing?.label ?? opts.label,
+    draftId: reusable?.draftId ?? `anim_dr_${randomBytes(4).toString('hex')}`,
+    createdAt: reusable?.createdAt ?? Date.now(),
+    label: reusable?.label ?? opts.label,
     targetSource: opts.targetSource,
     mountedFilePath: opts.mountedFilePath,
     baseAnimText,
@@ -150,6 +170,15 @@ const EMPTY_COMPARISON = {
   diffs: []
 } as const
 
+function resolveLiveAnimForDraft(
+  draft: ModelAnimDraftPayload,
+  session: EditorSession
+): string | null {
+  if (draft.targetSource === 'sidecar_only') return null
+  if (draft.targetSource === 'mounted_anim') return session.mountedAnim?.currentText ?? ''
+  return session.currentText
+}
+
 /** 查询当前 model_anim 会话草稿与实时画布的逐骨骼差异对照。 */
 export function animDraftPreviewOp(session: EditorSession): Result<ModelAnimDraftComparison> {
   if (session.kind !== 'model_anim') {
@@ -159,13 +188,9 @@ export function animDraftPreviewOp(session: EditorSession): Result<ModelAnimDraf
   }
   const draft = session.modelAnimRuntime?.draft ?? null
   if (!draft) return ok({ tabId: session.tabId, ...EMPTY_COMPARISON })
-  const liveAnim =
-    draft.targetSource === 'sidecar_only'
-      ? null
-      : draft.targetSource === 'mounted_anim'
-        ? (session.mountedAnim?.currentText ?? '')
-        : session.currentText
+  const liveAnim = resolveLiveAnimForDraft(draft, session)
   const baseChanged =
+    hasMountedTargetMismatch(draft, session) ||
     draft.baseAnimText !== liveAnim ||
     (draft.baseSidecarJson ?? null) !== (session.sidecarCurrentText ?? null)
   const { summary, diffs } = computeModelAnimDraftDiff({
@@ -204,6 +229,11 @@ export async function animDraftApplyOp(
   const draft = rt.draft
   if (!draft) {
     return fail('invalid', '当前会话没有待应用的草稿提案', { code: 'editor_draft_not_found' })
+  }
+  if (hasMountedTargetMismatch(draft, session)) {
+    return fail('invalid', '草稿绑定的挂载动画路径已切换，禁止应用到不同目标文件，请先丢弃草稿', {
+      code: 'studio_anim_draft_target_mismatch'
+    })
   }
   if (preview.value.baseChanged && !input.overwrite) {
     return fail('invalid', '草稿创建后实时动画已变更，请确认 overwrite=true 覆盖或先丢弃草稿', {

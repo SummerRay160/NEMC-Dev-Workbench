@@ -4,7 +4,9 @@ import type {
   EditorSubmode,
   ProjectAssetPackKind,
   ProjectAssetSemanticKind,
-  StudioEditorKind
+  StudioEditorKind,
+  StudioEditorPluginDockSpec,
+  StudioEditorPluginDomainSpec
 } from './studio-editor.model-anim'
 
 export * from './studio-editor.jsonui'
@@ -69,6 +71,8 @@ export interface EditorWindowState {
   readonly assets: readonly ProjectUiAsset[]
   readonly projectFiles: readonly ProjectAssetEntry[]
   readonly peers: readonly EditorWindowPeer[]
+  readonly pluginDomains?: readonly StudioEditorPluginDomainSpec[]
+  readonly pluginDockPanels?: readonly StudioEditorPluginDockSpec[]
 }
 
 export interface EditorWindowChangedEvent {

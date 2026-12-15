@@ -120,9 +120,19 @@ export const testingWriteBack = defineTool({
   restricted: true,
   title: '测试世界写回项目',
   description:
-    '把测试存档的运行时世界（db/、level.dat）写回地图或联机大厅项目的世界目录（游戏运行时不能做）。会覆盖项目内原世界，未开启“强制解禁权限”时不能设为允许。',
-  input: { saveId },
-  run: async ({ saveId: id }, { call }) => call('testing:write-back', { saveId: id })
+    '把测试存档的运行时世界（db/、level.dat）写回地图或联机大厅项目的世界目录（游戏运行时不能做）。会覆盖项目内原世界，未开启“强制解禁权限”时不能设为允许；若存档使用过会修改世界状态的插件辅助包，需传 confirmMutating=true 确认。',
+  input: {
+    saveId,
+    confirmMutating: z
+      .boolean()
+      .optional()
+      .describe('存档曾使用会修改世界状态的插件辅助包时，传 true 确认写回')
+  },
+  run: async ({ saveId: id, confirmMutating }, { call }) =>
+    call('testing:write-back', {
+      saveId: id,
+      ...(confirmMutating !== undefined ? { confirmMutating } : {})
+    })
 })
 
 export const testingDebugConfig = defineTool({

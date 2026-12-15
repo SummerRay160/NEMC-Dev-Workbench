@@ -28,6 +28,7 @@
     "@workbench/mc-model-anim-engine": "workspace:*",
     "@workbench/mcp-server": "workspace:*",
     "@workbench/nemc-api": "workspace:*",
+    "@workbench/plugin-contract": "workspace:*",
     "@workbench/shared": "workspace:*",
     "@workbench/workspace-core": "workspace:*",
     "electron": "^45.4.1",

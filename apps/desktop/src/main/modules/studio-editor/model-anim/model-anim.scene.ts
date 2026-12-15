@@ -2,11 +2,23 @@
 import { readFile, stat } from 'node:fs/promises'
 import {
   buildProceduralPlayerRigDocument,
+  decodeBedrockAnimation,
   decodeSceneByFormat,
+  diagnoseClipBoneMatch,
+  diagnoseClipExportCompatibility,
+  inspectBedrockRuntimeCompat,
+  validateCombatFrames,
+  validateRigSidecarDocument,
+  type AnimationClip,
   type ModelFormatId,
+  type RigSidecarDocument,
   type SceneDocument
 } from '@workbench/mc-model-anim-engine'
 import { isOk } from '@workbench/shared'
+import type {
+  AnimExportTargetPlatform,
+  AnimValidationIssue
+} from '../../../../shared/dto/studio-editor'
 import { isRealPathInsideDir } from '../assets'
 import {
   parseVirtualBuiltinVariant,
@@ -156,4 +168,110 @@ export async function resolveSessionSceneDoc(
     return doc
   }
   return resolveAnimSessionFallbackDoc(ctx, session, pmSig)
+}
+
+const PLATFORM_MAP: Record<
+  Exclude<AnimExportTargetPlatform, 'all'>,
+  'bedrock' | 'geckolib4' | 'pal'
+> = {
+  bedrock: 'bedrock',
+  geckolib4: 'geckolib4',
+  player_animator: 'pal'
+}
+
+function appendBedrockCompatIssues(clip: AnimationClip, issues: AnimValidationIssue[]): void {
+  const compat = inspectBedrockRuntimeCompat([clip])
+  if (compat.hasBezier) {
+    issues.push({
+      severity: 'info',
+      code: 'bedrock_bezier_will_bake_on_save',
+      message: `剪辑 ${clip.name} 包含 bezier 关键帧，落盘 Bedrock 1.8.0 时将自动按误差阈值重采样为标准 linear 关键帧`,
+      clipName: clip.name
+    })
+  }
+  if (compat.hasIsolatedCatmullrom) {
+    issues.push({
+      severity: 'info',
+      code: 'bedrock_isolated_catmullrom_linearized',
+      message: `剪辑 ${clip.name} 包含孤立单帧 catmullrom，落盘 Bedrock 1.8.0 时将自动降级为 linear`,
+      clipName: clip.name
+    })
+  }
+}
+
+function collectClipValidationIssues(
+  clip: AnimationClip,
+  opts: {
+    readonly doc: SceneDocument
+    readonly rawDoc: SceneDocument
+    readonly sidecar: RigSidecarDocument
+    readonly targets: readonly ('bedrock' | 'geckolib4' | 'pal')[]
+  },
+  issues: AnimValidationIssue[]
+): void {
+  for (const t of opts.targets) {
+    const checkDoc = t === 'bedrock' ? opts.rawDoc : opts.doc
+    for (const d of diagnoseClipExportCompatibility(clip, t, checkDoc)) {
+      issues.push({
+        severity: d.severity,
+        code: d.code,
+        message: d.message,
+        clipName: clip.name,
+        ...(d.path ? { boneName: d.path } : {})
+      })
+    }
+  }
+  if (opts.targets.includes('bedrock')) appendBedrockCompatIssues(clip, issues)
+  if (diagnoseClipBoneMatch(opts.doc, clip).missingCount > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'anim_missing_rig_bones',
+      message: `剪辑 ${clip.name} 存在未匹配到模型骨骼的轨道`,
+      clipName: clip.name
+    })
+  }
+  for (const cfIssue of validateCombatFrames(opts.sidecar.combatFramesByClip?.[clip.name] ?? [])) {
+    issues.push({
+      severity: 'error',
+      code: 'editor_combat_frame_invalid',
+      message: cfIssue.message,
+      clipName: clip.name
+    })
+  }
+}
+
+/** 汇总动画与骨架的跨平台导出兼容性、骨骼匹配与战斗帧校验诊断列表。 */
+export function buildValidationIssues(opts: {
+  readonly doc: SceneDocument
+  readonly rawDoc?: SceneDocument
+  readonly animText: string
+  readonly sidecar: RigSidecarDocument
+  readonly targetPlatform: AnimExportTargetPlatform
+}): AnimValidationIssue[] {
+  const issues: AnimValidationIssue[] = []
+  const dec = opts.animText.trim()
+    ? decodeBedrockAnimation(opts.animText)
+    : { animations: [], diagnostics: [] }
+  for (const d of dec.diagnostics) {
+    issues.push({ severity: d.severity, code: d.code, message: d.message })
+  }
+  const sideValid = validateRigSidecarDocument(opts.sidecar)
+  if (!sideValid.valid) {
+    for (const msg of sideValid.errors) {
+      issues.push({ severity: 'error', code: 'invalid_rig_sidecar', message: msg })
+    }
+  }
+  const targets =
+    opts.targetPlatform === 'all'
+      ? (['bedrock', 'geckolib4', 'pal'] as const)
+      : [PLATFORM_MAP[opts.targetPlatform]]
+  const rawDoc = opts.rawDoc ?? opts.doc
+  for (const clip of dec.animations) {
+    collectClipValidationIssues(
+      clip,
+      { doc: opts.doc, rawDoc, sidecar: opts.sidecar, targets },
+      issues
+    )
+  }
+  return issues
 }

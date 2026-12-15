@@ -1,113 +1,142 @@
 # 开发包管理
 
-> 状态：生效 · 更新：2026-11-26
+> 状态：生效 · 更新：2026-12-15
 >
-> 模块边界见[目录与边界 §10](source-layout.md#10-本地资源与开发测试的模块边界)。
+> 模块边界见[目录与边界 §10](source-layout.md#10-本地资源与开发测试的模块边界)，相关架构决策见 [ADR-0032](../project/decisions/0032-devpacks-download-and-worker.md)。
 
 ## 1. 概念
 
-**开发包**指网易提供给开发者测试用的开发版游戏客户端（MODPC，`Minecraft.Windows.exe` 与数据文件）。官方工作站把它下载到 `<下载目录>\game\MinecraftPE_Netease\<版本号>\`，每个版本一个目录，带 `patch.json`（文件清单与 MD5）与 `current.json`。工作台检测与管理本机已有的开发包，开发测试用它启动测试存档（[开发测试](dev-testing.md)）；工作台不下载开发包（§6）。
+**开发包**指网易提供给开发者测试用的开发版游戏客户端（MODPC，`Minecraft.Windows.exe` 与数据文件），每个版本独立一个目录，内含 `patch.json`（文件清单与 MD5）与可执行文件（官方工作站目录还包含 `current.json`）。工作台支持：
 
-开发包是 Windows 程序；其他系统上页面显示“当前系统不支持”，侧栏不显示提示。
+- 通过公开版本渠道清单检查 ModPC 正式版与测试版，直接从官方静态 CDN 无凭据下载、跨版本复用、断点续传与修复，并管理工作台下载目录与旧版本安全清理；
+- 只读检测与校验官方工作站（`MC Studio`）和用户手动添加的开发包目录，不改写或删除其中的任何文件；
+- 确定默认版本并将开发包交给[开发测试](dev-testing.md)经 MCDK 启动测试存档。
 
-## 2. 来源
+开发包是 Windows 程序；非 Windows 系统上页面显示“当前系统不支持”，侧栏不显示提示，所有写操作与下载接口返回 `windows_only`。
 
-| 来源                                                            | 位置                                                                                                        | 工作台的权限                               |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 官方工作站下载目录（实际扫描其中的 `game\MinecraftPE_Netease`） | 注册表 `HKCU\SOFTWARE\Netease\MCStudio` 的 `DownloadPath`；没有时依次查找各盘根目录的 `MCStudioDownload`    | 只读：扫描、校验、打开目录；不改写、不删除 |
-| 用户添加的目录                                                  | 设置中的目录列表（最多 20 个）；可以是 `MinecraftPE_Netease` 目录（下有多个版本），也可以直接是一个版本目录 | 只读，同上                                 |
+## 2. 来源与下载目录
 
-## 3. 版本记录
+工作台扫描三类来源，来源优先级与只读保护边界如下：
 
-扫描每个版本目录，得到：
+| 来源           | 标识        | 位置                                                                                                                                                      | 工作台的权限                                                     |
+| -------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 工作台下载目录 | `workbench` | 默认 `<存储根目录>/devpacks/<版本号>/`（未配置资源库与存储根目录时回退 `<userData>/devpacks/<版本号>/`）；可单独更改位置                                  | 读写：在线下载、断点续传、补全修复、受五重安全护栏保护的清理删除 |
+| 官方工作站目录 | `mcstudio`  | 经 `infra/mcstudio-locator.ts` 查注册表 `HKCU\SOFTWARE\Netease\MCStudio` (`DownloadPath`) 或各盘根目录 `MCStudioDownload` 下的 `game\MinecraftPE_Netease` | 永远只读：扫描、校验、打开目录、跨版本复用源；绝不改写或删除     |
+| 用户添加的目录 | `custom`    | `settings.devpackDirs`（最多 20 个）；可以是包含多个版本子目录的父目录，也可以直接是一个版本目录                                                          | 永远只读：扫描、校验、打开目录、跨版本复用源；绝不改写或删除     |
 
-- 版本号：目录名，例如 `3.10.0.467018`；按四段数字比较大小。
-- 状态：`ok`（有 `Minecraft.Windows.exe` 与可解析的 `patch.json`）、`incomplete`（缺可执行文件，或清单里的文件缺失）、`unknown`（没有清单，无法判断完整性）。
-- 文件数与清单 MD5 数量；占用大小按需计算（遍历目录，结果缓存）。
-- 来源与路径。
+### 2.1 下载目录策略
 
-扫描只读目录与清单，不计算 MD5；每个版本的检查结果按 `patch.json`、`current.json` 与 `Minecraft.Windows.exe` 的大小和修改时间缓存，这些文件没有变化时不再解析清单、逐个检查清单里的上万个文件（打开开发包页与开发测试页时都会扫描）。开发测试启动时直接使用最近一次扫描的结果，不再重新扫描。**完整性校验**（逐个计算 MD5 与清单比对）由用户触发，在后台进行并显示进度，可以取消。
+- **独立于存储迁移**：默认指向 `<存储根目录>/devpacks`，但**不随**「设置 › 通用 › 存储」的存储位置迁移静默搬运（[本地存储 §7](local-storage.md#7-存储根目录)）。若 `devpackDownloadDir === null` 时用户配置了新的存储根目录，默认下载目录随之解析到新位置，原目录中的版本可通过“添加目录”继续只读使用。
+- **选择校验**：`devpackDownloadDir` 不可通过 `settings:update` 提交修改，只能经系统目录选择对话框路由 `devpacks:choose-download-dir` 更改或 `devpacks:reset-download-dir` 恢复默认。下载进行中禁止切换（返回 `download_running`）。主进程强校验拒绝以下位置（返回 `devpack_unsafe_path`）：
+  1. 目标路径为符号链接/目录联接或非目录；
+  2. 与 `MC Studio` 下载目录或安装目录重合或互为父子；
+  3. 位于 `<存储根目录>/testing`、`<存储根目录>/toolkits`、`<存储根目录>/review` 或 `<userData>` 内部或与之重合；
+  4. 与用户已添加的只读 `settings.devpackDirs` 重合或互为父子。
 
-## 4. 默认版本与提示
+## 3. 版本扫描、Worker Thread 与两阶段缓存
 
-- 用户可以把一个版本设为默认（保存版本号与路径）。没有设置时，默认使用最新的完整版本。
-- 侧栏“开发包”的提示：
-  - 一个开发包都没有：显示“未安装”。
-  - 本机有比默认版本更新的完整版本（例如官方工作站下载了新版本，但默认版本还停在旧版）：显示 “Update!”。
-  - 默认版本不完整或已不存在，或者有版本但没有一个是完整的：显示“需处理”。
-- 应用启动后在后台扫描一次；进入开发包页、设为默认、添加或移除目录后重新计算。
+单个开发包通常包含 3 万余个文件，所有扫描、目录体积遍历、流式 MD5 校验与下载前跨版本复用均在独立的 `node:worker_threads` 工作线程（`main/workers/devpacks-worker.ts` + `devpacks-worker-core.ts`，由 `main/infra/devpacks-worker-host.ts` 托管）中执行，避免阻塞主进程事件循环。主进程退出时（`bootstrap-local.ts` 的 `stop()`）主动取消活动任务并调用 `workerHost.dispose()` 销毁线程。
 
-## 5. 页面
+### 3.1 `mcstudio-locator` 会话缓存
 
-`工具 › 开发包`（路由 `devpacks`）：
+`main/infra/mcstudio-locator.ts` 在首次探测时执行 `reg.exe query` 与盘符扫描，并将结果缓存在会话内存中，同时合并并发探测请求（`inflight`）。后续调用先用轻量的 `isDirectory(cached.downloadPath)` 验证目录仍存在即直接返回，仅当缓存目录失效或显式传入 `forceRefresh: true` 时重新探测。
 
-- 页头：标题、来源说明；操作“重新扫描”“添加目录”。
-- 更新提示（§6.1）：页头下方，有需要处理的更新状态时出现。
-- 概览卡：
-  - 默认版本、版本数；
-  - 更新：官方最新版本（目前无法获取，说明原因）与“在 MC Studio 中检查更新”；
-  - 来源（官方工作站下载目录的位置，未检测到时说明）；
-  - 启动参数（§5.1）。
-- 版本列表：一张卡片中每个版本一行，各行列宽一致，大小与按钮上下对齐。只按版本号排列（新版本在上），这是版本高低的唯一顺序；默认版本不改变位置，只用浅主色底标出。每行从左到右：
-  - **版本号**：主版本号醒目（`3.10`），补丁号用等宽字体淡化（`.0.467018`）；缺文件或校验未通过时为红色。
-  - **标签**：顺序固定——来源（MC Studio / 添加的目录）→ 问题（有时，悬停显示说明）→ 默认 → 金色“最新”。完整的版本不显示问题标签。
-  - **右侧**：占用空间（§5.2）、“启动”、`⋯`（设为默认、打开目录、完整性校验）。
-  - 不完整的版本不能启动。
-- 问题标签：红色“缺失”、黄色“更新未完成”（§6.1）、红色“校验未通过”，或灰色“无清单”，只显示其中最需要处理的一个。
-- “最新”只标在与官方当前发布的最新版本相同的版本上（`DevPackVersion.isLatest`）；排在最上面的版本不一定是最新。官方最新版本无法获取（§6），所以这个标签不出现。它用金色令牌 `--nw-gold` 标出。
-- 空状态：说明开发包由官方工作站下载，给出“添加目录”“重新扫描”与“打开 MC Studio”。
-- 非 Windows：说明不支持的原因。
-- 动效沿用组件规范：列表 `nw-rise` 逐项出现，校验进度条平滑过渡。
+### 3.2 扫描缓存与两阶段无阻塞返回
 
-### 5.1 启动
+- **持久化扫描缓存**：`<userData>/cache/devpacks-scan.json`（`AppPaths.devpacksScanFile`，由 `createJsonStore` 原子读写）。每条记录以规范化路径为键，保存 `stamp`（`patch.json | current.json | Minecraft.Windows.exe` 的 `size:mtimeMs` 拼接）、版本状态、文件数、缺失数、`updating` 标记、目录体积 `sizeBytes` 及 `sizeStamp`（目录与 `patch.json` 的 `mtimeMs`）。超过 30 天未见的失效条目会在扫描后清理（上限 200 条）。该文件不属于「设置 › 存储」清理缓存的范围。
+- **阶段 1（快速列表）**：`devpacks:overview` 经 `inflightOverview` 合并并发调用，通过 Worker 的 `scan-versions` 任务执行扫描。命中 `stamp` 时直接复用缓存状态；未命中时在 Worker 中用 `readdir(..., { recursive: true })` 与共享流式扫描器 `shared/devpacks-manifest.ts`（零大对象分配）统计文件数、缺失数与 128-bit 指纹（`mcstudio` 来源额外比对 `current.json` 与 `patch.json` 指纹判断 `updating`）。`workbench` 来源在枚举目录时严格拒绝符号链接与路径越界。阶段 1 直接带出缓存的 `sizeBytes`，毫秒级返回列表。
+- **阶段 2（后台体积补全）**：渲染进程全局 store（`stores/devpacks.store.ts`）在收到概览后触发一次 `devpacks:sizes`。Worker 的 `dir-sizes` 任务跳过 `sizeStamp` 命中项，对脏目录以非跟随链接方式（`lstat` 忽略符号链接，64 并发分批 `stat`）计算字节数，回写 `devpacks-scan.json` 并通过 `devpacks:sizes-updated` 推送增量映射（渲染端仅原地更新 `sizes`，不再反向触发 `devpacks:sizes`）。若上一次体积任务尚未完成，新请求会先取消旧任务。
 
-- **“启动”**：以版本目录为工作目录运行 `Minecraft.Windows.exe`，不经 shell。进程在工作线程中创建（`infra/launch-detached.ts`）：Windows 创建进程是同步的，杀毒软件扫描大的可执行文件时会卡住所在线程，放在主线程会让工作台一段时间无响应。命令行只有用户设置的额外参数，不带账号与统计参数，也不写 `netease_data.json`。
-- **额外参数**保存在设置的 `devpackLaunchArgs` 中，开发测试也会使用（见[开发测试](dev-testing.md)）。规则：
-  - 按空白拆分，双引号内的空白保留；
-  - 最多 32 个参数、2000 个字符；
-  - 不能包含以 `dc_` 开头的参数，因为官方工作站用这些参数传账号与统计信息。
-- 把项目装进测试世界再启动，在项目详情的“开发测试”中进行。
+### 3.3 版本状态与完整性校验
 
-### 5.2 占用空间
+- **状态判定**：`ok`（`Minecraft.Windows.exe` 存在且 `patch.json` 中全部文件存在）、`incomplete`（缺可执行文件或清单中的文件缺失）、`unknown`（没有可解析的 `patch.json`）。
+- **占用标记（`inUse`）**：由注入的 `runningDevpacks()` 端口查询 `testing` 模块所有存活测试实例（含重启接回的会话），标记当前正在运行的版本，用于界面展示与删除拦截。
+- **手动完整性校验**：用户触发 `devpacks:verify` 后在 Worker 的 `verify-md5` 任务中执行（同一时刻只允许 1 个校验任务，与同一目标的下载互斥并返回 `devpack_busy`）。以 `HASH_LIMIT = 4` 并发流式计算文件 MD5，拒绝越界路径与符号链接文件；每 100 个文件或 250ms 推送 `devpacks:verify-progress`；支持经 `devpacks:cancel-verify` 中止可读流并立即返回。
 
-- 递归统计版本目录中的文件大小，不跟随链接。
-- 一个版本有 3 万多个文件，统计需要一些时间，所以经单独的 `devpacks:sizes` 请求。界面在统计完成前显示“统计中…”。
-- 结果按目录和 `patch.json` 的修改时间缓存在主进程中。
+## 4. 默认版本、自动检查与侧栏提示
 
-## 6. 在线更新
+- **默认版本**：用户可显式将任一完整版本设为默认（保存版本号与路径至 `settings.devpackDefault`）；未显式设置或原路径失效时，自动选择版本号最新的 `status === 'ok'` 版本（按四段数字版本 `shared/devpacks-version.ts` 降序比较）。
+- **侧栏提示（`DevPackHint`）**：
+  - `none`：本机没有任何开发包（侧栏显示“未安装”）；
+  - `update`：显式设置了默认版本，且本机存在版本号更新的 `ok` 版本（侧栏显示 `Update!`）；
+  - `attention`：显式默认版本不完整/已消失，或本机有版本但没有任何 `ok` 版本（侧栏显示“需处理”）。
+- **启动自动检查更新**：受 `settings.devpacks.autoCheck`（默认 `true`）控制。`bootstrap-local.ts` 在 `start()` 阶段通过 `startAutoCheck()` 调度一次 8 秒延迟检查（仅 Windows，`setTimeout(..., 8_000).unref()`），静默拉取公开渠道元数据；请求成功时刷新概览并广播 `devpacks:changed`，失败仅记日志并保留本地缓存，不弹窗打扰。
 
-官方工作站的版本列表与下载都经其内部接口，两者都需要只有官方程序才能生成的客户端签名或令牌，不是网页端的 Cookie。重现它们属于绕过平台的访问控制，违反[平台交互硬规则](../conventions/platform-safety.md)，工作台**不实现**。网页端与公开渠道也没有开发包的版本信息，官方工作站在磁盘上也没有可读的版本列表缓存。
+## 5. 页面与设置
 
-所以：
+### 5.1 `工具 › 开发包`（路由 `devpacks`）
 
-- 官方最新版本（`DevPacksOverview.officialLatest`）总是 `null`，“最新”标签（§5）与“有新版本”提示因此不出现；数据模型保留这个字段，有了公开的版本信息时只需在主进程填入。
-- 下载不实现。需要下载或更新时，页面给出“打开 MC Studio”，启动安装目录（注册表 `InstallLocation`）下的 `MCStudio.exe`。官方工作站登录后会自动检查并下载新版本。
+页面状态（`overview`、`sizes`、`activeDownload`、`checkingUpdates`、`cleanupPreview`）集中由全局 `stores/devpacks.store.ts` 维护，并统一订阅 `devpacks:download-progress`、`devpacks:sizes-updated`、`devpacks:changed`、`settings:changed` 与 `testing:changed`，切出页面后返回不丢失下载进度。
 
-### 6.1 本机能判断的更新状态
+- **页头**：标题、渠道与目录管理说明；右侧操作（Windows 下显示）为次要按钮“检查更新”“重新扫描”“添加目录”，主按钮焦点留给下方 `DevPackHero`。
+- **顶部摘要卡（`DevPackHero.vue`）**：左侧为焦点区——有默认版本时展示 `StatusDot` 状态点、来源/自动/`--nw-gold`“最新”标签、大号版本号、路径、占用空间与主按钮“启动默认开发包”；尚无默认或空态时展示引导标题、工作台下载目录（`MarqueeText` + “更改位置…”）、主按钮“一键下载最新版”（或无渠道数据时的“检查官方版本”）以及“打开 MC Studio”/“添加目录”入口。右侧为 3 个可点击的实时状态计数（`本机版本` / `官方最新` / `工作台占用或保留策略`），点击直接切换下方工作区页签。
+- **下载进度面板（`DevPackDownloadPanel.vue`）**：位于摘要卡下方，活动阶段（`manifest` / `preflight` / `copying` / `downloading` / `verifying`）展示版本号、轨道标签、阶段文案、`NProgress` 进度条、文件进度、已复用文件数、字节进度、下载速率与目标路径，支持“取消”；到达终态（`done` / `cancelled` / `error`）后以可关闭的 `NAlert` 保留摘要，提供快速“启动”/“打开目录”（完成）、断点续传说明（取消）或本地化错误原因与“重试”（失败）。
+- **更新提示（`DevPackNotices.vue`）**：按优先级展示 `updating`（MC Studio 更新未完成，提供打开 MC Studio）→ `downloading`（MC Studio 正在下载）→ `newer`（本机已有比显式默认版本更新的完整版，提供“改用 {version}”）；页面顶部已有 `DevPackHero` 与渠道卡承载官方下载入口时不再重复展示 `official` 提示条。
+- **三页签工作区（`NTabs type="line"`）**：分为 `本机版本`、`官方版本渠道` 与 `存储与启动设置`（已安装本地版本时默认停留在 `本机版本`，尚未安装时默认打开 `官方版本渠道`），配合 `nw-fade` 切换：
+  - **本机版本（`DevPackRow.vue` + 内联 `DevPackVerifyPanel.vue`）**：放在带描边圆角的嵌入式列表容器中，行间以细分隔线隔开，按版本号降序排列；默认行以浅主色底与左侧 3px 主色竖条标出，异常行带左侧 3px 错误色竖条。每行从左到右为版本号（主号醒目、补丁号淡化；缺文件或校验失败标红）、固定顺序标签（来源 `工作台下载`/`MC Studio`/`添加的目录` → 最高优先级问题标签 → 运行中/下载中状态 → 默认 → 金色 `--nw-gold`“最新”）、占用空间（阶段 1 显示缓存值或“统计中…”）、“启动”按钮与 `⋯` 菜单（设为默认、打开目录、完整性校验、分隔线、删除版本）。“删除版本”仅对非运行中、非校验中、非下载中的 `workbench` 版本可用（禁用时悬停提示原因）；删除需二次确认，若目标为当前默认版本则会提示并在删除后自动恢复为自动选择。空态时提供“添加目录”“重新扫描”“打开 MC Studio”操作卡。
+  - **官方版本渠道（`DevPackChannelsCard.vue`）**：独立页签内的 `NCard`，顶部工具栏左侧为 `正式版 (stable)` / `测试版 (beta)` 分段切换，右侧展示“离线缓存”标签（`stale === true` 时）、上次检查相对时间与 `HelpTip`；上方为当前轨道推荐版本横幅（`stable` 使用 `--nw-gold-soft` 渐变，`beta` 使用 `--nw-info-soft` 渐变，含预估体积与主下载/修复动作）；下方嵌入式列表展示每轨前 10 个版本、版本号、渠道标签（金色 `--nw-gold`“最新正式版”、“上一正式版”、蓝色“官方推荐”（测试版推荐指针，悬停 `NTooltip` 说明渠道指针与列表更高版本号构建实体的区别）、“暂不可用”；推荐行带左侧 3px `--nw-gold` / `--nw-info` 竖条高亮）、预估体积与操作/状态（“下载中 X%”、“已安装”、“补全修复”或“下载”；对 `mcstudio`/`custom` 的残缺版本提示将下载完整副本至工作台目录而不改动只读源）。
+  - **存储与启动设置（`DevPackOverviewCard.vue`）**：拆分为三张子卡片——`下载目录与旧版本清理`（`默认`/`自定义` 标签、路径展示、“更改位置…”、“恢复默认”、“打开目录”与旧版本清理策略摘要、“清理旧版本”预览确认弹窗 `DevPackCleanupDialog.vue` 及“清理设置”跳转入口）、`默认版本与启动参数`（默认版本状态/“恢复自动选择”与启动参数 `LaunchArgsField`）与 `本地目录来源`（MC Studio 只读目录与用户添加目录列表）。
 
-| 状态         | 判断方法                                                                                                         | 页面                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 有新版本     | `officialLatest` 不为空，本机没有这个版本，也不在下载中（见上，不会出现）                                        | 黄色提示“有新版本 x”，“打开 MC Studio”           |
-| 更新未完成   | 官方工作站目录中的版本：`current.json`（已装好）与 `patch.json`（目标）的 md5 表不同；缺少任一清单时按已完成处理 | 黄色提示与行内“更新未完成”标签，“打开 MC Studio” |
-| 正在下载     | 下载目录 `gamecache\x64_mc` 中有以版本号命名的 `.zip`                                                            | 蓝色提示“MC Studio 正在下载 x”                   |
-| 已下载新版本 | 侧栏提示为 “Update!”（§4），且默认版本是手动设定的                                                               | 蓝色提示“已下载新版本 x”，“改用 x”               |
+### 5.2 启动与额外参数
 
-提示只读这些文件的 md5 表与文件名，不读 `netease_data.json`。
+- **“启动”**：以版本目录为工作目录运行 `Minecraft.Windows.exe`（不经 shell），在独立工作线程（`infra/launch-detached.ts`）中创建进程，避免杀毒软件同步扫描阻塞主线程。命令行仅追加用户设置的额外参数，不带账号与统计参数，也不写 `netease_data.json`。正在下载中的版本拒绝启动（`devpack_busy`）。
+- **额外参数（`settings.devpackLaunchArgs`）**：按空白拆分（保留双引号内空白），最多 32 个参数、2000 个字符，禁止任何以 `dc_` 开头的参数。
+
+### 5.3 设置页联动
+
+- **设置 › 开发套件 › 开发包（`DevPacksCard.vue`）**：配置“启动后自动检查更新”（`autoCheck`，默认开启）、“下载后自动清理旧版本”（`autoCleanup`，默认关闭）、“保留版本数量”（`keepCount`，整数 `1–20`，默认 `3`），以及开发包下载目录的展示、更改、恢复默认、打开与前往开发包页入口。
+- **设置 › 关于 › 软件更新（`UpdateCard.vue`）**：底部提供前往设置 › 开发套件管理 ModPC 开发包更新与清理设置的快捷跳转。
+
+## 6. 渠道元数据、下载管线与安全护栏
+
+### 6.1 官方版本渠道与降级镜像
+
+- **首选渠道清单**：请求 GitHub API 公开接口 `https://api.github.com/repos/etrnex-studio/nemc-devpack-update/contents/data/modpc/channels.json?ref=main`，经独立无 Cookie 分区（`nw-web-api` / `createWebApi`，上限 4 MB、超时 20s、`credentials: 'omit'`、`redirect: 'error'`）发送，携带 `Accept: application/vnd.github.raw+json`、`X-GitHub-Api-Version: 2022-11-28` 与本地缓存的 `If-None-Match`。
+  - 返回 `304 Not Modified` 时刷新 `fetchedAt` 与 `etag` 并直接沿用缓存，不触发降级。
+  - 解析时显式排除 `tracks.launcher_x64`、`active_channels.launcher_x64`、`entity_key` 为 `PCLauncher_x64`/`PCLauncher`/`PcCpp`/`launcher_x64` 以及不符合数字版本规范（`/^\d+(?:\.\d+){1,3}$/`）的条目，且每条 `patch_url` 必须通过 CDN 白名单校验。
+- **降级镜像**：仅当 `channels.json` 请求失败（非 `304`）或未通过 schema 校验时，回退请求 `data/pack-setting/latest.json?ref=main`。按 `Haldra` 与 `netease_mcs_`（`stable`）/ `netease_release2_`（`beta`）路径特征及指针键（`stable_new_haldra_x64`、`stable_haldra_x64`、`beta_haldra_x64`）归类并排除启动器实体，每轨按版本号降序保留最多 10 条。
+- **本地通道缓存**：保存在 `<userData>/cache/devpacks-channels.json`（`AppPaths.devpacksChannelsFile`），新鲜窗口为 6 小时；若远端拉取失败且本地已有缓存，返回缓存并标记 `stale: true`。缓存读写均通过 zod 剔除非法条目。
+- **MC Studio 本机更新状态**：`devpacks.updates.ts` 对比 `mcstudio` 版本目录中 `current.json` 与 `patch.json` 的 MD5 表指纹判定 `updating`，扫描 `gamecache\x64_mc\*.zip` 文件名判定 MC Studio 正在下载的版本（只读，不读 `netease_data.json`）。
+
+### 6.2 在线下载管线与跨版本复用
+
+下载请求由 `devpacks.download.ts` 与 `infra/devpacks-cdn.ts` 编排，同一时刻仅允许 1 个下载任务（`download_running`），支持经 `devpacks:cancel-download` 协作中止：
+
+1. **URL 白名单与无重定向**：`patch_url` 与全部单文件 URL 必须严格匹配 `https://g79.gdl.netease.com/` 或 `https://x19.gdl.netease.com/`，拒绝凭据、自定义端口、反斜杠、`..` 与 `%2e`。经 `publicSession()`（`nw-public` 内存无 Cookie 分区）发送，强制 `credentials: 'omit'` 与 `redirect: 'error'`，拒绝任何 HTTP 重定向。
+2. **清单校验与原子落盘顺序**：以 32 MB 上限、60s 超时拉取 `patch.json`，流式计算原始响应字节流真实 MD5（禁止拿 OSS `ETag` 充当内容 MD5）并与渠道元数据声明的 `md5` 比对；随后扫描 `md5` 表与 `dirs` 数组并校验全部相对路径不含 `..`、盘符或控制字符。校验目标目录与下载根目录均为非符号链接且满足路径 containment 后，**先将 `patch.json` 经 `.part.<jobId>` 原子写入目标目录**，确保任何中断的半成品目录都带有清单而呈现为 `incomplete`（不会变成允许启动的 `unknown`）。
+3. **Worker 断点续传预检与单遍跨版本复用**：调用 Worker 的 `prepare-download`：
+   - 递归清理目标目录内遗留的 `*.part.*` 临时文件；
+   - 对目标目录已存在的目标文件校验路径 containment 与非符号链接后，以 `HASH_LIMIT = 4` 流式校验 MD5，已一致的文件直接跳过；
+   - 收集本地可用版本作为只读 `donorDirs`（按同主次版本系列 `majorMinorOf` 优先、`ok` 状态优先、新版本优先排序），在校验源路径树无符号链接越界后执行**单遍流式拷贝 + 同步计算 MD5**，写入 `<dest>.part.<jobId>` 并在流结束后核对 MD5 一致再原子重命名（普通文件拷贝，禁止硬链接）。
+4. **8 并发 CDN 下载与重试**：对剩余缺失文件以 `DOWNLOAD_CONCURRENCY = 8` 并发下载。构造 URL 时对清单相对路径按 `/` 分段逐段 `encodeURIComponent`（适配含空格的路径键），流式写入 `.part.<jobId>` 并同步计算 MD5 核对后原子重命名。网络中断、超时、HTTP 429 与 5xx 最多指数退避重试 3 次（`500ms`、`1500ms`、`3500ms`）；4xx、重定向、URL 非法或取消立即停止。
+5. **收尾与自动清理**：补建经 containment 校验的空目录 `dirs`，刷新概览并广播 `devpacks:changed`；若开启 `settings.devpacks.autoCleanup`，自动执行一次旧版本清理。
+
+### 6.3 五重安全清理与删除护栏
+
+所有批量清理（`cleanup` / `previewCleanup`）与手动删除单个版本（`deleteVersion`）均经过 `devpacks.cleanup.ts` 的五重硬性守卫：
+
+1. **来源守卫**：仅允许删除 `source === 'workbench'` 且位于当前工作台下载根目录直接子目录下的版本；`mcstudio` 与 `custom` 永远拒绝（`devpack_readonly_source`）。
+2. **默认版本守卫**：批量清理跳过当前有效默认版本（`v.isDefault` 或匹配 `settings.devpackDefault`）；手动删除当前默认版本并成功后，自动将 `devpackDefault` 重置为 `null`。
+3. **运行中测试实例守卫**：通过注入的 `runningDevpacks()` 端口检查所有存活测试实例，正在被占用的版本一律跳过或拒绝（`devpack_in_use`）。
+4. **忙碌锁守卫**：正在执行完整性校验或下载的版本目录互锁，一律跳过或拒绝（`devpack_busy`）。
+5. **路径 Containment 与符号链接防护**：删除前通过 `lstat` 与 `realpath` 确认下载根目录与目标版本目录均真实存在、非符号链接/目录联接且目标严格为下载目录的直接子目录，随后以不跟随链接的 `removeTree` 删除并清理 `devpacks-scan.json` 对应条目。
+
+保留策略：对 `workbench` 版本按版本号降序排列，保留排序最靠前的 `keepCount`（1–20，默认 3）个 `status === 'ok'` 的版本，加上受默认、运行中与忙碌锁保护的版本；其余未受保护的旧版本与残缺版本纳入清理候选。
 
 ## 7. 模块与接口
 
-- `main/infra/mcstudio-locator.ts`：读取注册表中的下载目录与安装目录，下载目录也会在各盘根目录查找（只在 Windows 上运行，经 `reg query`）。
-- `devpacks.updates.ts`：更新未完成与正在下载的判断（§6.1）。
-- `main/modules/devpacks`：目录列表、默认版本与启动参数保存在设置中。
-  - 扫描与目录：`overview()`（扫描并计算提示）、`addDir()`（经系统对话框选择）、`removeDir(path)`；
-  - 默认版本：`setDefault(version, path)`；
-  - 校验：`verify(path)` / `cancelVerify()`；
-  - 启动：`launch(path)`、`setLaunchArgs(args)`；
-  - 其他：`openFolder(path)`、`sizes()`、`openStudio()`（启动官方工作站）。
-  - 只供开发测试经组合根使用：`command(path, leading)` 返回启动命令，`current()` 返回默认版本（沿用最近一次扫描）。
-- IPC：
-  - `devpacks:overview`、`devpacks:add-dir`、`devpacks:remove-dir`、`devpacks:set-default`；
-  - `devpacks:verify`、`devpacks:cancel-verify`；
-  - `devpacks:open-folder`、`devpacks:launch`、`devpacks:set-launch-args`、`devpacks:sizes`、`devpacks:open-studio`；
-  - 校验进度经事件 `devpacks:verify-progress` 推送。
-- 渲染进程：`features/devpacks`（页面、`devpacks-api.ts`、更新提示 `devpack-notices.ts`）；侧栏提示来自 `stores/devpacks.store.ts`。
+- **共享纯逻辑**：`shared/devpacks-manifest.ts`（`scanPatchManifest`、`scanMd5ObjectEntries`、`normalizeManifestRelParts`、`fingerprintManifestText`）、`shared/devpacks-version.ts`（`isVersionName`、`majorMinorOf`、`newestFirst`、`isNewer`）、`shared/dto/devpacks.ts` 与 `shared/dto/settings.ts`（`DevPackSettings`、`devpackDownloadDir`）。
+- **基础设施适配器**：`main/infra/mcstudio-locator.ts`（带会话缓存与并发去重）、`main/infra/devpacks-cdn.ts`（GitHub 渠道拉取、CDN 白名单校验与流式 MD5 下载）、`main/infra/devpacks-worker-host.ts`（托管 `out/main/devpacks-worker.js`）。
+- **工作线程**：`main/workers/devpacks-worker.ts` 与 `main/workers/devpacks-worker-core.ts`。
+- **业务模块 `main/modules/devpacks`**：
+  - `devpacks.channels.ts`（通道解析、`ETag` 缓存与 `latest.json` 降级）、`devpacks.download.ts`（下载管线）、`devpacks.paths.ts`（目标校验、原子写清单、复用源排序）、`devpacks.progress.ts`（速率统计与节流推送）、`devpacks.cleanup.ts`（五重护栏清理与下载目录校验）；
+  - `devpacks.scan.ts`、`devpacks.size.ts`、`devpacks.verify.ts`、`devpacks.overview.ts`、`devpacks.default.ts`、`devpacks.updates.ts`、`devpacks.launch.ts`、`devpacks.service.ts`、`devpacks.ipc.ts`；
+  - 对开发测试提供只读消费端口：`command(path, leading)`、`current()`。
+- **IPC 通道（`shared/ipc/areas/devpacks.ts`）**：
+  - 查询与扫描：`devpacks:overview`、`devpacks:check-updates`、`devpacks:sizes`；
+  - 下载与取消：`devpacks:download`、`devpacks:cancel-download`；
+  - 清理与删除：`devpacks:preview-cleanup`、`devpacks:cleanup`、`devpacks:delete-version`；
+  - 目录与默认版本：`devpacks:choose-download-dir`、`devpacks:reset-download-dir`、`devpacks:open-download-dir`、`devpacks:add-dir`、`devpacks:remove-dir`、`devpacks:set-default`；
+  - 校验、启动与工具：`devpacks:verify`、`devpacks:cancel-verify`、`devpacks:open-folder`、`devpacks:launch`、`devpacks:set-launch-args`、`devpacks:open-studio`；
+  - 推送事件：`devpacks:verify-progress`、`devpacks:download-progress`、`devpacks:sizes-updated`、`devpacks:changed`。
+- **渲染进程**：`stores/devpacks.store.ts`（跨路由状态与事件订阅）、`features/devpacks/`（`DevPacksView.vue`、`DevPackHero.vue`、`DevPackChannelsCard.vue`、`DevPackDownloadPanel.vue`、`DevPackOverviewCard.vue`、`DevPackCleanupDialog.vue`、`DevPackNotices.vue`、`DevPackRow.vue`、`DevPackVerifyPanel.vue`、`LaunchArgsField.vue`、`devpacks-api.ts`、`devpack-notices.ts`）、`features/settings/components/DevPacksCard.vue` 与 `UpdateCard.vue`。

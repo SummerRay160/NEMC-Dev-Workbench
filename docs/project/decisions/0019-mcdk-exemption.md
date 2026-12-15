@@ -1,6 +1,6 @@
 # ADR-0019 MCDK 特许：开发测试改由 MCDK 驱动，作为必需前置
 
-- 状态：已接受（第 4 条“先用 `mcdk logs --json` 读取”被 [ADR-0021](0021-devtest-logs-session-file.md) 取代）
+- 状态：已接受（第 4 条“先用 `mcdk logs --json` 读取”被 [ADR-0021](0021-devtest-logs-session-file.md) 取代；授权插件向 MCDK 注入 C++ 插件、临时辅助包与窗口配置的增补见 [ADR-0033](0033-plugin-system.md)）
 - 日期：2026-11-26
 - 决策者：项目所有者（完全允许调用 MCDK，特许不改变其他红线；设置中加入 MCDK，像 Git 一样发现或下载；低于 v1.6.5 警告；签名暂缓）
 

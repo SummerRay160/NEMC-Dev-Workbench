@@ -31,6 +31,13 @@ module.exports = {
       to: { pathNot: '^packages/shared/src', dependencyTypesNot: ['type-only'] }
     },
     {
+      name: 'plugin-contract-is-leaf',
+      severity: 'error',
+      comment: 'packages/plugin-contract 不依赖 Node 内置模块、工作区包或第三方运行时包',
+      from: { path: '^packages/plugin-contract/src', pathNot: '\\.test\\.ts$' },
+      to: { pathNot: '^packages/plugin-contract/src', dependencyTypesNot: ['type-only'] }
+    },
+    {
       name: 'nemc-api-boundary',
       severity: 'error',
       comment: 'nemc-api 不依赖 Electron、文件系统、workspace-core 与应用代码',
@@ -113,7 +120,7 @@ module.exports = {
       comment: 'apps/desktop/src/shared 只放类型与纯常量',
       from: { path: `${DESKTOP}/shared` },
       to: {
-        path: '(^|/)node_modules/(electron|vue|naive-ui)/|^packages/(?!shared/|nemc-api/)|^apps/desktop/src/(main|preload|renderer)'
+        path: '(^|/)node_modules/(electron|vue|naive-ui)/|^packages/(?!shared/|nemc-api/|plugin-contract/)|^apps/desktop/src/(main|preload|renderer)'
       }
     },
     {
@@ -210,10 +217,11 @@ module.exports = {
     {
       name: 'renderer-boundary',
       severity: 'error',
-      comment: '渲染进程不访问 Electron、Node 与除 shared、mc-model-anim-engine 以外的工作区包',
+      comment:
+        '渲染进程不访问 Electron、Node 与除 shared、mc-model-anim-engine、plugin-contract 以外的工作区包',
       from: { path: RENDERER },
       to: {
-        path: `(^|/)node_modules/electron/|^packages/(?!shared/|mc-model-anim-engine/)|${DESKTOP}/(main|preload)`
+        path: `(^|/)node_modules/electron/|^packages/(?!shared/|mc-model-anim-engine/|plugin-contract/)|${DESKTOP}/(main|preload)`
       }
     },
     {

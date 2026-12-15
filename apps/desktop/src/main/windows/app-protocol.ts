@@ -12,12 +12,24 @@ const HOST = 'renderer'
 /** 渲染入口的地址。 */
 export const APP_ENTRY_URL = `${SCHEME}://${HOST}/index.html`
 
-/** 在 app 的 ready 之前调用：登记为标准、安全的协议并启用 V8 字节码缓存，页面里的相对路径、模块脚本与 fetch 才能正常工作。 */
-export function registerAppScheme(): void {
+/** 在 app 的 ready 之前调用：合并登记所有应用自定义协议（Electron 要求只调用一次）。 */
+export function registerAppSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true }
+    },
+    {
+      scheme: 'nw-plugin',
+      privileges: { standard: true, secure: true, supportFetchAPI: true }
+    },
+    {
+      scheme: 'nw-plugin-icon',
+      privileges: { standard: true, secure: true }
+    },
+    {
+      scheme: 'nw-media',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
     }
   ])
 }

@@ -40,6 +40,8 @@ interface McdkRunArgs {
   readonly hotReload: boolean
   /** 后台模式：游戏窗口不抢前台。 */
   readonly background: boolean
+  /** 追加或合并到 MCDK 子进程的环境变量（如 MCDEV_PLUGINS）。 */
+  readonly env?: Readonly<Record<string, string>>
 }
 
 export interface McdkCallImage {
@@ -165,11 +167,50 @@ interface Invocation {
   readonly project: string
   readonly rest: readonly string[]
   readonly timeoutMs: number
+  readonly env?: Readonly<Record<string, string>>
+}
+
+function splitPluginEnv(raw: string | undefined): string[] {
+  if (!raw) return []
+  return raw
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function mergeMcdevPlugins(
+  base: string | undefined,
+  extra: string | undefined
+): string | undefined {
+  const seen = new Set<string>()
+  const merged: string[] = []
+  for (const entry of [...splitPluginEnv(base), ...splitPluginEnv(extra)]) {
+    const key = process.platform === 'win32' ? entry.toLowerCase() : entry
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(entry)
+  }
+  return merged.length > 0 ? merged.join(';') : undefined
+}
+
+function mergeRunEnv(
+  env?: Readonly<Record<string, string>>
+): Readonly<Record<string, string>> | undefined {
+  if (!env) return undefined
+  const mergedPlugins = mergeMcdevPlugins(process.env['MCDEV_PLUGINS'], env['MCDEV_PLUGINS'])
+  if (mergedPlugins === undefined) {
+    const { MCDEV_PLUGINS: _drop, ...rest } = env
+    return Object.keys(rest).length > 0 ? rest : undefined
+  }
+  return { ...env, MCDEV_PLUGINS: mergedPlugins }
 }
 
 export function createMcdkCli(exe: string, run: ProcessRunner): McdkCli {
   const at = (i: Invocation) =>
-    run(exe, [...i.command, '--project', i.project, ...i.rest], { timeoutMs: i.timeoutMs })
+    run(exe, [...i.command, '--project', i.project, ...i.rest], {
+      timeoutMs: i.timeoutMs,
+      ...(i.env ? { env: i.env } : {})
+    })
   const session = (t: McdkTarget) => ['--session', t.session]
   return {
     async run(a) {
@@ -183,7 +224,14 @@ export function createMcdkCli(exe: string, run: ProcessRunner): McdkCli {
         ...(a.hotReload ? ['--hot-reload'] : []),
         ...(a.background ? ['--background'] : [])
       ]
-      const result = await at({ command: ['run'], project: a.project, rest, timeoutMs: 90_000 })
+      const env = mergeRunEnv(a.env)
+      const result = await at({
+        command: ['run'],
+        project: a.project,
+        rest,
+        timeoutMs: 90_000,
+        ...(env ? { env } : {})
+      })
       return parsed(result, sessionSchema)
     },
     async ps(project) {

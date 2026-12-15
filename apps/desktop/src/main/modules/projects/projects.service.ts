@@ -1,5 +1,6 @@
-import { fail, isOk, isWorldType, ok, type Result } from '@workbench/shared'
-import { hasStandardWorld } from '@workbench/workspace-core'
+import { resolve } from 'node:path'
+import { fail, isOk, isWorldType, mapConcurrent, ok, type Result } from '@workbench/shared'
+import { checkProject, hasStandardWorld, type FileSystemPort } from '@workbench/workspace-core'
 import type {
   CreateProjectInput,
   ImportSummary,
@@ -13,13 +14,16 @@ import type {
 } from '../../../shared/dto/projects'
 import { createFromTemplate } from './create/projects.create'
 import { archiveOps, type ArchiveOps } from './create/projects.archive-ops'
+import { presetFor } from './info/projects.appearance'
 import { createCore, type Core } from './projects.core'
+import { entryPath, findEntry, type LibraryDirs } from './projects.index'
 import { deleteProject, relocate, removeEntry, repair } from './projects.manage'
 import { importMcStudio, scanMcStudio } from './create/projects.mcstudio'
 import type { ProjectsDeps } from './projects.ports'
-import type { ImportChoice } from './projects.schema'
+import type { ImportChoice, ProjectEntry } from './projects.schema'
 import { cloneProject, planRegister, register } from './create/projects.register'
 import { projectOps, type ProjectOps } from './packaging/projects.project-ops'
+import { packViews, readWorkbench } from './projects.view'
 import { worldOps, type WorldOps } from './world/projects.world-ops'
 import * as vcs from './info/projects.vcs'
 import { projectRelations } from './relations/projects.relations'
@@ -44,6 +48,10 @@ export interface ProjectsService extends ArchiveOps, ProjectOps, WorldOps {
   links(): Promise<Result<Record<string, ProjectLinkView[]>>>
   /** 供开发测试使用：项目目录与各包（不经 IPC）。 */
   packsOf(id: string): Promise<Result<ProjectPacks>>
+  /** 供插件宿主使用：无 git 进程与封面转码的轻量项目摘要列表。 */
+  listQuickSnapshots(): Promise<Result<readonly QuickProjectSnapshot[]>>
+  /** 供插件宿主使用：单个项目的无 git 轻量摘要与包目录。 */
+  quickPacksOf(id: string): Promise<Result<QuickProjectSnapshot>>
   gitInit(id: string): Promise<Result<ProjectDetail>>
   gitCommit(id: string, message: string): Promise<Result<ProjectDetail>>
   gitPush(id: string): Promise<Result<ProjectDetail>>
@@ -66,6 +74,20 @@ interface ProjectPacks {
   readonly packs: readonly ProjectPackView[]
   /** 世界类项目的世界目录（相对项目根）；其他类型或还没有世界时为 null。 */
   readonly world: string | null
+}
+
+interface QuickProjectSnapshot {
+  readonly id: string
+  readonly name: string
+  readonly kind: string
+  readonly dir: string
+  readonly behaviorPackDirs: readonly string[]
+  readonly resourcePackDirs: readonly string[]
+  readonly worldDir: string | null
+  readonly version?: string
+  readonly packKinds?: readonly ('behavior' | 'resource')[]
+  readonly coverPreset?: number
+  readonly health?: string
 }
 
 type ListOps =
@@ -177,7 +199,52 @@ function listOps(core: Core): Pick<ProjectsService, ListOps> {
   }
 }
 
-type ToolOps = 'openEditor' | 'links' | 'packsOf'
+type ToolOps = 'openEditor' | 'links' | 'packsOf' | 'listQuickSnapshots' | 'quickPacksOf'
+
+async function buildQuickSnapshot(
+  entry: ProjectEntry,
+  dirs: LibraryDirs,
+  fs: FileSystemPort
+): Promise<QuickProjectSnapshot> {
+  const dir = entryPath(entry, dirs)
+  const health = await checkProject({ dir, expectedId: entry.id }, fs)
+  const workbench = health === 'ok' ? await readWorkbench(fs, dir) : null
+  if (!workbench) {
+    return {
+      id: entry.id,
+      name: entry.name,
+      kind: entry.type ?? 'unknown',
+      dir,
+      behaviorPackDirs: [],
+      resourcePackDirs: [],
+      worldDir: null,
+      coverPreset: presetFor(entry.id),
+      health: health === 'ok' ? 'missing_marker' : health
+    }
+  }
+  const [packs, hasWorld] = await Promise.all([
+    packViews(fs, dir, workbench),
+    isWorldType(workbench.type) ? hasStandardWorld(dir, fs) : Promise.resolve(false)
+  ])
+  const version = packs[0]?.version ?? undefined
+  const coverPreset =
+    workbench.appearance.cover?.source === 'gradient'
+      ? workbench.appearance.cover.preset
+      : presetFor(workbench.id)
+  return {
+    id: entry.id,
+    name: workbench.name,
+    kind: workbench.type,
+    dir,
+    behaviorPackDirs: packs.filter((p) => p.kind === 'behavior').map((p) => resolve(dir, p.path)),
+    resourcePackDirs: packs.filter((p) => p.kind === 'resource').map((p) => resolve(dir, p.path)),
+    worldDir: hasWorld ? dir : null,
+    ...(version ? { version } : {}),
+    packKinds: [...new Set(packs.map((p) => p.kind))],
+    coverPreset,
+    health: 'ok'
+  }
+}
 
 function toolOps({ deps, fs, withIndex, cards, usable }: Core): Pick<ProjectsService, ToolOps> {
   return {
@@ -203,6 +270,23 @@ function toolOps({ deps, fs, withIndex, cards, usable }: Core): Pick<ProjectsSer
         const { card, dir, packs } = project.value
         const world = isWorldType(card.type) && (await hasStandardWorld(dir, fs)) ? '.' : null
         return ok({ id: card.id, name: card.name, dir, packs, world })
+      }),
+    async listQuickSnapshots() {
+      if (!(await deps.library.status()).configured) return ok([])
+      return withIndex(async (index) => {
+        const file = await index.read()
+        return ok(
+          await mapConcurrent(file.projects, 8, (entry) =>
+            buildQuickSnapshot(entry, index.dirs, fs)
+          )
+        )
+      })
+    },
+    quickPacksOf: (id) =>
+      withIndex(async (index) => {
+        const entry = findEntry(await index.read(), id)
+        if (!isOk(entry)) return entry
+        return ok(await buildQuickSnapshot(entry.value, index.dirs, fs))
       })
   }
 }

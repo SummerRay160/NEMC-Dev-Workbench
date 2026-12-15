@@ -78,6 +78,17 @@ describe('存储位置', () => {
     const refused = await createStorageService(busy.value).chooseRoot()
     expect(!isOk(refused) && refused.code).toBe('tests_running')
   })
+
+  it('有插件任务或工作进程运行时标记忙碌并拒绝迁移', async () => {
+    const busy = deps({ pluginsBusy: () => true })
+    const service = createStorageService(busy.value)
+    const ov = await service.overview()
+    expect(isOk(ov) && ov.value.busy).toBe(true)
+    const refused = await service.chooseRoot()
+    expect(!isOk(refused) && refused.code).toBe('plugins_busy')
+    const refusedReset = await service.resetRoot()
+    expect(!isOk(refusedReset) && refusedReset.code).toBe('plugins_busy')
+  })
 })
 
 describe('isWithin', () => {

@@ -1,53 +1,77 @@
-/** 版本目录的占用空间：递归统计文件大小（不跟随链接），按目录与清单的修改时间缓存。 */
-import { readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import { MANIFEST } from './devpacks.manifest'
+/** 版本目录的后台体积统计：委托 Worker 计算脏目录大小、回写缓存并广播 devpacks:sizes-updated。 */
+import type { DevPackVersion } from '../../../shared/dto/devpacks'
+import type { DevPacksWorkerHost } from '../../infra/devpacks-worker-host'
+import type { JsonStore } from '../../infra/json-store'
+import type { DirSizeTarget } from '../../workers/devpacks-worker'
+import type { DevPacksScanCacheFile } from './devpacks.scan'
 
-const BATCH = 64
-const cache = new Map<string, { key: number; bytes: number }>()
-
-async function filesUnder(root: string): Promise<string[]> {
-  // 不存在或无权读取时按空目录处理
-  const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => [])
-  return entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name))
+export interface SizeRunnerDeps {
+  readonly workerHost: DevPacksWorkerHost
+  readonly scanStore: JsonStore<DevPacksScanCacheFile>
+  readonly publishSizes: (sizes: Record<string, number>) => void
+  readonly norm: (path: string) => string
 }
 
-async function sumSizes(files: readonly string[]): Promise<number> {
-  let total = 0
-  for (let i = 0; i < files.length; i += BATCH) {
-    const sizes = await Promise.all(
-      files.slice(i, i + BATCH).map((f) =>
-        stat(f).then(
-          (s) => s.size,
-          () => 0
-        )
-      )
-    )
-    total += sizes.reduce((a, b) => a + b, 0)
+export interface SizeRunner {
+  run(versions: readonly DevPackVersion[]): Promise<Record<string, number>>
+  cancel(): void
+}
+
+export function createSizeRunner(deps: SizeRunnerDeps): SizeRunner {
+  let seq = 0
+  let activeJobId: string | null = null
+
+  function cancel(): void {
+    if (!activeJobId) return
+    deps.workerHost.cancelJob(activeJobId)
+    activeJobId = null
   }
-  return total
-}
 
-/** 版本目录的修改时间与清单的修改时间之和作为缓存键：更新或修复后重新统计。 */
-async function cacheKey(dir: string): Promise<number> {
-  const [dirTime, manifestTime] = await Promise.all([
-    stat(dir).then(
-      (s) => s.mtimeMs,
-      () => 0
-    ),
-    stat(join(dir, MANIFEST)).then(
-      (s) => s.mtimeMs,
-      () => 0
-    )
-  ])
-  return dirTime + manifestTime
-}
+  async function persistSizes(
+    sizes: Readonly<Record<string, number>>,
+    stamps: Readonly<Record<string, string>>
+  ): Promise<void> {
+    await deps.scanStore.update((latest) => {
+      let changed = false
+      const next = { ...latest.entries }
+      for (const [dirPath, bytes] of Object.entries(sizes)) {
+        const key = deps.norm(dirPath)
+        const existing = next[key]
+        if (!existing) continue
+        next[key] = {
+          ...existing,
+          sizeBytes: bytes,
+          sizeStamp: stamps[dirPath] ?? existing.sizeStamp
+        }
+        changed = true
+      }
+      return changed ? { version: 1, entries: next } : latest
+    })
+  }
 
-export async function dirSize(dir: string): Promise<number> {
-  const key = await cacheKey(dir)
-  const cached = cache.get(dir)
-  if (cached?.key === key) return cached.bytes
-  const bytes = await sumSizes(await filesUnder(dir))
-  cache.set(dir, { key, bytes })
-  return bytes
+  return {
+    cancel,
+    async run(versions) {
+      cancel()
+      if (versions.length === 0) return {}
+      const cache = await deps.scanStore.read()
+      const dirs: DirSizeTarget[] = versions.map((v) => {
+        const entry = cache.entries[deps.norm(v.path)]
+        return {
+          path: v.path,
+          cachedStamp: entry?.sizeStamp ?? null,
+          cachedBytes: entry?.sizeBytes ?? null
+        }
+      })
+      const jobId = `sizes-${++seq}`
+      activeJobId = jobId
+      const res = await deps.workerHost.dirSizes({ jobId, dirs })
+      if (activeJobId === jobId) activeJobId = null
+      if (res.cancelled) return {}
+      await persistSizes(res.sizes, res.stamps)
+      const out = { ...res.sizes }
+      deps.publishSizes(out)
+      return out
+    }
+  }
 }

@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { Play } from 'lucide-vue-next'
+import { Play, ShieldCheck } from 'lucide-vue-next'
 import type { DevPacksOverview } from '../../../../../../../shared/dto/devpacks'
 import type { ProjectCard } from '../../../../../../../shared/dto/projects'
 import type { TestSaveView } from '../../../../../../../shared/dto/testing'
@@ -24,6 +24,7 @@ const emit = defineEmits<{
   close: []
   saveOnly: [save: TestSaveView, form: TestForm]
   saveAndLaunch: [save: TestSaveView, form: TestForm]
+  saveAndLaunchSafe: [save: TestSaveView, form: TestForm]
 }>()
 const { t } = useI18n()
 
@@ -89,6 +90,14 @@ const working = computed(() => props.busy === 'save' || props.busy === 'new')
           {{ t('projects.testing.saveOnly') }}
         </NButton>
         <NButton
+          :disabled="!canSubmit || !canLaunch || working"
+          :loading="busy === 'new'"
+          @click="save && emit('saveAndLaunchSafe', save, form)"
+        >
+          <template #icon><ShieldCheck :size="14" /></template>
+          {{ t('projects.testing.safeLaunch') }}
+        </NButton>
+        <NButton
           type="primary"
           :disabled="!canSubmit || !canLaunch || working"
           :loading="busy === 'new'"
@@ -105,6 +114,7 @@ const working = computed(() => props.busy === 'save' || props.busy === 'new')
 <style scoped>
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--nw-sp-2);
 }

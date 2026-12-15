@@ -5,7 +5,8 @@ import {
   overviewSchema,
   reloadSchema,
   restoreSchema,
-  saveIdSchema
+  saveIdSchema,
+  writeBackSchema
 } from './saves.schema'
 import type { SavesService } from './saves.service'
 
@@ -41,8 +42,8 @@ export function savesRoutes(s: SavesService): AnyRoute[] {
     }),
     defineRoute({
       channel: 'testing:write-back',
-      schema: saveIdSchema,
-      handle: (i) => s.writeBack(i.saveId)
+      schema: writeBackSchema,
+      handle: (i) => s.writeBack(i.saveId, i.confirmMutating)
     }),
     defineRoute({
       channel: 'testing:restore',

@@ -115,8 +115,19 @@ export default {
   no_manifest: 'This version has no file list, so it cannot be verified',
   bad_args:
     'Invalid launch arguments: quotes must be paired, at most 32 arguments, and no arguments starting with dc_',
-  incomplete: 'Dev pack {version} is missing files. Verify it or download it again in MC Studio.',
+  incomplete: 'Dev pack {version} is missing files. Verify it or repair it by downloading again.',
   devpack_launch_failed: 'The dev pack cannot be launched',
+  devpack_version_not_found: 'Dev pack {version} was not found in the current official channels',
+  download_running: 'A dev pack download is already running',
+  manifest_invalid: 'The downloaded patch.json could not be parsed or has no file checksum table',
+  devpack_readonly_source:
+    'MC Studio and manually added folders are read-only and cannot be deleted',
+  devpack_in_use: 'Dev pack {version} is in use by a running test instance; stop the test first',
+  devpack_busy: 'Dev pack {version} is currently verifying or downloading; try again later',
+  devpack_unsafe_path:
+    'The chosen or target path is unsafe, conflicts with read-only folders, or contains a symbolic link',
+  devpack_delete_failed: 'Failed to delete the dev pack folder: {reason}',
+  devpack_channels_unavailable: 'Official dev pack channels are unavailable: {reason}',
   studio_missing: 'The MC Studio installation folder was not found',
   studio_launch_failed: 'MC Studio cannot be launched',
   editor_missing: 'VS Code was not found',
@@ -301,13 +312,63 @@ export default {
   studio_anim_clip_not_found: 'Animation clip "{clipName}" was not found in the active file',
   studio_anim_draft_base_changed:
     'The draft base text changed since preview; regenerate or discard the draft before applying',
+  studio_anim_draft_target_mismatch:
+    'The mounted animation file changed since the draft was created; discard the draft before editing the new file',
   studio_anim_timeline_step_invalid: 'Timeline batch step #{index} is invalid: {reason}',
   studio_anim_validation_failed: 'Animation validation failed with {count} error(s)',
   studio_anim_pending_draft_unapplied:
     'Pending animation or rig sidecar drafts must be applied or discarded before saving',
+  bedrock_bezier_will_bake_on_save:
+    'Clip contains bezier keyframes that will be automatically resampled to standard linear keyframes on Bedrock 1.8.0 save',
+  bedrock_isolated_catmullrom_linearized:
+    'Clip contains isolated single-frame catmullrom keyframes that will be downgraded to linear on Bedrock 1.8.0 save',
   invalid_rig_sidecar: 'Rig sidecar configuration is invalid',
   anim_missing_rig_bones: 'Animation clip references bones missing from the active model geometry',
   blockbench_missing: 'Blockbench was not found',
   blockbench_launch_failed: 'Blockbench cannot be launched',
-  blockbench_unsupported_file: 'This file type cannot be opened in Blockbench'
+  blockbench_unsupported_file: 'This file type cannot be opened in Blockbench',
+  // Plugins & testing integration
+  plugins_busy:
+    'Active plugin workers or install tasks are running; stop them before moving storage',
+  shared_tool_exists: 'The shared tool target version already exists and was kept unchanged',
+  mcdk_plugin_conflict: 'Multiple enabled plugins declare the same MCDK plugin ID: {id}',
+  plugin_mcdk_incompatible:
+    'Plugin is incompatible with the active MCDK or dev pack version: {reason}',
+  testing_write_back_mutating:
+    'This test save used a world-mutating plugin pack; confirm before writing back to the project',
+  plugin_not_found: 'Plugin not found: {pluginId}',
+  plugin_disabled: 'Plugin is disabled: {pluginId}',
+  plugin_incompatible: 'Plugin is incompatible with this workbench or platform',
+  plugin_invalid: 'Plugin manifest or archive validation failed: {reason}',
+  plugin_faulted:
+    'Plugin tripped circuit breaker or failed to activate; inspect logs, retry, or roll back',
+  plugin_dll_in_use:
+    'A native plugin DLL is in use by a running test instance; stop the test first',
+  plugin_no_previous_version: 'This plugin has no previous version to roll back to',
+  plugin_permission_denied: 'Plugin lacks required permission: {permission}',
+  plugin_view_not_found: 'Plugin view not found: {viewId}',
+  plugin_command_not_found: 'Plugin command not found: {commandId}',
+  plugin_task_not_found: 'Plugin task not found or already finished',
+  plugin_worker_timeout: 'Plugin worker activation or RPC timed out',
+  plugin_worker_crashed: 'Plugin worker exited unexpectedly',
+  plugin_worker_limit: 'Active plugin worker limit reached',
+  plugin_sidecar_denied: 'Requested sidecar executable is not declared in the plugin manifest',
+  plugin_github_release_not_found:
+    'No usable plugin release asset was found in the GitHub repository',
+  plugin_archive_invalid: 'Plugin archive structure is invalid or missing plugin.json',
+  plugin_mcp_tool_not_found: 'The requested plugin MCP tool was not found',
+  plugin_unsafe_path: 'The plugin path is invalid or outside the allowed directory',
+  plugin_dll_digest_mismatch: 'The native plugin DLL failed its SHA256 checksum',
+  plugin_market_entry_not_found: 'This plugin was not found in the plugin market catalog',
+  plugin_preview_expired: 'The install preview has expired; inspect the source again',
+  plugin_previous_version_missing:
+    'The previous plugin version directory is missing; cannot roll back',
+  plugin_market_unavailable: 'Unable to fetch or parse the plugin market catalog',
+  plugin_github_invalid_repo: 'Invalid GitHub repository or tag format; expected owner/repo',
+  plugin_release_digest_missing: 'The GitHub release is missing a SHA256 digest for verification',
+  plugin_release_not_found: 'No usable plugin package asset was found in the GitHub release',
+  plugin_archive_too_large: 'The plugin archive exceeds the 100 MB size limit',
+  plugin_manifest_invalid:
+    'Plugin manifest (plugin.json) or declarative view schema validation failed',
+  shared_tool_not_found: 'The requested shared tool or installer package was not found'
 }

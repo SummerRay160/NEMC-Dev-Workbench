@@ -49,6 +49,9 @@ export default {
   saved: '已保存测试存档',
   saveAndLaunch: '保存并启动',
   launch: '启动测试',
+  safeLaunch: '无插件安全启动',
+  relaunchSafeMode: '以安全模式重启',
+  crashAttributionLabel: '已加载插件：',
   launched: '已启动，世界加载需要一些时间',
   savesTitle: '测试存档',
   noSaves: '还没有测试存档。启动一次测试后会出现在这里。',
@@ -86,6 +89,10 @@ export default {
   writeBackContent:
     '用测试存档“{name}”的世界替换项目世界的地形数据（db/）与 level.dat；包、包列表、levelname.txt 与世界图标保持不变。建议先提交项目的改动。',
   writeBackConfirm: '写回',
+  writeBackMutatingTitle: '确认写回测试世界',
+  writeBackMutatingContent:
+    '测试存档“{name}”运行期间启用过会修改世界状态的插件辅助包。继续写回将保留这些运行时修改，确定要写回项目世界吗？',
+  writeBackMutatingConfirm: '确认写回',
   writtenBack: '已写回项目世界',
   remove: '删除',
   removed: '已删除测试存档',

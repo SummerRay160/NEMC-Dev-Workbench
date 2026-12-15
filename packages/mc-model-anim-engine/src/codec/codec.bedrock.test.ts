@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { diagnoseClipExportCompatibility, evaluateClipPose } from '../animation'
 import { CUBE_FACE_DIRS, createSceneSnapshot, diffSceneDocuments, type AnimationClip } from '../ir'
 import { FORMAT_PROFILES, listFormatProfiles, supportsNodeKind } from '../profile'
 import { buildCubeGeometryData } from '../render-data'
@@ -1182,5 +1183,368 @@ describe('Bedrock .animation.json / controllers / entity / attachables / .bbmode
     expect(unsupportedDec.diagnostics.some((d) => d.code === 'codec_format_unsupported')).toBe(true)
     const unsupportedEnc = encodeSceneByFormat(unsupportedDec.document)
     expect(unsupportedEnc.diagnostics.some((d) => d.code === 'codec_format_unsupported')).toBe(true)
+  })
+
+  it('无损保留 Bedrock 顶层运行期字段与未知字段，且 JSONC Span 原位写回不破坏未改动骨骼与注释', () => {
+    const raw = `{
+  "format_version": "1.8.0",
+  "animations": {
+    // 战斗剪辑注释
+    "animation.blade.slash": {
+      "loop": false,
+      "override_previous_animation": true,
+      "animation_length": 0.6,
+      "anim_time_update": "query.anim_time + query.delta_time * v.hitstop_scale",
+      "blend_weight": 1,
+      "start_delay": "0.05",
+      "loop_delay": "0.1",
+      "custom_designer_note": { "tier": "heavy", "cancelable": true },
+      "bones": {
+        "untouchedBone": {
+          // 未修改骨骼注释
+          "rotation": [12, 34, 56]
+        },
+        "rightArm": {
+          "rotation": {
+            "0.0": [0, 0, 0],
+            "0.3": [-45, 0, 0]
+          }
+        }
+      }
+    }
+  }
+}`
+    const dec = decodeBedrockAnimation(raw)
+    expect(dec.diagnostics).toEqual([])
+    const clip = dec.animations[0]
+    expect(clip?.override).toBe(true)
+    expect(clip?.animTimeUpdate).toBe('query.anim_time + query.delta_time * v.hitstop_scale')
+    expect(clip?.blendWeight).toBe('1')
+    expect(clip?.startDelay).toBe('0.05')
+    expect(clip?.loopDelay).toBe('0.1')
+    expect(clip?.extraFields).toEqual({
+      custom_designer_note: { tier: 'heavy', cancelable: true }
+    })
+
+    // 仅修改 rightArm 旋转与 animation_length，验证顶层字段、未改动骨骼与注释原样保留
+    const editedClip: AnimationClip = {
+      ...clip!,
+      length: 0.8,
+      tracks: clip!.tracks.map((tr) =>
+        tr.boneName === 'rightArm'
+          ? {
+              ...tr,
+              keyframes: [
+                ...tr.keyframes,
+                {
+                  id: 'kf_end',
+                  time: 0.6,
+                  interpolation: 'linear',
+                  uniform: false,
+                  dataPoints: [{ pre: [-90, 15, 0] }]
+                }
+              ]
+            }
+          : tr
+      )
+    }
+    const enc = encodeBedrockAnimation([editedClip], { preserveJsonc: true, rawText: raw })
+    expect(enc.text).toContain('// 战斗剪辑注释')
+    expect(enc.text).toContain('// 未修改骨骼注释')
+    expect(enc.text).toContain('"loop": false')
+    expect(enc.text).toContain('"override_previous_animation": true')
+    expect(enc.text).toContain(
+      '"anim_time_update": "query.anim_time + query.delta_time * v.hitstop_scale"'
+    )
+    expect(enc.text).toContain('"blend_weight": 1')
+    expect(enc.text).toContain('"custom_designer_note"')
+    expect(enc.text).toContain('"animation_length": 0.8')
+
+    // 即使不走 preserveJsonc 也能完整输出 extraFields 与全部顶层字段
+    const fullEnc = encodeBedrockAnimation([editedClip], { preserveJsonc: false })
+    const parsed = JSON.parse(fullEnc.text) as {
+      animations: { 'animation.blade.slash': Record<string, unknown> }
+    }
+    const outClip = parsed.animations['animation.blade.slash']
+    expect(outClip['override_previous_animation']).toBe(true)
+    expect(outClip['anim_time_update']).toBe('query.anim_time + query.delta_time * v.hitstop_scale')
+    expect(outClip['custom_designer_note']).toEqual({ tier: 'heavy', cancelable: true })
+  })
+
+  it('bedrockRuntimeCompat=true 将 bezier 重采样为 linear、step 导出 pre/post 且降级孤立 catmullrom', () => {
+    const mixedClip: AnimationClip = {
+      id: 'mixed',
+      name: 'animation.mixed.runtime',
+      loop: 'once',
+      override: true,
+      length: 1.0,
+      snapping: 24,
+      animTimeUpdate: 'query.anim_time + query.delta_time',
+      effects: [],
+      tracks: [
+        {
+          boneName: 'rightArm',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'b0',
+              time: 0,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }],
+              bezierRightTime: [0.05, 0.05, 0.05],
+              bezierRightValue: [75, 0, 0]
+            },
+            {
+              id: 'b1',
+              time: 0.5,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [90, 0, 0] }],
+              bezierLeftTime: [-0.05, -0.05, -0.05],
+              bezierLeftValue: [-5, 0, 0]
+            }
+          ]
+        },
+        {
+          boneName: 'leftArm',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 's0',
+              time: 0,
+              interpolation: 'step',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            },
+            {
+              id: 's1',
+              time: 0.25,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [45, 0, 0] }]
+            }
+          ]
+        },
+        {
+          boneName: 'head',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'c0',
+              time: 0,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            },
+            {
+              id: 'c1',
+              time: 0.3,
+              interpolation: 'catmullrom',
+              uniform: false,
+              dataPoints: [{ pre: [20, 0, 0] }]
+            },
+            {
+              id: 'c2',
+              time: 0.6,
+              interpolation: 'linear',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            }
+          ]
+        },
+        {
+          boneName: 'body',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'sm0',
+              time: 0,
+              interpolation: 'catmullrom',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            },
+            {
+              id: 'sm1',
+              time: 0.3,
+              interpolation: 'catmullrom',
+              uniform: false,
+              dataPoints: [{ pre: [15, 0, 0] }]
+            },
+            {
+              id: 'sm2',
+              time: 0.6,
+              interpolation: 'catmullrom',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }]
+            }
+          ]
+        }
+      ]
+    }
+    const enc = encodeBedrockAnimation([mixedClip], {
+      preserveJsonc: false,
+      bedrockRuntimeCompat: true
+    })
+    expect(enc.text).not.toContain('"lerp_mode": "bezier"')
+    expect(enc.text).not.toContain('"lerp_mode": "step"')
+    expect(enc.text).not.toContain('bezier_right_value')
+    expect(enc.diagnostics.some((d) => d.code === 'bedrock_bezier_baked_to_linear')).toBe(true)
+    expect(enc.diagnostics.some((d) => d.code === 'bedrock_isolated_catmullrom_linearized')).toBe(
+      true
+    )
+
+    const parsed = JSON.parse(enc.text) as {
+      animations: {
+        'animation.mixed.runtime': {
+          bones: {
+            rightArm: { rotation: Record<string, unknown> }
+            leftArm: { rotation: Record<string, unknown> }
+            head: { rotation: Record<string, unknown> }
+            body: { rotation: Record<string, unknown> }
+          }
+        }
+      }
+    }
+    const bones = parsed.animations['animation.mixed.runtime'].bones
+    // Bezier 曲线段被抽稀烘焙为多个标准 linear 关键帧，且采样误差在 0.35° 内
+    expect(Object.keys(bones.rightArm.rotation).length).toBeGreaterThan(2)
+    const bakedDec = decodeBedrockAnimation(enc.text).animations[0]!
+    for (const t of [0.05, 0.15, 0.25, 0.4]) {
+      const origRot = evaluateClipPose(mixedClip, t).get('rightArm')?.rotationDeg?.[0] ?? 0
+      const bakedRot = evaluateClipPose(bakedDec, t).get('rightArm')?.rotationDeg?.[0] ?? 0
+      expect(Math.abs(origRot - bakedRot)).toBeLessThan(0.35)
+    }
+    // Step 帧导出为 Bedrock 原生 { pre, post }
+    expect(bones.leftArm.rotation['0.25']).toEqual({ pre: [0, 0, 0], post: [-45, 0, 0] })
+    // 孤立单帧 catmullrom 已降级为 linear，连续 catmullrom 保留
+    expect(bones.head.rotation['0.3']).toEqual([-20, 0, 0])
+    expect(bones.body.rotation['0.3']).toEqual({ post: [-15, 0, 0], lerp_mode: 'catmullrom' })
+  })
+
+  it('自定义 25 骨真实 .geo.json 在 target=bedrock 校验下不误报 bedrock_6 弯折扁平化', () => {
+    const custom25Geo = decodeBedrockGeo(
+      JSON.stringify({
+        format_version: '1.12.0',
+        'minecraft:geometry': [
+          {
+            description: {
+              identifier: 'geometry.custom_bend',
+              texture_width: 64,
+              texture_height: 64
+            },
+            bones: [
+              { name: 'root', pivot: [0, 0, 0] },
+              { name: 'waist', parent: 'root', pivot: [0, 12, 0] },
+              { name: 'body', parent: 'waist', pivot: [0, 12, 0] },
+              { name: 'rightArm', parent: 'body', pivot: [-5, 22, 0] },
+              { name: 'rightForearm', parent: 'rightArm', pivot: [-5, 17, 0] },
+              { name: 'leftArm', parent: 'body', pivot: [5, 22, 0] },
+              { name: 'leftForearm', parent: 'leftArm', pivot: [5, 17, 0] },
+              { name: 'rightLeg', parent: 'root', pivot: [-2, 12, 0] },
+              { name: 'rightShin', parent: 'rightLeg', pivot: [-2, 6, 0] },
+              { name: 'leftLeg', parent: 'root', pivot: [2, 12, 0] },
+              { name: 'leftShin', parent: 'leftLeg', pivot: [2, 6, 0] }
+            ]
+          }
+        ]
+      })
+    ).document
+
+    const clip: AnimationClip = {
+      id: 'bend_clip',
+      name: 'animation.custom.combo',
+      loop: 'once',
+      override: true,
+      length: 0.5,
+      snapping: 24,
+      effects: [],
+      tracks: ['waist', 'rightForearm', 'leftForearm', 'rightShin', 'leftShin'].map((boneName) => ({
+        boneName,
+        channel: 'rotation' as const,
+        keyframes: [
+          {
+            id: `k_${boneName}`,
+            time: 0.25,
+            interpolation: 'linear' as const,
+            uniform: false,
+            dataPoints: [{ pre: [40, 0, 0] }]
+          }
+        ]
+      }))
+    }
+    const realDiag = diagnoseClipExportCompatibility(clip, 'bedrock', custom25Geo)
+    expect(realDiag.filter((d) => d.code.startsWith('bedrock_6_'))).toEqual([])
+
+    const explicitVanilla6 = diagnoseClipExportCompatibility(clip, 'bedrock_6', custom25Geo)
+    expect(explicitVanilla6.some((d) => d.code === 'bedrock_6_bend_flattened')).toBe(true)
+    expect(explicitVanilla6.some((d) => d.code === 'bedrock_6_split_torso_unsupported')).toBe(true)
+  })
+
+  it('bezier 重采样遵守 8ms 最小步长下限，极窄区间（3ms）不生成亚毫秒过密帧', () => {
+    const narrowClip: AnimationClip = {
+      id: 'narrow_bz',
+      name: 'animation.bezier.narrow',
+      loop: 'once',
+      override: false,
+      length: 0.5,
+      snapping: 24,
+      effects: [],
+      tracks: [
+        {
+          boneName: 'rightArm',
+          channel: 'rotation',
+          keyframes: [
+            {
+              id: 'n0',
+              time: 0.2,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }],
+              bezierRightTime: [0.001, 0.001, 0.001],
+              bezierRightValue: [50, 0, 0]
+            },
+            {
+              id: 'n1',
+              time: 0.203,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [60, 0, 0] }],
+              bezierLeftTime: [-0.001, -0.001, -0.001],
+              bezierLeftValue: [-5, 0, 0]
+            },
+            {
+              id: 'n2',
+              time: 0.5,
+              interpolation: 'bezier',
+              uniform: false,
+              dataPoints: [{ pre: [0, 0, 0] }],
+              bezierLeftTime: [-0.05, -0.05, -0.05],
+              bezierLeftValue: [10, 0, 0]
+            }
+          ]
+        }
+      ]
+    }
+    const enc = encodeBedrockAnimation([narrowClip], {
+      preserveJsonc: false,
+      bedrockRuntimeCompat: true
+    })
+    const parsed = JSON.parse(enc.text) as {
+      animations: {
+        'animation.bezier.narrow': { bones: { rightArm: { rotation: Record<string, unknown> } } }
+      }
+    }
+    const times = Object.keys(parsed.animations['animation.bezier.narrow'].bones.rightArm.rotation)
+      .map(Number)
+      .sort((a, b) => a - b)
+    // 0.200..0.203 间不得插入任何亚毫秒帧
+    const betweenNarrow = times.filter((t) => t > 0.2 + 1e-6 && t < 0.203 - 1e-6)
+    expect(betweenNarrow).toEqual([])
+    // 0.203..0.500 宽区间内所有相邻重采样帧间隔均 >= 0.008s
+    const wideTimes = times.filter((t) => t >= 0.203 - 1e-6)
+    for (let i = 1; i < wideTimes.length; i++) {
+      expect((wideTimes[i] ?? 0) - (wideTimes[i - 1] ?? 0)).toBeGreaterThanOrEqual(0.0079)
+    }
   })
 })

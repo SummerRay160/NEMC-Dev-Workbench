@@ -1,4 +1,6 @@
-/** 路径探测与 Windows .cmd 包装脚本解析：读不到一律视为否/空，不抛异常。 */
+/** 路径探测、安全边界判断、文件摘要与 Windows .cmd 包装脚本解析。 */
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { access, readFile, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
@@ -24,10 +26,27 @@ export const isFile = (path: string): Promise<boolean> =>
     () => false
   )
 
-function isWithinDir(baseDir: string, target: string): boolean {
-  const rel = relative(baseDir, target)
-  if (!rel || isAbsolute(rel)) return false
+/** 校验 target 是否落在 baseDir 内（Windows 下大小写不敏感）；默认要求为严格子路径。 */
+export function isContainedPath(
+  baseDir: string,
+  target: string,
+  options?: { readonly allowEqual?: boolean }
+): boolean {
+  const normBase = process.platform === 'win32' ? baseDir.toLowerCase() : baseDir
+  const normTarget = process.platform === 'win32' ? target.toLowerCase() : target
+  const rel = relative(normBase, normTarget)
+  if (rel === '') return options?.allowEqual === true
+  if (isAbsolute(rel)) return false
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../')
+}
+
+/** 流式计算本地文件的 SHA256 十六进制小写摘要。 */
+export async function sha256OfFile(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk as Uint8Array)
+  }
+  return hash.digest('hex').toLowerCase()
 }
 
 function findCmdTargetInText(text: string): string | null {
@@ -50,6 +69,6 @@ export async function resolveCmdNodeTarget(cmdFile: string): Promise<string | nu
   if (!matched) return null
   const baseDir = resolve(dirname(cmdFile))
   const target = resolve(baseDir, matched.replaceAll('\\', '/'))
-  if (!isWithinDir(baseDir, target)) return null
+  if (!isContainedPath(baseDir, target)) return null
   return (await isFile(target)) ? target : null
 }

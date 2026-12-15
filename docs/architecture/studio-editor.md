@@ -1,10 +1,10 @@
 # 编辑器平台（Studio Editor）
 
-> 状态：生效 · 更新：2026-12-14
+> 状态：生效 · 更新：2026-12-15
 >
-> 决策见 [ADR-0028](../project/decisions/0028-studio-editor-platform.md)、[ADR-0030](../project/decisions/0030-mcp-scoped-routing.md)。
+> 决策见 [ADR-0028](../project/decisions/0028-studio-editor-platform.md)、[ADR-0030](../project/decisions/0030-mcp-scoped-routing.md)、[ADR-0033](../project/decisions/0033-plugin-system.md)。
 
-工作台内置的可扩展本地资产编辑器，默认完全脱离开发包（MODPC）离线运行。当前已实现 **JSON UI** 与 **模型与动作（`model_anim`）** 两个编辑域（`StudioEditorKind`），底层预留统一插件槽位以便后续接入特效、地图等编辑器。
+工作台内置的可扩展本地资产编辑器，默认完全脱离开发包（MODPC）离线运行。当前已实现 **JSON UI** 与 **模型与动作（`model_anim`）** 两个内置编辑域（`StudioEditorKind`），并通过编辑器插件槽位支持已启用插件扩展自定义编辑域（`editorDomains`）与四区停靠面板标签（`DockPanel`）。
 
 ## 1. 入口与多窗口模型
 
@@ -13,9 +13,10 @@
   - 每个编辑器窗口加载 `#/tools/editor?window=<windowId>`，不带 `AppShell` 与平台账号会话；
   - 主进程 `modules/studio-editor` 按子领域划分为 `windows/`（多窗口注册表 `windows.registry.ts` 与同项目合页分页 `windows.ops.ts`）、`sessions/`（文本与二进制+sidecar 会话表、双预算撤销栈 `sessions.registry.ts`、状态与草稿/节点预览/源控件穿透/模型与纹理编排）、`mockup/`（HTML 设计稿净化与 `<mc-control>` 合成）与 `assets/`（统一包对象分类扫描、`AssetPackResolver`、字库贴图与异步 PNG 编码）；
   - 任一标签页可一键分页至新独立窗口，也可在同项目窗口之间合页，文本与二进制像素编辑脏状态、sidecar 修改与撤销历史全程保留。
-- **编辑域 + 四区可交互拖拽停靠布局**：
-  - 顶部 `EditorDomainBar` 负责在已实现编辑域（`JSON UI` 与 `模型与动作`）之间切换（点击另一域时优先激活该域最近打开的标签页，否则切回资源工作区并按域预筛资产），并控制左/下/右停靠区显隐与一键重置布局；
+- **编辑域 + 四区可交互拖拽停靠布局 + 插件插槽**：
+  - 顶部 `EditorDomainBar` 负责在已实现编辑域（`JSON UI` 与 `模型与动作`）以及插件贡献的自定义域（`pluginDomains`，由 `pluginDomainKey` 生成 `plugin:<pluginId>:<id>`）之间切换（点击内置域时优先激活该域最近打开的标签页，否则切回资源工作区并按域预筛资产；切至插件域时在 `EditorWindowView` 主区挂载 `PluginEditorHost`，透传当前 `projectId` 与 `activeFilePath` 并通过 `DeclarativePluginView` 或 `PluginSandboxFrame` 渲染），并控制左/下/右停靠区显隐与一键重置布局；
   - 工作区划分 `leftTop` / `leftBottom` / `bottom` / `right` 四个可停靠槽位（`useDockLayout` 与 `useModelAnimDockLayout` 按域隔离 `localStorage` 持久化键；JSON UI 默认挂载节点树、控件库、开发资源与诊断抽屉、属性编辑器；模型与动作使用 `v3` 布局默认 `leftWidth: 276` / `leftTopRatio: 0.56` / `bottomHeight: 244` / `rightWidth: 344`，默认挂载大纲 `ModelOutlinerPanel`、贴图与 UV 检视 `ModelTextureUvPanel`、时间轴 `AnimationTimelinePanel`、属性与展示模式 `ModelInspectorPanel`，其中 `timeline` 在 `model` 子模式下默认折起以释放 3D 视口高度，切至 `animation` 自动展开并在切回 `model` 时自动折起，若用户在 `model` 模式下手动切换底栏或点击重置布局则尊重会话级人工覆盖标记），支持标题栏跨区拖拽换位、`DockSplitter` 实时调整尺寸，并统一在底部挂载 `28px` 状态栏（`ModelStatusFooter` `.ma-editor__status` 与 `TextureInspectorView` `.tex-view__status`，对齐 `.jsonui-editor__status`）；控件库支持点击或拖拽至画布/节点树创建控件，点击画布、大纲或 3D 视口空白处可取消当前节点选中；
+  - **插件停靠标签与实时刷新**：`EditorWindowView` 通过 `STUDIO_PLUGIN_SLOTS_KEY`（`features/studio-editor/components/plugin-slots.ts`）向下层 `JsonUiEditorView` / `ModelAnimEditorView` 及各自 `JsonUiDockSlot` / `ModelAnimDockSlot` 提供 `pluginDockPanels`，由 `PluginDockTabs` 在匹配的 `slotName` 与 `domain` 内为内置面板与插件面板提供标签切换（不破坏 `useDockLayout` 布局持久化）；主进程 `studio-editor.service.ts` 在 `plugins:changed` 触发时调用 `refreshPluginSlots()`，向所有已打开编辑器窗口主动推送更新后的 `studio-editor:window-changed` 状态快照。
   - 无打开标签页时默认展示全窗口 **开发资源工作区**（按类型 / 按目录浏览、搜索、右键操作），不再锁定在 JSON UI 专有启动页；顶部 `+` 与工具栏「新建」打开分类二级新建向导（含模板分类、搜索、详情说明与命名预览），支持创建空白面板/基类画布/弹窗 UI 及项目配置、脚本文件；
   - 项目文件列表复用 `@workbench/workspace-core` 的 `collectTree` 与打包跳过规则（`isPackageSkipped`），不重复维护忽略名单；支持按类型 / 按目录双视图浏览与网格虚拟滚动（仅渲染视口附近卡片），所有文件支持右键菜单（在编辑器中打开、用默认程序打开、在文件管理器中显示、复制相对路径/纹理路径）。`assets.scan.ts` 结合 `project.packs` 为每个 `ProjectAssetEntry` 判定所属包上下文与语义类别（`packKind`、`packRoot`、`packName`、`assetKind`、`openableInStudio`），驱动统一文件路由打开：
     - 资源包 `ui/*.json`（排除 `_ui_defs.json` 与 `_global_variables.json`）→ `jsonui` 会话；

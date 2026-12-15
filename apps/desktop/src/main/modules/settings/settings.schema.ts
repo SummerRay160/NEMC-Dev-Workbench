@@ -10,6 +10,7 @@ export const appSettingsSchema = z.object({
   gitPath: z.string().max(1024).nullable().default(null),
   libraryPath: z.string().max(1024).nullable().default(null),
   devpackDirs: z.array(z.string().max(1024)).max(20).default([]),
+  devpackDownloadDir: z.string().max(1024).nullable().default(null),
   devpackDefault: z
     .object({ version: z.string().max(64), path: z.string().max(1024) })
     .nullable()
@@ -28,10 +29,17 @@ export const appSettingsSchema = z.object({
       autoCheck: z.boolean().default(true),
       prerelease: z.boolean().default(false)
     })
-    .default({ autoCheck: true, prerelease: false })
+    .default({ autoCheck: true, prerelease: false }),
+  devpacks: z
+    .object({
+      autoCheck: z.boolean().default(true),
+      autoCleanup: z.boolean().default(false),
+      keepCount: z.number().int().min(1).max(20).default(3)
+    })
+    .default({ autoCheck: true, autoCleanup: false, keepCount: 3 })
 })
 
-// 界面只能改语言、主题与更新选项；git 路径会被主进程执行，只能经系统对话框选择（git:choose-path）
+// 界面只能改语言、主题与更新/开发包选项；git 与开发包下载路径只能经系统对话框选择
 export const appSettingsPatchSchema = z
   .object({
     locale: z.enum(LOCALES).optional(),
@@ -40,6 +48,14 @@ export const appSettingsPatchSchema = z
       .object({
         autoCheck: z.boolean().optional(),
         prerelease: z.boolean().optional()
+      })
+      .strict()
+      .optional(),
+    devpacks: z
+      .object({
+        autoCheck: z.boolean().optional(),
+        autoCleanup: z.boolean().optional(),
+        keepCount: z.number().int().min(1).max(20).optional()
       })
       .strict()
       .optional()

@@ -12,12 +12,16 @@ export const launchSchema = z
     options: worldOptions.strict(),
     resetWorld: z.boolean(),
     extraProjectIds: z.array(projectId).max(20),
-    devpackPath: z.string().min(1).max(1024).nullable()
+    devpackPath: z.string().min(1).max(1024).nullable(),
+    safeMode: z.boolean().optional()
   })
   .strict()
 
 export const overviewSchema = z.object({ projectId: projectId.nullable() }).strict()
 export const saveIdSchema = z.object({ saveId }).strict()
+export const writeBackSchema = z
+  .object({ saveId, confirmMutating: z.boolean().optional() })
+  .strict()
 export const reloadSchema = z
   .object({ saveId, kind: z.enum(['scripts', 'resources', 'shaders', 'materials', 'particles']) })
   .strict()

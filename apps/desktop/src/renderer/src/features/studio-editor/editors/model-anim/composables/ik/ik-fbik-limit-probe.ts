@@ -1,57 +1,17 @@
 /** FBIK 求解关节限位触边探测：收集实际贴近或触发关节角限位的骨骼集合。 */
 import {
+  augmentDocWithDistalTips,
   eulerFromQuat,
-  type BoneGroupNode,
+  fbikTipNameOf,
+  needsVirtualDistalTip,
   type FbikRigContext,
-  type RigIkChain,
   type RigJointLimit,
   type RigPhysicsMeta,
-  type SceneDocument,
   type Vec3,
   type Vec4
 } from '@workbench/mc-model-anim-engine'
-import { computeBoneDistalOffsetY, findGroupNodeByName } from './ik-keyframe-ops'
 
-export const fbikTipNameOf = (chainId: string): string => `__ik_tip_${chainId}`
-
-export function needsVirtualDistalTip(chain: RigIkChain): boolean {
-  const last = chain.bones[chain.bones.length - 1]
-  return Boolean(last && chain.effector.toLowerCase() === last.toLowerCase())
-}
-
-export function augmentDocWithDistalTips(
-  doc: SceneDocument,
-  rigMeta: RigPhysicsMeta
-): SceneDocument {
-  let nodes: Record<string, SceneDocument['nodes'][string]> | null = null
-  for (const chain of rigMeta.ikChains) {
-    if (!needsVirtualDistalTip(chain)) continue
-    const last = chain.bones[chain.bones.length - 1]
-    const lastNode = last ? findGroupNodeByName(doc, last) : null
-    if (!lastNode) continue
-    nodes ??= { ...doc.nodes }
-    const tipId = fbikTipNameOf(chain.id)
-    const dy = computeBoneDistalOffsetY(doc, lastNode)
-    const curParent = nodes[lastNode.id] as BoneGroupNode
-    nodes[tipId] = {
-      kind: 'group',
-      id: tipId,
-      name: tipId,
-      parentId: lastNode.id,
-      origin: [lastNode.origin[0], lastNode.origin[1] + dy, lastNode.origin[2]],
-      rotation: [0, 0, 0],
-      mirrorUv: false,
-      reset: false,
-      colorIndex: 0,
-      visible: true,
-      locked: false,
-      export: false,
-      children: []
-    }
-    nodes[lastNode.id] = { ...curParent, children: [...curParent.children, tipId] }
-  }
-  return nodes ? { ...doc, nodes } : doc
-}
+export { augmentDocWithDistalTips, fbikTipNameOf, needsVirtualDistalTip }
 
 function findJointLimit(
   limits: Readonly<Record<string, RigJointLimit>>,

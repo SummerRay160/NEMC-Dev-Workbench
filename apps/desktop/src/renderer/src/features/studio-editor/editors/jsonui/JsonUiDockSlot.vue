@@ -12,6 +12,7 @@ import type {
   ProjectAssetEntry
 } from '../../../../../../shared/dto/studio-editor'
 import StudioAssetDrawer from '../../components/StudioAssetDrawer.vue'
+import PluginDockTabs from '../../components/PluginDockTabs.vue'
 import type { EditorAgentAttachment } from '../../agent'
 import { DockPanel, type DockPanelId, type DockSlot } from '../../dock'
 import { JsonUiInspector } from './inspector'
@@ -91,59 +92,61 @@ function addFromPalette(controlType: JsonUiControlKind): void {
     @drop-panel="(id, target) => emit('dropPanel', id, target)"
     @toggle-collapse="(id) => emit('toggleCollapse', id)"
   >
-    <JsonUiNodeTree
-      v-if="panelId === 'outline'"
-      :nodes="nodes"
-      :scene-nodes="sceneNodes"
-      :active-file-path="activeFilePath"
-      :selected-path="selectedPath"
-      :has-clipboard="hasClipboard"
-      :diagnostics="diagnostics"
-      @select="(p) => emit('select', p)"
-      @hover="(p) => emit('hover', p)"
-      @mutate="(m) => emit('mutate', m)"
-      @copy="(p) => emit('copy', p)"
-      @cut="(p) => emit('cut', p)"
-      @paste="(p) => emit('paste', p)"
-      @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
-    />
+    <PluginDockTabs :slot-name="slotName" domain="jsonui" :builtin-title="title">
+      <JsonUiNodeTree
+        v-if="panelId === 'outline'"
+        :nodes="nodes"
+        :scene-nodes="sceneNodes"
+        :active-file-path="activeFilePath"
+        :selected-path="selectedPath"
+        :has-clipboard="hasClipboard"
+        :diagnostics="diagnostics"
+        @select="(p) => emit('select', p)"
+        @hover="(p) => emit('hover', p)"
+        @mutate="(m) => emit('mutate', m)"
+        @copy="(p) => emit('copy', p)"
+        @cut="(p) => emit('cut', p)"
+        @paste="(p) => emit('paste', p)"
+        @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
+      />
 
-    <JsonUiControlPalette
-      v-else-if="panelId === 'palette'"
-      :target-path="addTargetPath"
-      :has-screen="hasScreen"
-      @add-control="addFromPalette"
-    />
+      <JsonUiControlPalette
+        v-else-if="panelId === 'palette'"
+        :target-path="addTargetPath"
+        :has-screen="hasScreen"
+        @add-control="addFromPalette"
+      />
 
-    <StudioAssetDrawer
-      v-else-if="panelId === 'assets'"
-      :project-files="projectFiles"
-      :diagnostics="diagnostics"
-      :active-file-path="activeFilePath"
-      @open-file="(fp) => emit('openFile', fp)"
-      @reveal-file="(fp) => emit('revealFile', fp)"
-      @open-external="(fp) => emit('openExternal', fp)"
-      @open-launcher="emit('openLauncher')"
-      @select-node="(np) => emit('select', np)"
-      @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
-    />
+      <StudioAssetDrawer
+        v-else-if="panelId === 'assets'"
+        :project-files="projectFiles"
+        :diagnostics="diagnostics"
+        :active-file-path="activeFilePath"
+        @open-file="(fp) => emit('openFile', fp)"
+        @reveal-file="(fp) => emit('revealFile', fp)"
+        @open-external="(fp) => emit('openExternal', fp)"
+        @open-launcher="emit('openLauncher')"
+        @select-node="(np) => emit('select', np)"
+        @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
+      />
 
-    <JsonUiInspector
-      v-else
-      :node="selectedEditable"
-      :scene-node="selectedSceneNode"
-      :scene-nodes="sceneNodes"
-      :editable-paths="editablePaths"
-      :fallback-editable="fallbackEditable"
-      :unlocked-source="unlockedSource"
-      :diagnostics="diagnostics"
-      @select="(p) => emit('select', p)"
-      @mutate="(m, tf) => emit('mutate', m, tf)"
-      @jump-source="(fp, np) => emit('jumpSource', fp, np)"
-      @unlock-source="(fp, np) => emit('unlockSource', fp, np)"
-      @save-source="emit('saveSource')"
-      @exit-inline-edit="emit('exitInlineEdit')"
-      @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
-    />
+      <JsonUiInspector
+        v-else
+        :node="selectedEditable"
+        :scene-node="selectedSceneNode"
+        :scene-nodes="sceneNodes"
+        :editable-paths="editablePaths"
+        :fallback-editable="fallbackEditable"
+        :unlocked-source="unlockedSource"
+        :diagnostics="diagnostics"
+        @select="(p) => emit('select', p)"
+        @mutate="(m, tf) => emit('mutate', m, tf)"
+        @jump-source="(fp, np) => emit('jumpSource', fp, np)"
+        @unlock-source="(fp, np) => emit('unlockSource', fp, np)"
+        @save-source="emit('saveSource')"
+        @exit-inline-edit="emit('exitInlineEdit')"
+        @send-to-agent="(att, draft) => emit('sendToAgent', att, draft)"
+      />
+    </PluginDockTabs>
   </DockPanel>
 </template>

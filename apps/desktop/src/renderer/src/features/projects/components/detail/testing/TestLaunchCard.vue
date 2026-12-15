@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NCard } from 'naive-ui'
-import { Play } from 'lucide-vue-next'
+import { Play, ShieldCheck } from 'lucide-vue-next'
 import type { DevPacksOverview } from '../../../../../../../shared/dto/devpacks'
 import type { ProjectCard } from '../../../../../../../shared/dto/projects'
 import type { TestForm } from '../../../composables/use-testing'
@@ -28,7 +28,7 @@ const props = defineProps<{
 }>()
 const form = defineModel<TestForm>({ required: true })
 const autoPrereq = defineModel<boolean>('autoPrereq', { required: true })
-const emit = defineEmits<{ saveOnly: []; launch: []; cancelEdit: [] }>()
+const emit = defineEmits<{ saveOnly: []; launch: []; launchSafe: []; cancelEdit: [] }>()
 const { t } = useI18n()
 
 const canSubmit = computed(() => form.value.name.trim() !== '' && !props.nameTaken)
@@ -71,6 +71,14 @@ const working = computed(() => props.busy === 'save' || props.busy === 'new')
           {{ editing ? t('projects.testing.saveOnly') : t('projects.testing.createOnly') }}
         </NButton>
         <NButton
+          :disabled="!canSubmit || working"
+          :loading="busy === 'new'"
+          @click="emit('launchSafe')"
+        >
+          <template #icon><ShieldCheck :size="14" /></template>
+          {{ t('projects.testing.safeLaunch') }}
+        </NButton>
+        <NButton
           type="primary"
           :disabled="!canSubmit || working"
           :loading="busy === 'new'"
@@ -102,6 +110,7 @@ const working = computed(() => props.busy === 'save' || props.busy === 'new')
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nw-sp-2);
   margin-left: auto;

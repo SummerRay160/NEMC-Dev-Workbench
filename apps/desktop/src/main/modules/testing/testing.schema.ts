@@ -19,7 +19,8 @@ export const worldOptions = z.object({
 const failureSchema = z.object({
   code: z.string().max(64),
   message: z.string().max(4000),
-  params: z.record(z.string().max(32), z.union([z.string().max(1000), z.number()])).optional()
+  params: z.record(z.string().max(32), z.union([z.string().max(1000), z.number()])).optional(),
+  injectedPlugins: z.array(z.string().max(128)).max(64).optional()
 })
 
 /** 早先记的是中文原文：每次非零退出的“游戏以退出码 N 结束”丢掉，其余保留为原文。 */

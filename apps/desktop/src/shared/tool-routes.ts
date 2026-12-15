@@ -2,5 +2,6 @@
 export const TOOL_ROUTES = {
   logs: '/tools/logs',
   perf: '/tools/perf',
-  editor: '/tools/editor'
+  editor: '/tools/editor',
+  plugin: '/tools/plugin'
 } as const

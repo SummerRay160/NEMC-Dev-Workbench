@@ -78,7 +78,8 @@ export const projectsApi = {
   testingRemove: (saveId: string) => invoke('testing:remove', { saveId }),
   testingOpenWorld: (saveId: string) => invoke('testing:open-world', { saveId }),
   testingSnapshot: (saveId: string) => invoke('testing:snapshot', { saveId }),
-  testingWriteBack: (saveId: string) => invoke('testing:write-back', { saveId }),
+  testingWriteBack: (saveId: string, confirmMutating?: boolean) =>
+    invoke('testing:write-back', confirmMutating ? { saveId, confirmMutating } : { saveId }),
   testingRestore: (saveId: string, snapshotId: string) =>
     invoke('testing:restore', { saveId, snapshotId }),
   testingCopy: (saveId: string, suffix: string) => invoke('testing:copy', { saveId, suffix }),

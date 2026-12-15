@@ -1,5 +1,6 @@
 /** 语义化 FBIK 姿态编排、效应器构建、局部增量剥离与关节限位钳位。 */
 import {
+  augmentDocWithDistalTips,
   clampEulerWithLimit,
   composePoseWithStance,
   createFbikRigContext,
@@ -7,6 +8,7 @@ import {
   eulerFromQuat,
   evaluateClipPose,
   getFormatProfile,
+  isVirtualDistalTipName,
   mat4Identity,
   mat4Invert,
   mat4TransformPoint,
@@ -29,13 +31,14 @@ import {
   type Vec4
 } from '@workbench/mc-model-anim-engine'
 import type { AnimPoseIkInput } from '../../../../shared/dto/studio-editor'
-import { buildFbikEffectors, buildSolveOptions, findBoneByRoleOrName } from './anim-ops.ik'
 import {
   applyGroundFeetShift,
-  collectResetBones,
-  commitSolvedPoses,
-  mirrorSolvedPoses
-} from './anim-ops.inspect'
+  buildFbikEffectors,
+  buildSolveOptions,
+  findBoneByRoleOrName,
+  findGroundShiftBone
+} from './anim-ops.ik'
+import { collectResetBones, commitSolvedPoses, mirrorSolvedPoses } from './anim-ops.inspect'
 
 export interface SolvePoseIkOutput {
   readonly clip: AnimationClip
@@ -225,7 +228,7 @@ function collectSolvedPoseEntries(opts: {
   const warnings: string[] = []
   for (let i = 0; i < opts.fbikCtx.hierarchy.boneNames.length; i++) {
     const boneName = opts.fbikCtx.hierarchy.boneNames[i]
-    if (!boneName) continue
+    if (!boneName || isVirtualDistalTipName(boneName)) continue
     const ext = extractSolvedBoneEntry({ ...opts, index: i, boneName })
     if (ext.warning) warnings.push(ext.warning)
     if (ext.pose) {
@@ -243,6 +246,7 @@ function collectSolvedPoseEntries(opts: {
 
 function prepareIkRigState(opts: {
   readonly doc: SceneDocument
+  readonly fbikDoc: SceneDocument
   readonly clip: AnimationClip
   readonly rigMeta: RigPhysicsMeta
   readonly stanceBasePose?: StanceBasePoseConfig
@@ -269,7 +273,7 @@ function prepareIkRigState(opts: {
     doc: opts.doc,
     eulerOrder: opts.order
   })
-  const fbikCtx = createFbikRigContext(opts.doc, opts.rigMeta, {
+  const fbikCtx = createFbikRigContext(opts.fbikDoc, opts.rigMeta, {
     eulerOrder: opts.order,
     initialPoses: composedPoses
   })
@@ -290,13 +294,16 @@ function finalizeSolvedPoseOutput(opts: {
   readonly changedChannels: Map<string, { position?: boolean; rotation?: boolean }>
   readonly clampingWarnings: readonly string[]
 }): SolvePoseIkOutput {
+  const groundBoneName = opts.input.groundFeet
+    ? findGroundShiftBone(opts.doc, opts.rigMeta, opts.pelvisName)
+    : null
   const pelvisDeltaY = opts.input.groundFeet
-    ? applyGroundFeetShift({ ...opts, poses: opts.nextPoses })
+    ? applyGroundFeetShift({ ...opts, groundBoneName, poses: opts.nextPoses })
     : 0
-  if (pelvisDeltaY !== 0 && opts.pelvisName) {
-    opts.solvedBones.add(opts.pelvisName)
-    opts.changedChannels.set(opts.pelvisName, {
-      ...opts.changedChannels.get(opts.pelvisName),
+  if (pelvisDeltaY !== 0 && groundBoneName) {
+    opts.solvedBones.add(groundBoneName)
+    opts.changedChannels.set(groundBoneName, {
+      ...opts.changedChannels.get(groundBoneName),
       position: true
     })
   }
@@ -351,8 +358,10 @@ export function solvePoseIkAndCommit(opts: {
 }): SolvePoseIkOutput {
   const order = getFormatProfile(opts.doc.formatId).eulerOrder
   const timeSec = opts.input.timeSec ?? 0
+  const fbikDoc = augmentDocWithDistalTips(opts.doc, opts.rigMeta)
   const { clipPoses, resetSet, composedPoses, fbikCtx } = prepareIkRigState({
     ...opts,
+    fbikDoc,
     order,
     timeSec
   })
@@ -366,7 +375,10 @@ export function solvePoseIkAndCommit(opts: {
     composedPoses,
     order
   })
-  const effectors = buildFbikEffectors(opts.doc, opts.rigMeta, opts.input.limbs)
+  const effectors = buildFbikEffectors(fbikDoc, opts.rigMeta, {
+    limbs: opts.input.limbs,
+    lockTorso: opts.input.lockTorso
+  })
   const ws = createFbikWorkspace(fbikCtx.hierarchy.boneCount, Math.max(1, effectors.length))
   const solved = solveFullBodyIk(fbikCtx, effectors, buildSolveOptions(opts.input, ws, fbikCtx))
   const nextPoses = new Map<string, EvaluatedBonePose>(clipPoses)

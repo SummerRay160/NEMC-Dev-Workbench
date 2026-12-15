@@ -10,6 +10,13 @@ export { solveTwoBoneIk } from './two-bone-ik'
 export type { TwoBoneIkInput, TwoBoneIkResult } from './two-bone-ik'
 export { solveSingleBoneAimIk } from './single-bone-aim-ik'
 export type { SingleBoneAimIkInput, SingleBoneAimIkResult } from './single-bone-aim-ik'
+export {
+  augmentDocWithDistalTips,
+  computeBoneDistalOffsetY,
+  fbikTipNameOf,
+  isVirtualDistalTipName,
+  needsVirtualDistalTip
+} from './distal-tips'
 export { createFbikRigContext, createFbikWorkspace, solveFullBodyIk } from './fbik/fbik-solver'
 export type {
   CreateFbikRigContextOptions,

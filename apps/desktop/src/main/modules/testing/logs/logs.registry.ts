@@ -36,6 +36,14 @@ export interface LogSource {
   /** 重载资源时的进入次数；进入次数超过它说明已重新进入存档。没有在重新进入时为 null。 */
   reentering: number | null
   writer: LogWriter | null
+  /** 启动该实例使用的开发包目录与版本号。 */
+  readonly devpackPath?: string | null
+  readonly devpackVersion?: string | null
+  readonly isolation?: 'full' | 'worlds' | 'none'
+  gamePid?: number | null
+  readonly debuggerPort?: number | null
+  readonly injectedPlugins?: readonly string[]
+  readonly dllPaths?: readonly string[]
 }
 
 type SourceInit = Omit<
@@ -60,7 +68,7 @@ export interface RegistryDeps {
   readonly publish: Publish
   readonly logger: Logger
   /** 实例结束时（游戏退出或驱动消失）。 */
-  readonly onEnded: (source: LogSource, session: SessionPort | null) => void
+  readonly onEnded: (source: LogSource, session: SessionPort | null) => Promise<void> | void
 }
 
 export interface Registry {
@@ -137,63 +145,99 @@ async function pullLogs(ctx: PullCtx, s: LogSource): Promise<void> {
   append(ctx, s, texts)
 }
 
+function nextSessionPatch(s: LogSource, session: SessionPort | null) {
+  const state = session ? stateOf(session) : 'lost'
+  const readyCount = session?.readyCount ?? s.readyCount
+  const gamePid = session?.gamePid ?? null
+  if (state === s.state && readyCount === s.readyCount && gamePid === (s.gamePid ?? null)) {
+    return null
+  }
+  const reentering = s.reentering !== null && readyCount > s.reentering ? null : s.reentering
+  return { state, readyCount, gamePid, reentering }
+}
+
+async function finishSource(
+  pullCtx: PullCtx,
+  s: LogSource,
+  session: SessionPort | null
+): Promise<void> {
+  await pullLogs(pullCtx, s)
+  append(pullCtx, s, flushRest(s.tail))
+  s.live = false
+  s.endedAt = Date.now()
+  await s.writer?.close()
+  s.writer = null
+  try {
+    await pullCtx.deps.onEnded(s, session)
+  } catch (error) {
+    pullCtx.deps.logger.warn('testing', `测试结束回调执行失败：${String(error)}`)
+  }
+}
+
+async function updateSource(
+  pullCtx: PullCtx,
+  s: LogSource,
+  session: SessionPort | null
+): Promise<void> {
+  const patch = nextSessionPatch(s, session)
+  if (!patch) return
+  Object.assign(s, patch)
+  if (ended(patch.state)) await finishSource(pullCtx, s, session)
+  pullCtx.shared.changed(s.projectId)
+}
+
+/** 按项目目录分组查询状态（各项目并行）；会话记录不见了视为驱动已消失。 */
+async function refreshLiveSources(
+  pullCtx: PullCtx,
+  cli: McdkCliPort,
+  live: readonly LogSource[]
+): Promise<void> {
+  const projects = [...new Set(live.map((s) => s.target?.project ?? ''))]
+  await Promise.all(
+    projects.map(async (project) => {
+      const listed = await cli.ps(project)
+      if (!isOk(listed)) return
+      const mine = live.filter((x) => x.target?.project === project)
+      await Promise.all(
+        mine.map((s) =>
+          updateSource(pullCtx, s, listed.value.find((x) => x.name === s.target?.session) ?? null)
+        )
+      )
+    })
+  )
+}
+
 /** 定时拉取：运行中的实例每次拉日志，每 STATE_EVERY 次刷新状态；没有运行中的实例时停下。 */
 function createPoller(deps: RegistryDeps, shared: Shared) {
   const pullCtx: PullCtx = { deps, shared }
   let timer: ReturnType<typeof setInterval> | undefined
-  let ticking = false
+  let inflightTick: Promise<void> | null = null
   let ticks = 0
 
-  async function finish(s: LogSource, session: SessionPort | null) {
-    await pullLogs(pullCtx, s)
-    append(pullCtx, s, flushRest(s.tail))
-    s.live = false
-    s.endedAt = Date.now()
-    await s.writer?.close()
-    s.writer = null
-    deps.onEnded(s, session)
-  }
-
-  async function update(s: LogSource, session: SessionPort | null) {
-    const state = session ? stateOf(session) : 'lost'
-    const ready = session?.readyCount ?? s.readyCount
-    if (state === s.state && ready === s.readyCount) return
-    const reentered = s.reentering !== null && ready > s.reentering
-    Object.assign(s, { state, readyCount: ready, reentering: reentered ? null : s.reentering })
-    if (ended(state)) await finish(s, session)
-    shared.changed(s.projectId)
-  }
-
-  /** 按项目目录分组查询状态（各项目并行）；会话记录不见了视为驱动已消失。 */
-  async function refresh(cli: McdkCliPort, live: readonly LogSource[]): Promise<void> {
-    const projects = [...new Set(live.map((s) => s.target?.project ?? ''))]
-    await Promise.all(
-      projects.map(async (project) => {
-        const listed = await cli.ps(project)
-        if (!isOk(listed)) return
-        const mine = live.filter((x) => x.target?.project === project)
-        await Promise.all(
-          mine.map((s) => update(s, listed.value.find((x) => x.name === s.target?.session) ?? null))
-        )
-      })
-    )
-  }
-
-  async function tick(force = false): Promise<void> {
-    if (ticking) return
-    ticking = true
+  async function runTick(force: boolean): Promise<void> {
     try {
       const live = [...shared.sources.values()].filter((s) => s.live)
       if (!live.length) return void (clearInterval(timer), (timer = undefined))
       await Promise.all(live.map((s) => pullLogs(pullCtx, s)))
       if (!force && ++ticks % STATE_EVERY !== 0) return
       const cli = await deps.cli()
-      if (isOk(cli)) await refresh(cli.value, live)
+      if (isOk(cli)) await refreshLiveSources(pullCtx, cli.value, live)
     } catch (error) {
       deps.logger.warn('testing', `读取测试日志失败：${String(error)}`)
-    } finally {
-      ticking = false
     }
+  }
+
+  async function tick(force = false): Promise<void> {
+    if (inflightTick) {
+      await inflightTick
+      if (!force) return
+      if (![...shared.sources.values()].some((s) => s.live)) return
+    }
+    const current = runTick(force).finally(() => {
+      if (inflightTick === current) inflightTick = null
+    })
+    inflightTick = current
+    await current
   }
 
   return {
@@ -268,7 +312,13 @@ export function createRegistry(deps: RegistryDeps): Registry {
   return {
     ...queries(sources),
     addLive(init) {
-      const source = add({ ...init, ...blank(), state: 'starting', live: true })
+      const source = add({
+        ...init,
+        ...blank(),
+        gamePid: init.gamePid ?? null,
+        state: 'starting',
+        live: true
+      })
       poller.start()
       return source
     },

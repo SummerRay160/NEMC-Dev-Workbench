@@ -215,9 +215,16 @@ function componentOverrides({ scheme, colors: c }: Palette): GlobalThemeOverride
       border: `1px solid ${c.borderControl}`,
       borderHover: `1px solid ${c.borderControlHover}`
     },
-    // 按钮、选择器、分页按钮只加深静止态描边，悬停仍沿用主色
+    // 按钮、选择器、分页按钮只加深静止态描边，悬停仍沿用主色；主按钮文字显式绑定主题 onPrimary 保证浅色主题对比度
     InternalSelection: { border: `1px solid ${c.borderControl}` },
-    Button: { border: `1px solid ${c.borderControl}` },
+    Button: {
+      border: `1px solid ${c.borderControl}`,
+      textColorPrimary: c.onPrimary,
+      textColorHoverPrimary: c.onPrimary,
+      textColorPressedPrimary: c.onPrimary,
+      textColorFocusPrimary: c.onPrimary,
+      textColorDisabledPrimary: c.onPrimary
+    },
     Pagination: { buttonBorder: `1px solid ${c.borderControl}` }
   }
 }

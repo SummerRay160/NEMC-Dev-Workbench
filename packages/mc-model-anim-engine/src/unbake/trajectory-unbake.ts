@@ -89,7 +89,7 @@ function collectMandatoryInfo(samples: readonly PhysicsStepSample[]): Set<number
   return mandatory
 }
 
-function decimateSegmentRdp(opts: {
+export function decimateSegmentRdp(opts: {
   readonly times: readonly number[]
   readonly points: readonly Vec3[]
   readonly lo: number

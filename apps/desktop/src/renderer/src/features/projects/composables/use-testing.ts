@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMessage } from 'naive-ui'
+import { isOk } from '@workbench/shared'
 import type { DevPacksOverview } from '../../../../../shared/dto/devpacks'
 import type { ProjectsOverview } from '../../../../../shared/dto/projects'
 import type {
@@ -78,24 +79,33 @@ function saveActions({ projectId, busy, refresh }: ActionContext) {
         t('projects.testing.saved')
       )
     )
-  const saveAndLaunch = async (
-    targetProjectId: string,
-    saveId: string,
-    form: TestForm
-  ): Promise<boolean> => {
+  const saveAndLaunchWith = async (opts: {
+    readonly targetProjectId: string
+    readonly saveId: string
+    readonly form: TestForm
+    readonly safeMode?: boolean
+  }): Promise<boolean> => {
     const launched = await track('new', async () => {
       const saved = await run(() =>
-        projectsApi.testingSave({ projectId: targetProjectId, saveId, ...form })
+        projectsApi.testingSave({
+          projectId: opts.targetProjectId,
+          saveId: opts.saveId,
+          ...opts.form
+        })
       )
       if (!saved) return undefined
-      return run(
-        () => projectsApi.testingLaunch(relaunchInput(saved)),
-        t('projects.testing.launched')
-      )
+      const input = opts.safeMode
+        ? { ...relaunchInput(saved), safeMode: true }
+        : relaunchInput(saved)
+      return run(() => projectsApi.testingLaunch(input), t('projects.testing.launched'))
     })
     return launched !== undefined
   }
-  return { createOnly, saveEdit, saveAndLaunch }
+  const saveAndLaunch = (targetProjectId: string, saveId: string, form: TestForm) =>
+    saveAndLaunchWith({ targetProjectId, saveId, form })
+  const saveAndLaunchSafe = (targetProjectId: string, saveId: string, form: TestForm) =>
+    saveAndLaunchWith({ targetProjectId, saveId, form, safeMode: true })
+  return { createOnly, saveEdit, saveAndLaunch, saveAndLaunchSafe }
 }
 
 /** 启动、停止、重载与删除：busy 记录正在处理的存档（新建时为 new）。 */
@@ -105,18 +115,33 @@ function testingActions({ projectId, busy, refresh }: ActionContext) {
   const message = useMessage()
   const track = tracker(busy, refresh)
 
-  const launch = (form: TestForm) =>
+  const launchWith = (form: TestForm, safeMode?: boolean) =>
     track('new', () =>
       run(
         () =>
-          projectsApi.testingLaunch({ projectId: projectId.value ?? '', saveId: null, ...form }),
+          projectsApi.testingLaunch({
+            projectId: projectId.value ?? '',
+            saveId: null,
+            ...form,
+            ...(safeMode ? { safeMode: true } : {})
+          }),
         t('projects.testing.launched')
       )
     )
-  const enter = (s: TestSaveView) =>
+  const enterWith = (s: TestSaveView, safeMode?: boolean) =>
     track(s.id, () =>
-      run(() => projectsApi.testingLaunch(relaunchInput(s)), t('projects.testing.launched'))
+      run(
+        () =>
+          projectsApi.testingLaunch(
+            safeMode ? { ...relaunchInput(s), safeMode: true } : relaunchInput(s)
+          ),
+        t('projects.testing.launched')
+      )
     )
+  const launch = (form: TestForm) => launchWith(form)
+  const launchSafe = (form: TestForm) => launchWith(form, true)
+  const enter = (s: TestSaveView) => enterWith(s)
+  const enterSafe = (s: TestSaveView) => enterWith(s, true)
   const stop = (s: TestSaveView) => track(s.id, () => run(() => projectsApi.testingStop(s.id)))
 
   async function reload(s: TestSaveView, kind: TestReloadKind): Promise<void> {
@@ -133,14 +158,57 @@ function testingActions({ projectId, busy, refresh }: ActionContext) {
     return done !== undefined
   }
 
-  return { ...saveActions({ projectId, busy, refresh }), launch, enter, stop, reload, remove }
+  return {
+    ...saveActions({ projectId, busy, refresh }),
+    launch,
+    launchSafe,
+    enter,
+    enterSafe,
+    stop,
+    reload,
+    remove
+  }
+}
+
+async function executeWriteBack(
+  s: TestSaveView,
+  opts: {
+    readonly confirm: ReturnType<typeof useConfirm>
+    readonly run: ReturnType<typeof useRequest>['run']
+    readonly failureText: ReturnType<typeof useRequest>['failureText']
+    readonly message: ReturnType<typeof useMessage>
+    readonly t: ReturnType<typeof useI18n>['t']
+  }
+): Promise<boolean> {
+  const first = await projectsApi.testingWriteBack(s.id)
+  if (isOk(first)) {
+    opts.message.success(opts.t('projects.testing.writtenBack'))
+    return true
+  }
+  if (first.code !== 'testing_write_back_mutating') {
+    const text = opts.failureText(first)
+    if (text) opts.message.error(text)
+    return false
+  }
+  const confirmed = await opts.confirm({
+    title: opts.t('projects.testing.writeBackMutatingTitle'),
+    content: opts.t('projects.testing.writeBackMutatingContent', { name: s.name }),
+    positiveText: opts.t('projects.testing.writeBackMutatingConfirm')
+  })
+  if (!confirmed) return false
+  const retried = await opts.run(
+    () => projectsApi.testingWriteBack(s.id, true),
+    opts.t('projects.testing.writtenBack')
+  )
+  return retried !== undefined
 }
 
 /** 快照、复制与写回项目：游戏没在运行时做；恢复与写回会替换世界，先确认。 */
 function snapshotActions({ busy, refresh }: Omit<ActionContext, 'projectId'>) {
-  const { run } = useRequest()
+  const { run, failureText } = useRequest()
   const { t } = useI18n()
   const confirm = useConfirm()
+  const message = useMessage()
   const track = tracker(busy, refresh)
 
   return {
@@ -166,7 +234,7 @@ function snapshotActions({ busy, refresh }: Omit<ActionContext, 'projectId'>) {
         run(() => projectsApi.testingRestore(s.id, snapshotId), t('projects.testing.restored'))
       )
     },
-    /** 把测试世界写回项目的世界目录；返回是否写回。 */
+    /** 把测试世界写回项目的世界目录；若使用过修改世界状态的插件需二次确认。 */
     async writeBack(s: TestSaveView): Promise<boolean> {
       const yes = await confirm({
         title: t('projects.testing.writeBack'),
@@ -174,10 +242,7 @@ function snapshotActions({ busy, refresh }: Omit<ActionContext, 'projectId'>) {
         positiveText: t('projects.testing.writeBackConfirm')
       })
       if (!yes) return false
-      const done = await track(s.id, () =>
-        run(() => projectsApi.testingWriteBack(s.id), t('projects.testing.writtenBack'))
-      )
-      return done !== undefined
+      return track(s.id, () => executeWriteBack(s, { confirm, run, failureText, message, t }))
     }
   }
 }

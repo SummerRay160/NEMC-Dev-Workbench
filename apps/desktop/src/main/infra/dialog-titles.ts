@@ -8,6 +8,7 @@ const ZH = {
   libraryDir: '选择资源库位置',
   storageRoot: '选择测试数据的位置',
   devpackDir: '选择开发包目录',
+  devpackDownloadDir: '选择开发包下载目录',
   mcdkSkin: '选择皮肤贴图',
   mcdkPluginDir: '选择插件目录（含 plugin.json）',
   mcdkPluginFile: '选择插件动态库',
@@ -31,7 +32,9 @@ const ZH = {
   proofImage: '选择证明截图',
   illustration: '选择插图',
   externalPreviewModel: '选择只读预览模型（.geo.json / .bbmodel）',
-  importProjectAudio: '选择要导入的音频文件（.ogg / .wav / .mp3）'
+  importProjectAudio: '选择要导入的音频文件（.ogg / .wav / .mp3）',
+  pluginArchive: '选择插件压缩包',
+  pluginDevDir: '选择插件开发目录'
 } as const
 
 export type DialogTitle = keyof typeof ZH
@@ -44,6 +47,7 @@ const EN: Readonly<Record<DialogTitle, string>> = {
   libraryDir: 'Choose the resource library location',
   storageRoot: 'Choose where to keep test data',
   devpackDir: 'Choose a dev pack folder',
+  devpackDownloadDir: 'Choose the dev pack download folder',
   mcdkSkin: 'Choose a skin texture',
   mcdkPluginDir: 'Choose a plugin folder (containing plugin.json)',
   mcdkPluginFile: 'Choose a plugin library',
@@ -67,7 +71,9 @@ const EN: Readonly<Record<DialogTitle, string>> = {
   proofImage: 'Choose a proof screenshot',
   illustration: 'Choose an illustration',
   externalPreviewModel: 'Choose a read-only preview model (.geo.json / .bbmodel)',
-  importProjectAudio: 'Choose an audio file to import (.ogg / .wav / .mp3)'
+  importProjectAudio: 'Choose an audio file to import (.ogg / .wav / .mp3)',
+  pluginArchive: 'Choose a plugin archive',
+  pluginDevDir: 'Choose a plugin development folder'
 }
 
 /** 标题文字；不是英文界面时为简体中文。 */

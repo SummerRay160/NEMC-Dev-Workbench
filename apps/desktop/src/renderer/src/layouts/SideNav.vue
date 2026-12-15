@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, toRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NBadge } from 'naive-ui'
 import { Bell, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-vue-next'
-import { useBadgesStore } from '../stores/badges.store'
-import { useDevPacksStore } from '../stores/devpacks.store'
-import { NAV_GROUPS, navOwner } from './nav'
+import PluginIcon from '../components/domain/PluginIcon.vue'
+import { usePluginsStore } from '../stores/plugins.store'
+import { isSidebarPluginActive, NAV_GROUPS, navOwner } from './nav'
 import SideNavAccount from './SideNavAccount.vue'
-import SideNavFlyout, { type SideNavFlyoutItem } from './SideNavFlyout.vue'
-
-type FlyoutContent = Omit<SideNavFlyoutItem, 'x' | 'y'>
+import SideNavFlyout from './SideNavFlyout.vue'
+import { useSideNavFlyout } from './use-side-nav-flyout'
 
 const props = defineProps<{ collapsed: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
@@ -19,53 +18,26 @@ const { t } = useI18n()
 const route = useRoute()
 const active = computed(() => navOwner(String(route.name ?? '')))
 const iconSize = computed(() => (props.collapsed ? 20 : 16))
-const badgeStore = useBadgesStore()
-const devpacks = useDevPacksStore()
-const flyout = ref<SideNavFlyoutItem | null>(null)
-
-// 开发包的提示：未安装、本机有更新的版本、默认版本需处理（docs/architecture/devpacks.md §4）
-const hints = computed<Record<string, string | null>>(() => ({ devpacks: devpacks.hint }))
-// 网页端在对应子菜单上显示红点：作品活动有新活动、愿望单分析新开放
-const dots = computed<Record<string, boolean>>(() => ({
-  platformFeatures: badgeStore.badges.reviewActivity,
-  analytics: badgeStore.badges.wishlistAnalysis
-}))
-
-function hintTone(name: string): 'default' | 'primary' | 'warning' {
-  const hint = hints.value[name]
-  if (hint === 'update') return 'primary'
-  if (hint === 'attention') return 'warning'
-  return 'default'
-}
-
-function showFlyout(event: MouseEvent | FocusEvent, content: FlyoutContent): void {
-  if (!props.collapsed) return
-  const target = event.currentTarget
-  if (!(target instanceof HTMLElement)) return
-  const rect = target.getBoundingClientRect()
-  flyout.value = { ...content, x: rect.right + 16, y: rect.top + rect.height / 2 }
-}
-
-const hideFlyout = (): void => void (flyout.value = null)
-
-function itemFlyout(name: string, labelKey: string): FlyoutContent {
-  const hint = hints.value[name]
-  if (hint) return { label: t(labelKey), meta: t(`devpacks.hint.${hint}`), tone: hintTone(name) }
-  return { label: t(labelKey) }
-}
-
-const messageFlyout = computed<FlyoutContent>(() => {
-  const unread = badgeStore.badges.unreadMail
-  return unread
-    ? { label: t('nav.messages'), meta: t('shell.unreadCount', { n: unread }), tone: 'error' }
-    : { label: t('nav.messages') }
-})
+const pluginsStore = usePluginsStore()
+const {
+  badgeStore,
+  devpacks,
+  flyout,
+  hints,
+  dots,
+  hintTone,
+  showFlyout,
+  hideFlyout,
+  flyoutHandlers,
+  itemFlyout,
+  messageFlyout
+} = useSideNavFlyout(toRef(props, 'collapsed'))
 
 onMounted(() => {
   badgeStore.start()
+  pluginsStore.start()
   void devpacks.refresh()
 })
-watch(() => props.collapsed, hideFlyout)
 // 离开消息页时刷新未读数
 watch(
   active,
@@ -74,66 +46,89 @@ watch(
 </script>
 
 <template>
-  <nav class="nav" :class="{ 'is-collapsed': collapsed }" @scroll="hideFlyout">
-    <SideNavAccount :collapsed="collapsed" @hover="showFlyout" @leave="hideFlyout" />
+  <nav class="nav" :class="{ 'is-collapsed': collapsed }">
+    <div class="nav__head">
+      <SideNavAccount :collapsed="collapsed" @hover="showFlyout" @leave="hideFlyout" />
+    </div>
 
-    <RouterLink
-      :to="{ name: 'messages' }"
-      class="nav__item nav__item--message"
-      :class="{ 'is-active': active === 'messages' }"
-      :aria-label="t('nav.messages')"
-      @mouseenter="showFlyout($event, messageFlyout)"
-      @focus="showFlyout($event, messageFlyout)"
-      @mouseleave="hideFlyout"
-      @blur="hideFlyout"
-    >
-      <Bell :size="iconSize" />
-      <span v-if="!collapsed">{{ t('nav.messages') }}</span>
-      <NBadge
-        v-if="!collapsed && badgeStore.badges.unreadMail"
-        class="nav__badge"
-        :value="badgeStore.badges.unreadMail"
-        :max="99"
-      />
-      <i v-else-if="collapsed && badgeStore.badges.unreadMail" class="nav__corner-dot is-error" />
-    </RouterLink>
-
-    <template v-for="group in NAV_GROUPS" :key="group.label">
-      <div v-if="!collapsed" class="nav__group">
-        <span>{{ t(group.label) }}</span>
-        <small v-if="group.web">{{ t('nav.webTag') }}</small>
-      </div>
-      <div v-else class="nav__divider" aria-hidden="true" />
+    <div class="nav__scroll" @scroll="hideFlyout">
       <RouterLink
-        v-for="item in group.items.filter((i) => !i.hidden)"
-        :key="item.name"
-        :to="{ name: item.name }"
-        class="nav__item"
-        :class="{ 'is-active': active === item.name }"
-        :aria-label="t(item.label)"
-        @mouseenter="showFlyout($event, itemFlyout(item.name, item.label))"
-        @focus="showFlyout($event, itemFlyout(item.name, item.label))"
-        @mouseleave="hideFlyout"
-        @blur="hideFlyout"
+        :to="{ name: 'messages' }"
+        class="nav__item nav__item--message"
+        :class="{ 'is-active': active === 'messages' }"
+        :aria-label="t('nav.messages')"
+        v-on="flyoutHandlers(messageFlyout)"
       >
-        <component :is="item.icon" :size="iconSize" />
-        <span v-if="!collapsed">{{ t(item.label) }}</span>
-        <template v-if="!collapsed">
-          <i v-if="dots[item.name]" class="nav__dot" />
-          <em v-else-if="hints[item.name]" class="nav__hint" :class="`is-${hints[item.name]}`">{{
-            t(`devpacks.hint.${hints[item.name]}`)
-          }}</em>
-        </template>
-        <template v-else>
-          <i v-if="dots[item.name]" class="nav__corner-dot is-error" />
-          <i
-            v-else-if="hints[item.name]"
-            class="nav__corner-dot"
-            :class="`is-${hintTone(item.name)}`"
-          />
-        </template>
+        <Bell :size="iconSize" />
+        <span v-if="!collapsed">{{ t('nav.messages') }}</span>
+        <NBadge
+          v-if="!collapsed && badgeStore.badges.unreadMail"
+          class="nav__badge"
+          :value="badgeStore.badges.unreadMail"
+          :max="99"
+        />
+        <i v-else-if="collapsed && badgeStore.badges.unreadMail" class="nav__corner-dot is-error" />
       </RouterLink>
-    </template>
+
+      <template v-for="group in NAV_GROUPS" :key="group.label">
+        <div v-if="!collapsed" class="nav__group">
+          <span>{{ t(group.label) }}</span>
+          <small v-if="group.web">{{ t('nav.webTag') }}</small>
+        </div>
+        <div v-else class="nav__divider" aria-hidden="true" />
+        <RouterLink
+          v-for="item in group.items.filter((i) => !i.hidden)"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="nav__item"
+          :class="{ 'is-active': active === item.name }"
+          :aria-label="t(item.label)"
+          v-on="flyoutHandlers(itemFlyout(item.name, item.label))"
+        >
+          <component :is="item.icon" :size="iconSize" />
+          <span v-if="!collapsed">{{ t(item.label) }}</span>
+          <template v-if="!collapsed">
+            <i v-if="dots[item.name]" class="nav__dot" />
+            <em v-else-if="hints[item.name]" class="nav__hint" :class="`is-${hints[item.name]}`">
+              {{ t(`devpacks.hint.${hints[item.name]}`) }}
+            </em>
+          </template>
+          <i
+            v-else-if="dots[item.name] || hints[item.name]"
+            class="nav__corner-dot"
+            :class="`is-${dots[item.name] ? 'error' : hintTone(item.name)}`"
+          />
+        </RouterLink>
+      </template>
+
+      <template v-if="pluginsStore.sidebarPages.length > 0">
+        <div v-if="!collapsed" class="nav__group">
+          <span>{{ t('nav.groups.plugins') }}</span>
+        </div>
+        <div v-else class="nav__divider" aria-hidden="true" />
+        <RouterLink
+          v-for="item in pluginsStore.sidebarPages"
+          :key="`${item.pluginId}:${item.viewId}`"
+          :to="{
+            name: 'pluginSidebarPage',
+            params: { pluginId: item.pluginId, viewId: item.viewId }
+          }"
+          class="nav__item"
+          :class="{ 'is-active': isSidebarPluginActive(route, item) }"
+          :aria-label="item.title"
+          v-on="flyoutHandlers({ label: item.title, meta: item.pluginName })"
+        >
+          <PluginIcon
+            :plugin-id="item.pluginId"
+            :name="item.pluginName"
+            :icon="item.icon"
+            :size="iconSize"
+            :radius="collapsed ? 6 : 4"
+          />
+          <span v-if="!collapsed">{{ item.title }}</span>
+        </RouterLink>
+      </template>
+    </div>
 
     <div class="nav__foot">
       <RouterLink
@@ -141,10 +136,7 @@ watch(
         class="nav__item"
         :class="{ 'is-active': active === 'settings' }"
         :aria-label="t('nav.settings')"
-        @mouseenter="showFlyout($event, { label: t('nav.settings') })"
-        @focus="showFlyout($event, { label: t('nav.settings') })"
-        @mouseleave="hideFlyout"
-        @blur="hideFlyout"
+        v-on="flyoutHandlers({ label: t('nav.settings') })"
       >
         <Settings :size="iconSize" />
         <span v-if="!collapsed">{{ t('nav.settings') }}</span>
@@ -155,17 +147,9 @@ watch(
         :aria-label="t(collapsed ? 'shell.expandNav' : 'shell.collapseNav')"
         :aria-expanded="!collapsed"
         @click="emit('toggle')"
-        @mouseenter="
-          showFlyout($event, { label: t('shell.expandNav'), meta: t('shell.collapseShortcut') })
-        "
-        @focus="
-          showFlyout($event, { label: t('shell.expandNav'), meta: t('shell.collapseShortcut') })
-        "
-        @mouseleave="hideFlyout"
-        @blur="hideFlyout"
+        v-on="flyoutHandlers({ label: t('shell.expandNav'), meta: t('shell.collapseShortcut') })"
       >
-        <PanelLeftOpen v-if="collapsed" :size="iconSize" />
-        <PanelLeftClose v-else :size="iconSize" />
+        <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="iconSize" />
         <span v-if="!collapsed">{{ t('shell.collapseNav') }}</span>
         <kbd v-if="!collapsed" class="nav__kbd">{{ t('shell.collapseShortcut') }}</kbd>
       </button>
@@ -177,27 +161,56 @@ watch(
 
 <style scoped>
 .nav {
+  --nav-px: 8px;
   min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 8px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  padding: 10px 0;
+  overflow: hidden;
   background: var(--nw-bg-base);
   border-right: 1px solid var(--nw-border);
 }
 
 .nav.is-collapsed {
+  --nav-px: 10px;
+}
+
+.nav__head {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--nav-px) 4px;
+}
+
+/* 中间导航列表独立滚动：允许在有限幅度内轻度收缩（至 28px 下限），触底后不再被挤小而是平滑滚动 */
+.nav__scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--nav-px) 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.nav__scroll:hover {
+  scrollbar-color: var(--nw-border-strong) transparent;
+}
+
+.nav.is-collapsed .nav__scroll {
   align-items: center;
   gap: 4px;
-  padding: 12px 10px;
 }
 
 .nav__group {
+  flex: none;
   display: flex;
   justify-content: space-between;
-  margin: 12px 10px 4px;
+  margin: 10px 10px 3px;
   font-size: var(--nw-fs-xs);
   font-weight: 600;
   color: var(--nw-text-3);
@@ -210,17 +223,18 @@ watch(
 .nav__divider {
   width: 24px;
   height: 1px;
-  margin: 6px 0;
+  margin: 5px 0;
   background: var(--nw-border);
   flex: none;
 }
 
 .nav__item {
+  flex: 0 1 32px;
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 32px;
+  min-height: 28px;
   padding: 0 10px;
   border-radius: var(--nw-radius-md);
   color: var(--nw-text-2);
@@ -232,11 +246,21 @@ watch(
 }
 
 .nav.is-collapsed .nav__item {
+  flex: 0 1 40px;
   width: 40px;
-  height: 40px;
+  min-height: 36px;
   padding: 0;
   justify-content: center;
   border-radius: var(--nw-radius-lg);
+}
+
+.nav__foot .nav__item {
+  flex: none;
+  height: 32px;
+}
+
+.nav.is-collapsed .nav__foot .nav__item {
+  height: 40px;
 }
 
 .nav__toggle {
@@ -263,8 +287,7 @@ watch(
   content: '';
   position: absolute;
   left: -8px;
-  top: 7px;
-  bottom: 7px;
+  inset-block: 7px;
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--nw-primary);
@@ -274,26 +297,35 @@ watch(
 
 .nav.is-collapsed .nav__item::before {
   left: -12px;
-  top: 9px;
-  bottom: 9px;
+  inset-block: 9px;
 }
 
 .nav__item.is-active::before {
   transform: scaleY(1);
 }
 
-.nav__item svg {
+.nav__item svg,
+.nav__item :deep(.plugin-icon) {
   flex: none;
   transition:
     color var(--nw-dur) var(--nw-ease),
     transform var(--nw-dur-fast) var(--nw-ease);
 }
 
-.nav__item:hover svg {
+.nav__item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav__item:hover svg,
+.nav__item:hover :deep(.plugin-icon) {
   transform: translateX(1px);
 }
 
-.nav.is-collapsed .nav__item:hover svg {
+.nav.is-collapsed .nav__item:hover svg,
+.nav.is-collapsed .nav__item:hover :deep(.plugin-icon) {
   transform: scale(1.08);
 }
 
@@ -301,26 +333,30 @@ watch(
   color: var(--nw-primary-hover);
 }
 
-.nav__badge {
+.nav__badge,
+.nav__dot,
+.nav__hint,
+.nav__kbd {
   margin-left: auto;
+}
+
+.nav__dot,
+.nav__corner-dot {
+  border-radius: 50%;
 }
 
 .nav__dot {
   width: 6px;
   height: 6px;
-  margin-left: auto;
-  border-radius: 50%;
   background: var(--nw-error);
   animation: nw-rise var(--nw-dur-slow) var(--nw-ease-out) both;
 }
 
 .nav__corner-dot {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  inset: 7px 7px auto auto;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
   background: var(--nw-text-3);
 }
 
@@ -337,7 +373,6 @@ watch(
 }
 
 .nav__hint {
-  margin-left: auto;
   padding: 0 6px;
   border-radius: var(--nw-radius-sm);
   font-size: var(--nw-fs-xs);
@@ -365,18 +400,20 @@ watch(
 }
 
 .nav__foot {
+  flex: none;
   margin-top: auto;
-  padding-top: 12px;
+  padding: 8px var(--nav-px) 0;
+  border-top: 1px solid var(--nw-border);
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav.is-collapsed .nav__foot {
+  gap: 4px;
   justify-items: center;
 }
 
 .nav__kbd {
-  margin-left: auto;
   padding: 1px 5px;
   border: 1px solid var(--nw-border-strong);
   border-radius: var(--nw-radius-sm);

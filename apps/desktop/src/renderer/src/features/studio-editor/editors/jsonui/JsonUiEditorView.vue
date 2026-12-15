@@ -9,6 +9,7 @@ import type {
 } from '../../../../../../shared/dto/studio-editor'
 import type { EditorAgentAdapter, EditorAgentAttachment } from '../../agent'
 import EditorDomainBar, { type EditorDomainId } from '../../components/EditorDomainBar.vue'
+import { STUDIO_PLUGIN_SLOTS_KEY } from '../../components/plugin-slots'
 import { DockSplitter, useDockLayout, type DockPanelId, type DockSlot } from '../../dock'
 import { JsonUiCanvas } from './canvas'
 import JsonUiActionBar from './JsonUiActionBar.vue'
@@ -115,6 +116,7 @@ watch(
   { immediate: true }
 )
 const activeDomain: EditorDomainId = 'jsonui'
+const pluginSlots = inject(STUDIO_PLUGIN_SLOTS_KEY, null)
 const leftColRef = ref<HTMLDivElement | null>(null)
 
 function handleDomainUpdate(domain: EditorDomainId): void {
@@ -228,6 +230,7 @@ function onLeftSplitDelta(delta: number): void {
       :show-left="dock.layout.value.showLeft"
       :show-bottom="dock.layout.value.showBottom"
       :show-right="dock.layout.value.showRight"
+      :plugin-domains="pluginSlots?.pluginDomains.value"
       @update:active-domain="handleDomainUpdate"
       @toggle-region="dock.toggleRegion"
       @reset-layout="dock.resetLayout"

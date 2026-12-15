@@ -43,6 +43,8 @@ export interface McpTool {
   readonly title: string
   readonly description: string
   readonly schema: z.ZodObject
+  /** 外部动态工具直接提供的 JSON Schema（优先于 Zod schema 导出描述）。 */
+  readonly rawInputSchema?: Record<string, unknown>
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput>
 }
 
@@ -67,16 +69,24 @@ const ANNOTATIONS: Record<McpRisk, ToolDescriptor['annotations']> = {
   platform: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
 }
 
-export function descriptorOf(tool: McpTool): ToolDescriptor {
+function inputSchemaOf(tool: McpTool): Record<string, unknown> {
+  if (tool.rawInputSchema) {
+    const { $schema: _draft, ...rest } = tool.rawInputSchema
+    return rest
+  }
   const { $schema: _draft, ...inputSchema } = z.toJSONSchema(tool.schema, {
     target: 'draft-7',
     io: 'input'
   }) as Record<string, unknown>
+  return inputSchema
+}
+
+export function descriptorOf(tool: McpTool): ToolDescriptor {
   return {
     name: tool.name,
     title: tool.title,
     description: tool.description,
-    inputSchema,
+    inputSchema: inputSchemaOf(tool),
     annotations: ANNOTATIONS[tool.risk]
   }
 }

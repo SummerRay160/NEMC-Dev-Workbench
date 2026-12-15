@@ -4,6 +4,7 @@ import {
   diagnosePoseKinematics,
   expandSingleSegmentBendRig,
   inferRigPhysicsMeta,
+  normalizeRigMeta,
   validateRigSidecarDocument,
   type AnimationClip,
   type RigSidecarDocument,
@@ -17,7 +18,7 @@ import type {
   RigSidecarSourceKey
 } from '../../../../shared/dto/studio-editor'
 import { formatRigModelKey, loadRigMetaOp, resolveSessionSourceKey } from '../rig-meta'
-import type { EditorRuntimeContext, EditorSession } from '../sessions'
+import { normalizePathKey, type EditorRuntimeContext, type EditorSession } from '../sessions'
 import type { EditorRendererRpcPort } from '../studio-editor.ports'
 import { isAnimFilePath, resolveSessionSceneDoc } from './model-anim.scene'
 import {
@@ -65,7 +66,10 @@ function parseSidecarOrDefault(
   if (sidecarJson) {
     try {
       const parsed = validateRigSidecarDocument(JSON.parse(sidecarJson))
-      if (parsed.valid) return parsed.value
+      if (parsed.valid) {
+        const normalized = normalizeRigMeta(doc, parsed.value.rigMeta)
+        return { ...parsed.value, rigMeta: normalized.meta }
+      }
     } catch {
       // 损坏的缓存侧车文本回退为重新推断默认骨骼配置
     }
@@ -80,6 +84,7 @@ function parseSidecarOrDefault(
 
 export interface ResolvedModelAnimContext {
   readonly doc: SceneDocument
+  readonly rawDoc: SceneDocument
   readonly sidecar: RigSidecarDocument
   readonly rawSidecar: RigSidecarDocument
   readonly sourceKey: RigSidecarSourceKey
@@ -120,9 +125,22 @@ function pickActiveClip(
   return ok(hit)
 }
 
+function isMountedDraftMismatch(
+  draft: NonNullable<ReturnType<typeof ensureModelAnimRuntime>['draft']>,
+  mountedFilePath: string | null
+): boolean {
+  if (draft.targetSource !== 'mounted_anim') return false
+  if (!draft.mountedFilePath || !mountedFilePath) return true
+  return normalizePathKey(draft.mountedFilePath) !== normalizePathKey(mountedFilePath)
+}
+
 function readDraftTexts(
   session: EditorSession,
-  opts: { readonly liveAnimText: string | null; readonly target: 'live' | 'draft' | 'auto' }
+  opts: {
+    readonly liveAnimText: string | null
+    readonly mountedFilePath: string | null
+    readonly target: 'live' | 'draft' | 'auto'
+  }
 ) {
   const draft = ensureModelAnimRuntime(session).draft
   const live = opts.liveAnimText ?? ''
@@ -134,13 +152,16 @@ function readDraftTexts(
       baseChanged: false
     }
   }
-  const useDraft = opts.target !== 'live'
+  const mountedMismatch = isMountedDraftMismatch(draft, opts.mountedFilePath)
+  const useDraft = opts.target !== 'live' && !mountedMismatch
   const effectiveAnimText = useDraft ? (draft.draftAnimText ?? live) : live
   const sidecarRaw =
     useDraft && draft.draftSidecarJson ? draft.draftSidecarJson : session.sidecarCurrentText
   const curSide = session.sidecarCurrentText ?? null
   const baseChanged =
-    draft.baseAnimText !== opts.liveAnimText || (draft.baseSidecarJson ?? null) !== curSide
+    mountedMismatch ||
+    draft.baseAnimText !== opts.liveAnimText ||
+    (draft.baseSidecarJson ?? null) !== curSide
   return { effectiveAnimText, sidecarRaw, hasDraft: true, baseChanged }
 }
 
@@ -195,6 +216,7 @@ export async function resolveModelAnimContext(
   const rawDoc = await resolveSessionSceneDoc(ctx, session)
   const texts = readDraftTexts(session, {
     liveAnimText: src.animText,
+    mountedFilePath: src.mountedFilePath,
     target: opts?.target ?? 'auto'
   })
   const rawSidecar = parseSidecarOrDefault(texts.sidecarRaw, rawDoc, sourceKey)
@@ -209,6 +231,7 @@ export async function resolveModelAnimContext(
   if (!isOk(clipRes)) return clipRes
   return ok({
     doc,
+    rawDoc,
     sidecar,
     rawSidecar,
     sourceKey,

@@ -130,6 +130,7 @@ export async function buildWindowState(
       tabCount: w.tabs.length,
       activeTitle: w.activeTabId ? (ctx.sessions.get(w.activeTabId)?.title ?? null) : null
     }))
+  const slots = ctx.deps.pluginSlots?.()
   return {
     windowId: rec.windowId,
     projectId: rec.projectId,
@@ -139,7 +140,8 @@ export async function buildWindowState(
     activeTabId: rec.activeTabId,
     assets: cached?.assets ?? [],
     projectFiles: cached?.projectFiles ?? [],
-    peers
+    peers,
+    ...(slots ? { pluginDomains: slots.domains, pluginDockPanels: slots.dockPanels } : {})
   }
 }
 

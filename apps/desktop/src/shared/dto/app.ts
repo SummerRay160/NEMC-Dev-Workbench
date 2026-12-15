@@ -31,7 +31,8 @@ export interface LicenseReport {
 /** 退出应用确认的选项：cancel 取消；quit 直接退出；stop-and-quit 停止运行中的开发测试后退出。 */
 export type QuitAction = 'cancel' | 'quit' | 'stop-and-quit'
 
-/** 主进程在仍有开发测试运行时推送给主窗口的退出确认载荷。 */
+/** 主进程在仍有开发测试或插件长任务运行时推送给主窗口的退出确认载荷。 */
 export interface QuitConfirmPrompt {
   readonly runningCount: number
+  readonly pluginTaskCount?: number
 }

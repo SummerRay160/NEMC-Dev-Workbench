@@ -22,6 +22,7 @@ import { DEVPACKS_CHANNELS, DEVPACKS_EVENT_CHANNELS } from './areas/devpacks'
 import { PROJECTS_CHANNELS, PROJECTS_EVENT_CHANNELS } from './areas/projects'
 import { REVIEW_CHANNELS, REVIEW_EVENT_CHANNELS } from './areas/review'
 import { TESTING_CHANNELS, TESTING_EVENT_CHANNELS } from './areas/testing'
+import { PLUGINS_CHANNELS, PLUGINS_EVENT_CHANNELS } from './areas/plugins'
 import { TOOLS_CHANNELS, TOOLS_EVENT_CHANNELS } from './areas/tools'
 import { UPDATER_CHANNELS, UPDATER_EVENT_CHANNELS } from './areas/updater'
 
@@ -51,7 +52,8 @@ const IPC_CHANNELS = [
   ...STUDIO_EDITOR_CHANNELS,
   ...AGENT_CHAT_CHANNELS,
   ...MCP_CHANNELS,
-  ...UPDATER_CHANNELS
+  ...UPDATER_CHANNELS,
+  ...PLUGINS_CHANNELS
 ] as const satisfies readonly IpcChannel[]
 
 const IPC_EVENT_CHANNELS = [
@@ -66,7 +68,8 @@ const IPC_EVENT_CHANNELS = [
   ...STUDIO_EDITOR_EVENT_CHANNELS,
   ...AGENT_CHAT_EVENT_CHANNELS,
   ...MCP_EVENT_CHANNELS,
-  ...UPDATER_EVENT_CHANNELS
+  ...UPDATER_EVENT_CHANNELS,
+  ...PLUGINS_EVENT_CHANNELS
 ] as const satisfies readonly IpcEventChannel[]
 
 type AssertNever<T extends never> = T

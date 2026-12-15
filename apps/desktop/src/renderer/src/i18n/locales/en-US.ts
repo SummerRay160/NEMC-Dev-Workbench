@@ -26,6 +26,7 @@ import developer from './webapp/developer.en-US'
 import incentive from './webapp/incentive.en-US'
 import errorCodes from './errors.en-US'
 import palette from './palette.en-US'
+import plugins from './plugins.en-US'
 import studioEditor from './studio-editor.en-US'
 import type { MessageSchema } from './zh-CN'
 
@@ -39,6 +40,7 @@ const enUS: MessageSchema = {
       works: 'Works',
       data: 'Data & Revenue',
       tools: 'Tools',
+      plugins: 'Plugin Pages',
       account: 'Account'
     },
     webTag: 'Web',
@@ -54,6 +56,7 @@ const enUS: MessageSchema = {
     devdocs: 'Developer Docs',
     devpacks: 'Dev packs',
     mcp: 'Agent Tools',
+    plugins: 'Plugins',
     messages: 'Messages',
     settings: 'Settings',
     accounts: 'Accounts',
@@ -85,12 +88,17 @@ const enUS: MessageSchema = {
       restricted: 'Restricted'
     },
     quitConfirm: {
-      title: 'Dev tests are still running',
+      title: 'Tasks are still running',
       message: '{n} dev test(s) are currently running.',
+      pluginMessage: '{n} plugin task(s) are currently running.',
+      bothMessage: '{tests} dev test(s) and {tasks} plugin task(s) are currently running.',
       detail:
-        'You can stop all running tests before quitting, or quit directly and leave the game running (the workbench will re-attach next time).',
+        'You can stop running tests and plugin tasks before quitting, or quit directly and leave the game running (the workbench will re-attach next time).',
+      pluginDetail:
+        'You can stop running plugin tasks and processes before quitting, or quit directly.',
       quitAnyway: 'Quit anyway',
-      stopAndQuit: 'Stop tests and quit'
+      stopAndQuit: 'Stop tests and quit',
+      stopTasksAndQuit: 'Stop tasks and quit'
     }
   },
   session: {
@@ -354,6 +362,7 @@ const enUS: MessageSchema = {
     codes: errorCodes
   },
   palette,
+  plugins,
   studioEditor,
   common: {
     close: 'Close',

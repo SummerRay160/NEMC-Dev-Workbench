@@ -1,10 +1,10 @@
 # 开发测试
 
-> 状态：生效 · 更新：2026-11-27
+> 状态：生效 · 更新：2026-12-15
 
 由 MCDK 启动本机已安装的开发包（开发版游戏客户端），把项目的行为包与资源包装进测试存档。每个测试存档是一个 MCDK 隔离会话（Lane）：独享包目录与存档，可以同时运行多个。不登录、不连接官方工作站的启动器、不传账号与统计参数。
 
-决策见 [ADR-0019](../project/decisions/0019-mcdk-exemption.md)（取代 [ADR-0017](../project/decisions/0017-dev-testing.md) 的联接与 `.cppconfig` 做法）。工作台只使用 MCDK 文档（`docs/cli.md`）记载的命令、配置项与 JSON 输出。开发包的检测与默认版本见 [开发包](devpacks.md)，测试数据的位置见[本地存储 §7](local-storage.md#7-存储根目录)。
+决策见 [ADR-0019](../project/decisions/0019-mcdk-exemption.md)（取代 [ADR-0017](../project/decisions/0017-dev-testing.md) 的联接与 `.cppconfig` 做法）与 [ADR-0033](../project/decisions/0033-plugin-system.md)（插件向开发测试注入辅助包、C++ 插件与外观控制）。工作台只使用 MCDK 文档（`docs/cli.md`）记载的命令、配置项与 JSON 输出。开发包的检测与默认版本见 [开发包](devpacks.md)，测试数据的位置见[本地存储 §7](local-storage.md#7-存储根目录)，插件体系见[插件系统](plugins.md)。
 
 ## 1. 范围
 
@@ -12,7 +12,7 @@
 - 一起装载：可以选几个其他项目同时装入。项目的前置（[项目管理设计 §13](project-management.md#13-前置关系)）默认逐层带上；记录了但本机没有登记的前置会列出名称，无法装载。
 - 多开：不同的测试存档可以同时运行；同一个存档正在运行时再次启动只是回到它。
 - 系统：只支持 Windows。其他系统上界面显示说明，接口一律拒绝。
-- 不做：联机测试、云端组件、下载开发包、MCDK 的 global 与 world 两种联接模式、MCDK 的 Safaia 日志（`log_protocol: 1`）。
+- 不做：联机测试、云端组件、MCDK 的 global 与 world 两种联接模式、MCDK 的 Safaia 日志（`log_protocol: 1`）；开发包的官方渠道检查、下载与目录管理由[开发包](devpacks.md)模块负责，开发测试只消费已就绪的开发包或检测 MC Studio 目录，自身不执行下载。
 
 ## 2. MCDK（必需前置）
 
@@ -30,12 +30,14 @@
 ## 3. 启动
 
 1. **存档**：新建时生成 ID（`s` 加 10 位十六进制），会话名为 `nw-<存档 ID>`；同一个存档已在运行时直接返回。新建存档时名称不能与同一项目的已有存档重复（忽略首尾空白与大小写；再次启动已有存档不检查），界面上的默认名称会自动顺延。
-2. **收集包**：主项目与一起装载的项目的包目录（绝对路径）；主项目是地图时，它自己的包由地图源目录处理。
+2. **收集包与插件注入**：收集主项目与一起装载的项目的包目录（绝对路径；主项目是地图时，它自己的包由地图源目录处理）。非安全启动（`safeMode` 不为 `true`）时，在工程包校验之后通过 `TestingPluginsPort`（5 秒有界超时）获取已启用插件贡献的临时辅助包目录（不拷贝到项目目录、不写入 `workbench.json`）、MCDK C++ DLL、白名单 `window_style` 覆盖及 `full` 隔离下的 `options.txt` 临时覆盖；同时核对 `<存档目录>/runtime-plugins.json` 账本，清理已停用、已卸载或上次异常退出遗留在 `world_behavior_packs.json` / `world_resource_packs.json` 中的陈旧插件包条目，并在 `full` 隔离下为 `options.txt` 建立 `.nw-backup` 备份或 `.nw-created` 新建标记。
 3. **开发包**：使用存档指定的开发包，或默认开发包，取 `Minecraft.Windows.exe` 的路径与版本。
-4. **写配置**：`<项目>/.mcwb/mcdk/configs/<存档 ID>.json`，内容为 MCDK 设置（§4.1）加上存档自己的选项，只写 README 记载的配置项；确保 `.mcwb/.gitignore` 含 `mcdk/`。
+4. **写配置**：`<项目>/.mcwb/mcdk/configs/<存档 ID>.json`，内容为 MCDK 设置（§4.1，含按规则合并后的插件贡献项）加上存档自己的选项，只写 README 记载的配置项；确保 `.mcwb/.gitignore` 含 `mcdk/`。
 5. **记录**：先把存档写进 `saves.json` 再启动，启动之后的任何失败都不会留下没有记录的存档目录与游戏（§7）。
-6. **运行**：`mcdk run --project <项目>/.mcwb/mcdk --config <配置> --session nw-<存档 ID> --lane <full|worlds> --lane-root <存储>/testing/<项目>/<存档>/lane --detach --reuse --set mcp_server_config.server_ip=127.0.0.1`（不隔离时不带 `--session`、`--lane`、`--lane-root`，见 §3.1）；MCDK 设置里开了任一项自动热更新时加 `--hot-reload`（不加时 `run` 会全部关闭）。`--detach` 在游戏进程创建后返回会话信息，工作台不阻塞。
-7. **登记实例**：打开本次运行的日志文件，开始拉取日志与状态（§6），并打开日志窗口切到这个实例。启动失败时把原因记到存档上。
+6. **运行**：`mcdk run --project <项目>/.mcwb/mcdk --config <配置> --session nw-<存档 ID> --lane <full|worlds> --lane-root <存储>/testing/<项目>/<存档>/lane --detach --reuse --set mcp_server_config.server_ip=127.0.0.1`（不隔离时不带 `--session`、`--lane`、`--lane-root`，见 §3.1）；MCDK 设置里开了任一项自动热更新时加 `--hot-reload`（不加时 `run` 会全部关闭）。若插件贡献了 `injectionMode: 'env'` 的 DLL，经 `McdkRunArgs.env` 合并去重后传入 `MCDEV_PLUGINS` 环境变量。`--detach` 在游戏进程创建后返回会话信息，工作台不阻塞。
+7. **登记实例**：打开本次运行的日志文件，记录 `gamePid` 与 `injectedPlugins` 到日志来源（`LogSource`），开始拉取日志与状态（§6），并打开日志窗口切到这个实例。启动失败时把原因（含注入插件列表）记到存档上。
+
+开发测试界面“启动测试”旁同时提供“无插件安全启动”（`testing:launch` 传入 `safeMode: true`），跳过全部插件辅助包、MCDK DLL、窗口覆盖、游戏设置覆盖与生命周期钩子，用于排查异常闪退。
 
 ### 3.1 隔离方式
 
@@ -53,15 +55,15 @@
 
 ## 4. 配置
 
-| 配置项                                                                     | 内容                                                           |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `included_mod_dirs`                                                        | 各包目录，`hot_reload: true`                                   |
-| `game_executable_path`                                                     | 开发包的 `Minecraft.Windows.exe`                               |
-| `world_name`、`world_folder_name`                                          | 存档名称；世界目录名固定为 `nw_world`（每个存档有自己的 Lane） |
-| `world_type`、`game_mode`、`world_seed`                                    | 无限 / 超平坦 / 旧版有限；生存 / 创造 / 冒险；种子（空为随机） |
-| `enable_cheats`、`keep_inventory`、`do_daylight_cycle`、`do_weather_cycle` | 存档的规则                                                     |
-| `world_source_path`、`reset_world`                                         | 地图项目的源目录与是否每次重新部署；其他项目为空与 `false`     |
-| 其余                                                                       | 来自 MCDK 设置（§4.1）                                         |
+| 配置项                                                                     | 内容                                                                                                     |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `included_mod_dirs`                                                        | 各项目包目录（`hot_reload: true`）及非安全启动时活跃插件贡献的临时辅助包目录（默认 `hot_reload: false`） |
+| `game_executable_path`                                                     | 开发包的 `Minecraft.Windows.exe`                                                                         |
+| `world_name`、`world_folder_name`                                          | 存档名称；世界目录名固定为 `nw_world`（每个存档有自己的 Lane）                                           |
+| `world_type`、`game_mode`、`world_seed`                                    | 无限 / 超平坦 / 旧版有限；生存 / 创造 / 冒险；种子（空为随机）                                           |
+| `enable_cheats`、`keep_inventory`、`do_daylight_cycle`、`do_weather_cycle` | 存档的规则                                                                                               |
+| `world_source_path`、`reset_world`                                         | 地图项目的源目录与是否每次重新部署；其他项目为空与 `false`                                               |
+| 其余                                                                       | 来自 MCDK 设置（§4.1）                                                                                   |
 
 账号相关的字段一律不写，也不传 `dc_*` 参数。
 
@@ -69,21 +71,26 @@
 
 设置 › 开发套件 › MCDK 设置，保存在 `<userData>/mcdk-options.json`（`modules/mcdk/mcdk.options`），每次启动时写进存档配置，存档自己的选项覆盖同名字段。缺少的字段按 MCDK 的默认值补上。
 
-| 分组       | 配置项                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 启动与日志 | `auto_join_game`、后台模式（`run --background`）、`include_debug_mod`、`log_protocol`（管道 / 实验性的 Safaia 协议）                        |
-| 热更新     | `auto_hot_reload_mods` 及 ui、shaders、materials、particles；模组脚本默认关闭，与 `mcdk run` 一致（多开时一次保存会带动同一项目的所有实例） |
-| 快捷键     | `debug_options`：热更新、重载世界、重载 Addon、重载着色器的键码（按下即录入，可清除），以及是否在所有界面响应                               |
-| 玩家       | `user_name`、`skin_info`（皮肤贴图只能经系统对话框选择）                                                                                    |
-| 游戏窗口   | `window_style`：置顶、隐藏标题栏与任务栏图标、标题栏颜色、不透明度（不低于约 10%）、锁定大小、位置或屏幕角                                  |
-| 实验性玩法 | `experiment_options`，只在创建世界时写入                                                                                                    |
-| 调试器     | `modpc_debugger`、`ptvsd_debugger`（端口固定，同一时间只能有一个实例启用）                                                                  |
-| 网易功能   | `netease_config.chat_extension`                                                                                                             |
-| C++ 插件   | `plugins`：路径只能经系统对话框添加；界面可以改启用、期望 id、加载顺序与配置（须为 JSON 对象）                                              |
+| 分组       | 配置项                                                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 启动与日志 | `auto_join_game`、后台模式（`run --background`）、`include_debug_mod`、`log_protocol`（管道 / 实验性的 Safaia 协议）                                                                                                  |
+| 热更新     | `auto_hot_reload_mods` 及 ui、shaders、materials、particles；模组脚本默认关闭，与 `mcdk run` 一致（多开时一次保存会带动同一项目的所有实例）                                                                           |
+| 快捷键     | `debug_options`：热更新、重载世界、重载 Addon、重载着色器的键码（按下即录入，可清除），以及是否在所有界面响应                                                                                                         |
+| 玩家       | `user_name`、`skin_info`（皮肤贴图只能经系统对话框选择）                                                                                                                                                              |
+| 游戏窗口   | `window_style`：置顶、隐藏标题栏与任务栏图标、标题栏颜色、不透明度（不低于约 10%）、锁定大小、位置或屏幕角；插件可经强类型白名单 `PluginWindowStyleOverride` 合并覆盖                                                 |
+| 实验性玩法 | `experiment_options`，只在创建世界时写入                                                                                                                                                                              |
+| 调试器     | `modpc_debugger`、`ptvsd_debugger`（端口固定，同一时间只能有一个实例启用）                                                                                                                                            |
+| 网易功能   | `netease_config.chat_extension`                                                                                                                                                                                       |
+| C++ 插件   | `plugins`：设置页条目路径只能经系统对话框添加，界面可改启用、期望 id、加载顺序与 JSON 对象配置；测试启动时亦合并已启用且获授权插件声明的 MCDK C++ DLL（`mcdev.json` `plugins[]` 或 `MCDEV_PLUGINS` 环境变量降级通道） |
 
 后台模式不写进配置，而是启动时加 `--background`：游戏窗口以不激活的方式显示并放到其他窗口后面；启动与进出存档后 20 秒内它自己跳到前台会被放回去（刚用过键鼠时不干预）；置顶不生效。全局生效，对所有测试存档。
 
-不开放的项：`pack_link_mode` 与 `mcp_server_config` 在多开模式下由 MCDK 决定（链接到 Lane 的包目录、MCP 服务强制打开并自动分配端口）；世界相关的项在新建存档时设置。界面提交的路径字段不生效（皮肤只能清除，插件只保留已有条目），参数校验拒绝越界的端口等取值。
+插件对 MCDK 与测试环境的合并规则：
+
+- **C++ 插件合并与校验**：默认将已启用插件贡献的 DLL 与默认配置合并入本次存档的 `mcdev.json` `plugins[]`（**用户设置优先于插件贡献**，绝不改写全局 `mcdk-options.json`）；声明 `injectionMode: 'env'` 时经 `MCDEV_PLUGINS` 环境变量去重传递（禁止同一条目同时走配置文件与环境变量）。启动前强制执行 `mcdk.id` 冲突检测（冲突返回 `mcdk_plugin_conflict`）、`realpath` 目录 containment 与非开发目录链接下的 SHA256 校验，以及 MCDK / 开发包版本范围与多 ABI 变体匹配（不兼容返回 `plugin_mcdk_incompatible`）。
+- **窗口样式白名单与 `options.txt` 隔离保护**：插件贡献的窗口样式仅允许 `PluginWindowStyleOverride` 白名单字段经 `windowStyleOf` 合并写入 `window_style`，严禁透传原始 `mcdkSets` 字符串数组；插件声明的 `options.txt` 临时覆盖**仅在 `save.isolation === 'full'` 时**写入 `<laneRoot>/MinecraftPE_Netease/minecraftpe/options.txt` 并在实例结束或下次启动前按 `.nw-backup` / `.nw-created` 自动恢复，`worlds` 与 `none` 隔离级别硬性跳过并记入审计日志。
+
+不开放的项：`pack_link_mode` 与 `mcp_server_config` 在多开模式下由 MCDK 决定（链接到 Lane 的包目录、MCP 服务强制打开并自动分配端口）；世界相关的项在新建存档时设置。设置界面提交的路径字段不生效（皮肤只能清除，插件只保留已有条目），参数校验拒绝越界的端口等取值。
 
 ## 5. `.mcwb/mcdk` 与 VS Code 插件的共存
 
@@ -97,7 +104,7 @@ MCDK 为项目动态生成的内容放在项目的 `.mcwb/mcdk/` 下：
 
 ## 6. 运行中的实例与日志
 
-- **登记表**（主进程）：每个运行中的实例每 0.7 秒追读 MCDK 的会话日志 `<项目>/.mcwb/mcdk/.mcdev/sessions/<会话>.log`（每次最多 1 MB；只交出完整的行，半行留到下次；文件超过 8 MB 时 MCDK 把它改名为 `.log.1` 再新开，按文件编号察觉后先读完旧文件剩下的部分）。新行写入内存（每个来源最近 2 万行）与日志文件，并推送 `logs:appended`。每 3 次刷新一次状态（`mcdk ps --all`）：`process_started` 启动中、`game_ready` 已进入存档、`game_unavailable` 不在存档内、`exited` 已结束、`lost` 已断开。
+- **登记表**（主进程）：每个运行中的实例每 0.7 秒追读 MCDK 的会话日志 `<项目>/.mcwb/mcdk/.mcdev/sessions/<会话>.log`（每次最多 1 MB；只交出完整的行，半行留到下次；文件超过 8 MB 时 MCDK 把它改名为 `.log.1` 再新开，按文件编号察觉后先读完旧文件剩下的部分）。`LogSource` 同步持久化 `gamePid` 与本次注入插件列表 `injectedPlugins`（接回运行中实例与状态更新时检测 `gamePid` 变更）。新行写入内存（每个来源最近 2 万行）与日志文件，并推送 `logs:appended`。每 3 次刷新一次状态（`mcdk ps --all`）：`process_started` 启动中、`game_ready` 已进入存档、`game_unavailable` 不在存档内、`exited` 已结束、`lost` 已断开。
 - **为什么不用 `mcdk logs`**：MCDK 给每行分类，只有未分类的普通行进入 `mcdk logs` 读取的缓冲；`[INFO][Developer]`（模组的大部分输出）以及含 success、error、warn、debug 字样的行只写会话日志与控制台，`[INFO][Engine]` 行它自己就丢掉了。只读这个缓冲会看不到大部分模组输出，错误数也不准。
 - **拉取**：各实例的日志并行读取，各项目的状态并行刷新，一个慢的调用不会拖住其他实例。
 - **接回**：应用启动 1.5 秒后按存档所属的项目执行 `mcdk ps`，把仍在运行的会话重新登记为实例（应用重启后不会把旧游戏当成新启动，日志窗口也能继续看到它）。
@@ -139,9 +146,9 @@ MCDK 为项目动态生成的内容放在项目的 `.mcwb/mcdk/` 下：
 ### 8.1 存档快照、复制与调试配置
 
 - 快照：存档的更多菜单“创建快照”把世界目录复制到 `<存档目录>/snapshots/<YYYYMMDD-HHmmss>`（每个存档保留 10 份）；“恢复到快照”确认后用快照整体替换世界。游戏运行时不做。
-- 写回项目世界（只对地图与联机大厅）：确认后用测试世界的 `db/`、`level.dat`、`level.dat_old` 替换项目世界目录中的，包、包列表、`levelname.txt` 与世界图标以项目为准，`level.dat` 的世界名称改回项目的。在游戏里搭好的地形就带回了项目（[项目模型 §7.2](project-model.md#72-世界)）。游戏运行时不做。
+- **写回项目世界（只对地图与联机大厅）**：确认后用测试世界的 `db/`、`level.dat`、`level.dat_old` 替换项目世界目录中的，包、包列表、`levelname.txt` 与世界图标以项目为准，`level.dat` 的世界名称改回项目的。若 `runtime-plugins.json` 记录本次运行使用了声明 `worldStateImpact: 'mutating'` 的插件辅助包，未传入 `confirmMutating: true` 时返回 `testing_write_back_mutating` 确认错误码，界面与 MCP 需二次确认后再执行写回。游戏运行时不做。
 - 复制存档：新记录（名称加后缀，后缀由界面按语言给出，如“副本”；隔离方式不变）带上世界的副本。复制都不跟随联接，包的链接由 MCDK 下次启动时重建。
-- 存档上记下的失败（`lastError`）是结构化的 `{ code, message, params }`：进入存档前退出按常见的状态码各有失败码（`exit_fast_fail` 等，退出码在 `params.exitCode`），启动失败记下当时的失败码；界面按失败码显示本地化的说明。只有文字说明的记录读取为 `code: 'text'`，原样显示。
+- 存档上记下的失败（`lastError`）是结构化的 `{ code, message, params, injectedPlugins? }`：进入存档前退出按常见的状态码各有失败码（`exit_fast_fail` 等，退出码在 `params.exitCode`），若本次启动注入了插件则同步记录 `injectedPlugins` 供界面归因并提示“以安全模式重启”；启动失败记下当时的失败码；界面按失败码显示本地化的说明。只有文字说明的记录读取为 `code: 'text'`，原样显示。
 - VS Code 调试：MCDK 设置里开启 ModPC 调试器时，开发测试页提示并提供“写入 .vscode/launch.json”：按 MCDK README 的格式（`debugpy` attach，端口取设置）写入一条名为“Minecraft ModPC 调试器（NEMC Workbench）”的配置；同名替换，其余保留；文件含注释无法解析时不改，提示手动添加。ptvsd 调试器 MCDK 没有给出配置，不生成。
 - MCDK 更新：设置里的 MCDK 卡片每次运行应用查一次发布页，有更新的版本时提示，由用户点“下载最新版”。
 
@@ -167,12 +174,12 @@ MCDK 为项目动态生成的内容放在项目的 `.mcwb/mcdk/` 下：
 ## 9. 模块与接口
 
 - **主进程** `modules/mcdk`：查找（`mcdk.locate`）、探测（`mcdk.probe`）、发布页下载（`mcdk.release`，安装经 `infra/archive-install`）、命令行封装（`mcdk.cli`，只用 docs/cli.md 记载的命令与 JSON 输出）、MCDK 设置（`mcdk.options.schema` 校验与默认值、`mcdk.options.mapper` 写进配置文件的形式、`mcdk.options.service`）。
-- **主进程** `modules/testing`：根目录为各子领域共用的部分——外部端口（`testing.ports`）、上下文（`testing.ctx`：打开存档记录、按 ID 找存档）、测试数据的路径（`testing.paths`）、存档 ID 与时间戳（`testing.ids`）、存档记录的格式与读改写（`testing.schema`、`testing.records`）、隔离方式（`testing.isolation`）与运行控制（`testing.control`：供项目删除与退出应用检查使用）。四个子目录各有 `index.ts`：
+- **主进程** `modules/testing`：根目录为各子领域共用的部分——外部端口（`testing.ports`）、上下文（`testing.ctx`：打开存档记录、按 ID 找存档）、测试数据的路径（`testing.paths`）、存档 ID 与时间戳（`testing.ids`）、存档记录的格式与读改写（`testing.schema`、`testing.records`）、隔离方式（`testing.isolation`）与运行控制（`testing.control`：供项目删除、退出应用检查以及开发包清理安全护栏查询 `runningDevpacks()` 使用）。四个子目录各有 `index.ts`：
   - `saves/`：存档的用例（总览、启动、停止、重载、删除、快照、复制与写回项目世界）、配置、退出原因、动态重载；
   - `logs/`：实例登记表、会话日志跟踪、日志文件与历史日志、接回运行中的测试、日志窗口的服务；
   - `inspect/`：动态执行代码、JSON UI、Native 性能分析（MCDK 工具结果在 `inspect.envelope` 里转成类型化的结果，界面不解析原始字段）、性能分析结果、Tracy 实时连接、Traceback 定位、VS Code 调试配置；
   - `storage/`：项目的测试数据位置、占用与清理，以及交给存储总览的 `TestData` 端口。
-    MCDK 的命令行、Tracy Profiler、项目的包、开发包、空闲端口与存储根目录都由组合根经端口注入。
+    MCDK 的命令行、Tracy Profiler、项目的包、开发包、空闲端口、存储根目录与 `TestingPluginsPort`（向插件模块查询启动注入并派发 `onBeforeTestLaunch` / `onInstanceEnded` / `onBeforeWriteBack` 钩子）都由组合根经端口注入。
 - **主进程** `modules/tracy`：Tracy Profiler 的查找、锁定版本的下载与启动。MCDK 与 Tracy 的下载目录、对话框与发布页访问在组合根 `bootstrap-toolkits.ts` 里接好。
 - **主进程** `modules/python-env`：模拟审查的 Python 环境（[ADR-0025](../project/decisions/0025-machine-review-simulation.md)），用用户自己的 Python 2.7，工作台不附带、不下载。
   - 查找：设置中指定的解释器；没有指定时，依次为 Python 2.7 的默认安装位置（系统盘根目录、`Program Files` 与 `LOCALAPPDATAProgramsPython` 下的 `Python27`）、PATH 中的 `python2.exe` 与 `python.exe`、`py -0p` 列出的解释器，最多 8 个，同时确认版本后按这个顺序取第一个 2.7.x。应用商店的 `python.exe`、`py.exe` 是别名，不运行。

@@ -18,6 +18,7 @@ import {
   Package,
   Play,
   Plug,
+  Puzzle,
   Settings,
   ShieldCheck,
   Sliders,
@@ -143,6 +144,14 @@ const TOP_PAGES: readonly PageSpec[] = [
     icon: Plug,
     to: { name: 'mcp' },
     keywords: ['mcp', 'agent', 'claude', 'codex', '服务', '工具权限']
+  },
+  {
+    id: 'page:plugins',
+    titleKey: 'nav.plugins',
+    groupKey: 'nav.groups.tools',
+    icon: Puzzle,
+    to: { name: 'plugins' },
+    keywords: ['plugins', 'extensions', 'addon', '插件', '插件中心', '扩展']
   },
   {
     id: 'page:messages',

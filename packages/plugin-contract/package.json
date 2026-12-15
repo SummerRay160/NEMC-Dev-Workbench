@@ -1,0 +1,20 @@
+{
+  "name": "@workbench/plugin-contract",
+  "version": "0.2.1-beta",
+  "private": true,
+  "license": "MIT",
+  "description": "工作台插件系统的零依赖共享契约、清单校验、生命周期状态与声明式 UI Schema",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  }
+}

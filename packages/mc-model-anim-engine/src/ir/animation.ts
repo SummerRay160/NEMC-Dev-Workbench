@@ -60,6 +60,7 @@ export interface AnimationClip {
   readonly blendWeight?: string
   readonly startDelay?: string
   readonly loopDelay?: string
+  readonly extraFields?: Readonly<Record<string, unknown>>
   readonly tracks: readonly BoneTrack[]
   readonly effects: readonly EffectTrack[]
   readonly rawSpanPath?: string
