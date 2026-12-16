@@ -72,10 +72,8 @@ function pluginSourceLabel(tool: McpToolView): string {
     ? t('mcp.pluginsGroup.sourceBadge', { name: meta.pluginName })
     : t('mcp.pluginsGroup.genericBadge')
 }
-/** 收起的分组；默认展开编辑器设计分组，其余收起以保持紧凑。 */
-const collapsed = reactive(
-  new Set<McpToolGroup>(MCP_TOOL_GROUPS.filter((g) => g !== 'studio_ui' && g !== 'studio_anim'))
-)
+/** 收起的分组；默认全部收起，分组标题行已经显示数量与整组开关。 */
+const collapsed = reactive(new Set<McpToolGroup>(MCP_TOOL_GROUPS))
 
 const RISK_TONES: Record<McpRisk, 'default' | 'info' | 'warning' | 'error'> = {
   read: 'default',
