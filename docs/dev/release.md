@@ -46,7 +46,7 @@
 
 ### 3.1 CI 的触发
 
-- 推送到 `main`、提交或更新 PR 时自动运行 CI（`ci.yml`）；也可以在 Actions › CI › Run workflow 手动运行。
+- 推送到 `main` 或 `dev`、提交或更新 PR 时自动运行 CI（`ci.yml`）；也可以在 Actions › CI › Run workflow 手动运行。
 - 发布（`release.yml`）只能手动触发。它推送的版本号提交带 `[skip ci]`，不会再自动触发一次 CI，检查由发布流程自己调用。
 - 私有仓库的 Actions 按分钟计费，Windows 运行器的分钟按 2 倍计算。
 

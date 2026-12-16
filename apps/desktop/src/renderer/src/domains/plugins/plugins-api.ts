@@ -79,6 +79,9 @@ export const pluginsApi = {
     viewId?: string
   }): Promise<Result<string | null>> => invoke('plugins:project-asset-media', input),
   cancelTask: (taskId: string): Promise<Result<null>> => invoke('plugins:cancel-task', { taskId }),
+  dismissTask: (taskId: string): Promise<Result<null>> =>
+    invoke('plugins:dismiss-task', { taskId }),
+  clearFailedTasks: (): Promise<Result<null>> => invoke('plugins:clear-failed-tasks', null),
   listSharedTools: (): Promise<Result<readonly PluginSharedToolView[]>> =>
     invoke('plugins:shared-tools', { action: 'list' }),
   installSharedTool: (

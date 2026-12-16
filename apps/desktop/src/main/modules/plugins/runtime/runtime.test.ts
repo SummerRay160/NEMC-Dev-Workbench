@@ -67,6 +67,46 @@ describe('TaskRegistry 节流与取消传播', () => {
     expect(registry.activeTaskCount()).toBe(0)
     registry.dispose()
   })
+
+  it('dismissTask 仅移除非运行中任务并立即广播，clearFailedTasks 批量清空全部失败任务', () => {
+    const published: Array<{ channel: string; payload: { tasks: Array<{ taskId: string }> } }> = []
+    const registry = createTaskRegistry({
+      publish: (channel, payload) => {
+        if (channel === 'plugins:task-updated') {
+          published.push({
+            channel,
+            payload: payload as unknown as { tasks: Array<{ taskId: string }> }
+          })
+        }
+      },
+      onCancelToWorker: () => undefined,
+      throttleMs: 150
+    })
+
+    const runningId = registry.start('cinema', 'Cinema', { title: '运行中任务' })
+    const failedA = registry.start('cinema', 'Cinema', { title: '失败任务 A' })
+    const failedB = registry.start('cinema', 'Cinema', { title: '失败任务 B' })
+    const doneId = registry.start('cinema', 'Cinema', { title: '已完成任务' })
+    registry.finish('cinema', failedA, { status: 'failed', detail: 'boom A' })
+    registry.finish('cinema', failedB, { status: 'failed', detail: 'boom B' })
+    registry.finish('cinema', doneId, { status: 'completed' })
+
+    // 运行中任务与不存在任务均为安全 no-op
+    expect(isOk(registry.dismissTask(runningId))).toBe(true)
+    expect(isOk(registry.dismissTask('missing-id'))).toBe(true)
+    expect(registry.listTasks().map((t) => t.taskId)).toContain(runningId)
+
+    // 单条关闭失败任务 A，立即推送快照
+    expect(isOk(registry.dismissTask(failedA))).toBe(true)
+    expect(registry.listTasks().map((t) => t.taskId)).not.toContain(failedA)
+    expect(published.at(-1)?.payload.tasks.map((t) => t.taskId)).not.toContain(failedA)
+
+    // 批量清空剩余失败任务，保留运行中与已完成任务
+    expect(isOk(registry.clearFailedTasks())).toBe(true)
+    expect(registry.listTasks().map((t) => t.taskId)).toEqual([runningId, doneId])
+    expect(published.at(-1)?.payload.tasks.map((t) => t.taskId)).toEqual([runningId, doneId])
+    registry.dispose()
+  })
 })
 
 describe('Tier 0/1/2 运行时、熔断与权限桥', () => {

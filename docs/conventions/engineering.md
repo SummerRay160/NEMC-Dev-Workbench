@@ -239,4 +239,4 @@
 | 未使用代码   | `pnpm knip`                     | 未使用的文件、导出与依赖（§7）                                                                 |
 | 单元测试     | `pnpm test`                     | 各包的 Vitest（§11）                                                                           |
 
-改动涉及构建配置或分发依赖时，再运行 `pnpm build`：构建全部包，并执行第三方许可白名单检查（§12「开源许可」）。CI（`.github/workflows/ci.yml`，Windows）对每个 PR 与 `main` 的推送运行 `pnpm check` 与 `pnpm build`，安装时跳过 Electron 二进制的下载。
+改动涉及构建配置或分发依赖时，再运行 `pnpm build`：构建全部包，并执行第三方许可白名单检查（§12「开源许可」）。CI（`.github/workflows/ci.yml`，Windows）对每个 PR 与 `main`、`dev` 的推送运行 `pnpm check` 与 `pnpm build`，安装时跳过 Electron 二进制的下载。

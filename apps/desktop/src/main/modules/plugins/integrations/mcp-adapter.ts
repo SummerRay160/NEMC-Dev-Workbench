@@ -1,13 +1,19 @@
 /** 插件动态 MCP 工具适配器：工具名规范化、防重名、过滤危险风险并经 Worker 调度调用。 */
+import { createHash } from 'node:crypto'
 import { fail, isOk, type Result } from '@workbench/shared'
 import type { DynamicMcpToolDescriptor, McpPluginsPort } from '../plugins.ports'
 import type { WorkerManager } from '../runtime'
 import type { LoadedActivePlugin } from './testing-adapter'
 
+const MAX_MCP_TOOL_NAME_LEN = 64
+
 export function normalizePluginMcpToolName(pluginId: string, rawName: string): string {
   const safeId = pluginId.replace(/[^a-z0-9_]/gi, '_').toLowerCase()
   const safeTool = rawName.replace(/[^a-z0-9_]/gi, '_').toLowerCase()
-  return `plugin_${safeId}_${safeTool}`
+  const full = `plugin_${safeId}_${safeTool}`
+  if (full.length <= MAX_MCP_TOOL_NAME_LEN) return full
+  const hash = createHash('sha256').update(`${pluginId}\0${rawName}`).digest('hex').slice(0, 8)
+  return `${full.slice(0, MAX_MCP_TOOL_NAME_LEN - hash.length - 1)}_${hash}`
 }
 
 export function createMcpPluginsAdapter(input: {

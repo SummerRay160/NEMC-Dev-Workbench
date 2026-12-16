@@ -85,6 +85,8 @@ export interface PluginsService {
     readonly viewId?: string
   }): Promise<Result<string | null>>
   cancelTask(taskId: string): Promise<Result<null>>
+  dismissTask(taskId: string): Promise<Result<null>>
+  clearFailedTasks(): Promise<Result<null>>
   sharedTools(
     input:
       | { readonly action: 'list' }
@@ -206,7 +208,16 @@ function createQueryAndMarketActions(
 
 function createLifecycleActions(
   core: InternalCore
-): Pick<PluginsService, 'installConfirm' | 'setEnabled' | 'rollback' | 'uninstall' | 'cancelTask'> {
+): Pick<
+  PluginsService,
+  | 'installConfirm'
+  | 'setEnabled'
+  | 'rollback'
+  | 'uninstall'
+  | 'cancelTask'
+  | 'dismissTask'
+  | 'clearFailedTasks'
+> {
   return {
     async installConfirm(input) {
       const committed = await core.installManager.confirmInstall(input)
@@ -221,7 +232,9 @@ function createLifecycleActions(
       return isOk(restored) ? detailOf(core, pluginId) : restored
     },
     uninstall: (pluginId, removeData) => core.lifecycleOps.uninstall(pluginId, removeData),
-    cancelTask: async (taskId) => core.tasks.cancelTask(taskId)
+    cancelTask: async (taskId) => core.tasks.cancelTask(taskId),
+    dismissTask: async (taskId) => core.tasks.dismissTask(taskId),
+    clearFailedTasks: async () => core.tasks.clearFailedTasks()
   }
 }
 
@@ -350,6 +363,8 @@ export function createPluginsRuntime(deps: PluginsDeps): PluginsModuleRuntime {
           await core.workerManager.ensureActive(record.id, 'onStartup')
         }
       }
+      // 冷启动加载完插件清单缓存后同步刷新 MCP 动态工具表与编辑器插件槽位
+      deps.onPluginsChanged?.()
     },
     async dispose() {
       await Promise.allSettled([

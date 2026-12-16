@@ -29,7 +29,7 @@ export interface ToolHostDeps {
   readonly permission: (tool: McpTool) => McpPermission
   /** 默认工具暴露模式（会话 URL 未传 ?mode= 时使用）；省略时按 full 兼容直出单测。 */
   readonly exposureMode?: () => McpExposureMode
-  /** 强制解禁权限开启时跳过主界面确认弹窗，直接执行未停用的工具（插件组除外）。 */
+  /** 强制解禁权限开启时跳过主界面确认弹窗，直接执行未停用的工具。 */
   readonly unrestricted?: () => boolean
   readonly approvals: Approvals
   /** 当前开发者账号：确认框显示它，确认期间切换了账号时不执行。 */
@@ -95,9 +95,7 @@ function recordCall(
 }
 
 function shouldSkipApproval(deps: ToolHostDeps, tool: McpTool): boolean {
-  const perm = deps.permission(tool)
-  if (tool.group === 'plugins') return perm !== 'ask'
-  return Boolean(deps.unrestricted?.()) || perm !== 'ask'
+  return Boolean(deps.unrestricted?.()) || deps.permission(tool) !== 'ask'
 }
 
 async function approveToolCall(

@@ -165,7 +165,7 @@ export default {
     sourceBadge: 'Plugin · {name}',
     genericBadge: 'Plugin',
     defaultDenyNote:
-      'Plugin tools default to "Off" and are never auto-promoted by global "Force unlock permissions". Only tools explicitly set to "Allow" run without confirmation.',
+      'Plugin tools default to "Off" and are never auto-enabled by global "Force unlock permissions". Set a tool to "Allow" or "Ask" above (when "Force unlock permissions" is enabled, "Ask" also runs without a confirmation popup).',
     empty: 'No enabled plugins currently provide MCP tools'
   },
   risks: {

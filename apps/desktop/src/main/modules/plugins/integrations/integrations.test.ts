@@ -9,6 +9,7 @@ import type { Logger } from '../../../infra/logger'
 import { createRouteCaller } from '../../../ipc/router'
 import { createPluginsModule } from '../index'
 import type { PluginWorkerHostPort, PluginsDeps } from '../plugins.ports'
+import { normalizePluginMcpToolName } from './mcp-adapter'
 
 function makeZip(entries: Readonly<Record<string, string | Uint8Array>>): Buffer {
   const localParts: Buffer[] = []
@@ -483,5 +484,32 @@ describe('跨模块适配器与 IPC 路由集成', () => {
       expect(installedRes.value[0]?.path).toContain('ffmpeg')
     }
     cancelled = false
+  })
+
+  it('normalizePluginMcpToolName 对超长名称截断至 64 字符内且保持确定性无冲突，start 后通知刷新动态工具', async () => {
+    const longA = normalizePluginMcpToolName(
+      'very-long-third-party-plugin-identifier-alpha',
+      'export_cinematic_camera_sequence_with_audio_tracks_a'
+    )
+    const longB = normalizePluginMcpToolName(
+      'very-long-third-party-plugin-identifier-alpha',
+      'export_cinematic_camera_sequence_with_audio_tracks_b'
+    )
+    expect(longA.length).toBeLessThanOrEqual(64)
+    expect(longB.length).toBeLessThanOrEqual(64)
+    expect(longA).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
+    expect(longB).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
+    expect(longA).not.toBe(longB)
+    expect(
+      normalizePluginMcpToolName(
+        'very-long-third-party-plugin-identifier-alpha',
+        'export_cinematic_camera_sequence_with_audio_tracks_a'
+      )
+    ).toBe(longA)
+
+    const onPluginsChanged = vi.fn()
+    const mod = createPluginsModule(buildDeps({ onPluginsChanged }))
+    await mod.start()
+    expect(onPluginsChanged).toHaveBeenCalledTimes(1)
   })
 })

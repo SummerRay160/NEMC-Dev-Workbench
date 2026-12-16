@@ -21,6 +21,14 @@ function cancelTask(taskId: string): void {
   void run(() => pluginsStore.cancelTask(taskId))
 }
 
+function dismissTask(taskId: string): void {
+  void run(() => pluginsStore.dismissTask(taskId))
+}
+
+function clearFailedTasks(): void {
+  void run(() => pluginsStore.clearFailedTasks())
+}
+
 function openPluginView(pluginId: string, viewId: string): void {
   const isSidebarPage = pluginsStore.sidebarPages.some(
     (page) => page.pluginId === pluginId && page.viewId === viewId
@@ -53,6 +61,8 @@ function openPluginView(pluginId: string, viewId: string): void {
           <TaskActivityPill
             :tasks="pluginsStore.tasks"
             @cancel="cancelTask"
+            @dismiss="dismissTask"
+            @clear-failed="clearFailedTasks"
             @open-view="openPluginView"
           />
         </Transition>

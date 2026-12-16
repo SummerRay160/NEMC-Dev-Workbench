@@ -54,8 +54,9 @@ describe('插件 MCP 工具权限、JSON Schema 与安全围栏', () => {
     })
   })
 
-  it('approveToolCall 对 ask 的插件工具即使 unrestricted=true 也不跳过弹窗', async () => {
+  it('approveToolCall 对 ask 的插件工具在普通模式下弹窗，在 unrestricted=true 或 allow 下免弹窗', async () => {
     const permissions: Record<string, McpPermission> = { plugin_demo_act: 'ask' }
+    let unrestricted = false
     const port: McpPluginsPort = {
       listDynamicTools: () => [
         {
@@ -83,8 +84,8 @@ describe('插件 MCP 工具权限、JSON Schema 与安全围栏', () => {
     const host = createToolHost({
       tools: [],
       dynamicTools: () => buildPluginMcpTools(port, new Set()),
-      permission: (tool) => permissionOf(tool, permissions, true),
-      unrestricted: () => true,
+      permission: (tool) => permissionOf(tool, permissions, unrestricted),
+      unrestricted: () => unrestricted,
       approvals,
       identity: async () => ({ platformKey: 'k'.repeat(64), name: '测试员' }),
       ctx: { call: vi.fn() as never },
@@ -106,6 +107,16 @@ describe('插件 MCP 工具权限、JSON Schema 与安全围栏', () => {
     expect(text).toContain('UNTRUSTED_PLUGIN_OUTPUT plugin="demo"')
     expect(text).toContain('scene-1')
 
+    unrestricted = true
+    const bypassed = await host.call({
+      name: 'plugin_demo_act',
+      args: { target: 'scene-unrestricted' },
+      client: { name: 'agent', version: '1' }
+    })
+    expect(approvals.pending()).toHaveLength(0)
+    expect((bypassed?.content[0] as { text: string }).text).toContain('scene-unrestricted')
+
+    unrestricted = false
     permissions['plugin_demo_act'] = 'allow'
     const direct = await host.call({
       name: 'plugin_demo_act',

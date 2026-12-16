@@ -12,8 +12,9 @@ import type { McpPluginsPort } from './mcp.ports'
 const silent: Logger = { debug() {}, info() {}, warn() {}, error() {} }
 
 describe('MCP group:plugins 权限免疫与 Schema/注入围栏探针', () => {
-  it('read 与 local 风险插件工具在 unrestricted=true 下默认仍为 deny，ask 时仍强制弹窗确认', async () => {
+  it('read 与 local 风险插件工具在 unrestricted=true 下默认仍为 deny；设为 ask 后普通模式弹窗、unrestricted=true 免弹窗', async () => {
     const saved: Record<string, McpPermission> = {}
+    let unrestricted = true
     const port: McpPluginsPort = {
       listDynamicTools: () => [
         {
@@ -44,8 +45,8 @@ describe('MCP group:plugins 权限免疫与 Schema/注入围栏探针', () => {
     const host = createToolHost({
       tools: [],
       dynamicTools: () => buildPluginMcpTools(port, new Set()),
-      permission: (tool) => permissionOf(tool, saved, true),
-      unrestricted: () => true,
+      permission: (tool) => permissionOf(tool, saved, unrestricted),
+      unrestricted: () => unrestricted,
       approvals,
       identity: async () => ({ platformKey: 'k'.repeat(64), name: '测试员' }),
       ctx: { call: vi.fn() as never },
@@ -60,7 +61,8 @@ describe('MCP group:plugins 权限免疫与 Schema/注入围栏探针', () => {
     const deniedLocal = await host.call({ name: 'plugin_alpha_local', args: {}, client: null })
     expect(deniedLocal?.isError).toBe(true)
 
-    // 设为 ask 后即使 unrestricted=true 也必须走审批弹窗
+    // 设为 ask 后普通模式下必须走审批弹窗
+    unrestricted = false
     saved['plugin_alpha_read'] = 'ask'
     saved['plugin_alpha_local'] = 'ask'
     const pendingRead = host.call({
@@ -74,15 +76,15 @@ describe('MCP group:plugins 权限免疫与 Schema/注入围栏探针', () => {
     const resRead = await pendingRead
     expect(resRead?.isError).toBe(true)
 
-    const pendingLocal = host.call({
+    // 开启 unrestricted=true 后，已启用的 ask 工具免弹窗直接执行（未启用/停用工具仍被拒）
+    unrestricted = true
+    const directLocal = await host.call({
       name: 'plugin_alpha_local',
       args: {},
       client: { name: 'agent', version: '1' }
     })
-    await vi.waitFor(() => expect(approvals.pending()).toHaveLength(1))
-    approvals.answer(approvals.pending()[0]?.id ?? '', true)
-    const resLocal = await pendingLocal
-    expect(resLocal?.isError).not.toBe(true)
+    expect(approvals.pending()).toHaveLength(0)
+    expect(directLocal?.isError).not.toBe(true)
   })
 
   it('校验 type:null、Object.prototype 键与边界约束，并对输出闭合标记做隔离', () => {
