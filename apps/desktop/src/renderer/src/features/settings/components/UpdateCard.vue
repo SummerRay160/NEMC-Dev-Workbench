@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 软件更新（设置 › 关于）：状态、检查、下载与重启安装，以及自动检查与接收测试版开关。 */
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NAlert, NButton, NCard, NProgress, NSpin, NSwitch, NTag } from 'naive-ui'
 import {
@@ -36,6 +37,7 @@ const CHANNEL_TONES: Record<UpdateReleaseChannel, Tone> = {
 }
 
 const { t } = useI18n()
+const router = useRouter()
 const updates = useUpdates()
 const s = computed(() => updates.status.value)
 const tag = computed<[string, Tone] | null>(() => {
@@ -121,6 +123,19 @@ const checkPrimary = computed(() => canCheck.value && s.value?.state !== 'availa
               @update:value="updates.setPrerelease"
             />
           </InfoRow>
+          <InfoRow :label="t('settings.updates.devpacks')">
+            <div class="devpacks-link">
+              <span>{{ t('settings.updates.devpacksDesc') }}</span>
+              <NButton
+                text
+                size="small"
+                type="primary"
+                @click="void router.replace({ name: 'settings', query: { tab: 'tools' } })"
+              >
+                {{ t('settings.updates.goToTools') }}
+              </NButton>
+            </div>
+          </InfoRow>
         </InfoRows>
         <div v-if="s.state === 'downloading'" class="progress">
           <NProgress type="line" :percentage="s.percent" :show-indicator="false" />
@@ -197,5 +212,13 @@ const checkPrimary = computed(() => canCheck.value && s.value?.state !== 'availa
 
 .mono {
   font-family: var(--nw-mono);
+}
+
+.devpacks-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nw-sp-2);
+  min-width: 0;
 }
 </style>

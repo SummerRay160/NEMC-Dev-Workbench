@@ -19,15 +19,15 @@ const base: AppSettings = {
   theme: 'dark',
   gitPath: null,
   libraryPath: null,
-  devpackDirs: [],
-  devpackDefault: null,
+  devpackDownloadDir: null,
   devpackLaunchArgs: '',
   mcdkPath: null,
   tracyPath: null,
   pythonPath: null,
   storageRoot: null,
   projectStorage: {},
-  updates: { autoCheck: true, prerelease: false }
+  updates: { autoCheck: true, prerelease: false },
+  devpacks: { autoCheck: true, autoCleanup: false, keepCount: 3 }
 }
 
 describe('defaultSettings', () => {
@@ -100,5 +100,53 @@ describe('settings schema', () => {
     expect(patch({ autoCheck: false, prerelease: true })).toBe(true)
     expect(patch({ autoCheck: 'no' })).toBe(false)
     expect(patch({ autoCheck: true, channel: 'beta' })).toBe(false)
+  })
+
+  it('旧版本设置文件缺少开发包新字段时自动填充默认值，且拒绝经 patch 修改下载目录', () => {
+    const parsed = appSettingsSchema.parse({ locale: 'zh-CN' })
+    expect(parsed.devpackDownloadDir).toBeNull()
+    expect(parsed.devpacks).toEqual({ autoCheck: true, autoCleanup: false, keepCount: 3 })
+    expect(defaultSettings('zh-CN').devpackDownloadDir).toBeNull()
+    expect(defaultSettings('zh-CN').devpacks).toEqual({
+      autoCheck: true,
+      autoCleanup: false,
+      keepCount: 3
+    })
+
+    expect(
+      appSettingsSchema.parse({ locale: 'zh-CN', devpacks: { keepCount: 5 } }).devpacks
+    ).toEqual({
+      autoCheck: true,
+      autoCleanup: false,
+      keepCount: 5
+    })
+
+    expect(appSettingsPatchSchema.safeParse({ devpackDownloadDir: 'D:/packs' }).success).toBe(false)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { autoCheck: false } }).success).toBe(true)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { autoCleanup: true } }).success).toBe(true)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { keepCount: 1 } }).success).toBe(true)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { keepCount: 20 } }).success).toBe(true)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { keepCount: 0 } }).success).toBe(false)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { keepCount: 21 } }).success).toBe(false)
+    expect(appSettingsPatchSchema.safeParse({ devpacks: { keepCount: 1.5 } }).success).toBe(false)
+  })
+
+  it('只改开发包部分开关时保留其余子字段', async () => {
+    const store = memoryStore(base)
+    const service = createSettingsService({ store })
+    const next = await service.update({ devpacks: { autoCleanup: true, keepCount: 5 } })
+    expect(next.devpacks).toEqual({ autoCheck: true, autoCleanup: true, keepCount: 5 })
+  })
+
+  it('旧版本设置文件包含已移除的 devpackDirs 与 devpackDefault 时平滑兼容并忽略', () => {
+    const parsed = appSettingsSchema.parse({
+      locale: 'zh-CN',
+      devpackDirs: ['D:/legacy-packs'],
+      devpackDefault: { version: '3.9.0.1', path: 'D:/legacy-packs/3.9.0.1' }
+    })
+    expect(parsed.locale).toBe('zh-CN')
+    expect(parsed.devpackDownloadDir).toBeNull()
+    expect('devpackDirs' in parsed).toBe(false)
+    expect('devpackDefault' in parsed).toBe(false)
   })
 })

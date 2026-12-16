@@ -44,7 +44,9 @@ async function adoptProject(ctx: TestingCtx, { cli, saves, logsOf }: ProjectSave
       saveName: save.name,
       startedAt,
       target: { project, session: session.name },
-      writer: await openLogWriter(logsOf(projectId, save.id), startedAt)
+      writer: await openLogWriter(logsOf(projectId, save.id), startedAt),
+      devpackPath: save.devpackPath,
+      devpackVersion: save.devpackVersion
     })
   }
 }

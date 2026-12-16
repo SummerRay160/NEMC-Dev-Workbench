@@ -1,20 +1,35 @@
-/** 扫描来源目录中的版本目录：只读目录与清单，不计算 MD5（docs/architecture/devpacks.md §3）。 */
-import { readdir, stat } from 'node:fs/promises'
-import { basename, join, resolve, sep } from 'node:path'
-import type {
-  DevPackSource,
-  DevPackSourceKind,
-  DevPackStatus,
-  DevPackVersion
-} from '../../../shared/dto/devpacks'
-import type { McStudioLocator } from '../../infra/mcstudio-locator'
-import { isFile } from '../../infra/fs-probe'
-import { EXECUTABLE, inspectManifest, MANIFEST } from './devpacks.manifest'
-import { INSTALLED, updateIncomplete } from './devpacks.updates'
-import { isVersionName, newestFirst } from './devpacks.version'
+/** 开发包来源枚举与版本扫描：通过 Worker Thread 执行扫描并持久化至 devpacks-scan.json。 */
+import { join, resolve, sep } from 'node:path'
+import { z } from 'zod'
+import type { DevPackSource, DevPackVersion } from '../../../shared/dto/devpacks'
+import type { DevPacksWorkerHost } from '../../infra/devpacks-worker-host'
 import { isDirectory } from '../../infra/fs-probe'
+import type { JsonStore } from '../../infra/json-store'
+import type { McStudioLocator } from '../../infra/mcstudio-locator'
+import type { DevPackScanCacheEntry } from '../../workers/devpacks-worker'
 
 export type ScannedVersion = Omit<DevPackVersion, 'isDefault' | 'isLatest'>
+
+const devPackScanCacheEntrySchema = z.object({
+  path: z.string(),
+  source: z.enum(['workbench', 'mcstudio']),
+  stamp: z.string(),
+  status: z.enum(['ok', 'incomplete', 'unknown']),
+  fileCount: z.number().int().nonnegative().nullable(),
+  missing: z.number().int().nonnegative(),
+  sizeBytes: z.number().nonnegative().nullable(),
+  sizeStamp: z.string().nullable(),
+  updatedAt: z.number()
+})
+
+export const devPacksScanCacheSchema = z.object({
+  version: z.literal(1),
+  entries: z.record(z.string(), devPackScanCacheEntrySchema)
+})
+
+export type DevPacksScanCacheFile = z.infer<typeof devPacksScanCacheSchema>
+
+export const emptyScanCache = (): DevPacksScanCacheFile => ({ version: 1, entries: {} })
 
 /** 比较用的路径：绝对化、去掉末尾分隔符；Windows 不区分大小写。 */
 export function normalizePath(path: string, platform: NodeJS.Platform): string {
@@ -26,12 +41,13 @@ export function normalizePath(path: string, platform: NodeJS.Platform): string {
 export const isInside = (child: string, parent: string): boolean =>
   child === parent || child.startsWith(parent + sep)
 
-/** 官方工作站下载目录与用户添加的目录；present 为目录当前是否存在。 */
+/** 工作台下载目录优先，其次官方工作站只读目录；present 为目录当前是否存在。 */
 export async function listSources(
   found: Awaited<ReturnType<McStudioLocator>>,
-  userDirs: readonly string[]
+  downloadDir: string
 ): Promise<DevPackSource[]> {
   const sources: Omit<DevPackSource, 'present'>[] = [
+    { kind: 'workbench', path: downloadDir, detectedBy: 'workbench' },
     ...(found
       ? [
           {
@@ -40,100 +56,50 @@ export async function listSources(
             detectedBy: found.source
           }
         ]
-      : []),
-    ...userDirs.map((path) => ({ kind: 'custom' as const, path, detectedBy: 'user' as const }))
+      : [])
   ]
   return Promise.all(sources.map(async (s) => ({ ...s, present: await isDirectory(s.path) })))
 }
 
-/** 含可执行文件或清单的目录是一个版本目录。 */
-async function isVersionDir(dir: string): Promise<boolean> {
-  const found = await Promise.all([isFile(join(dir, EXECUTABLE)), isFile(join(dir, MANIFEST))])
-  return found.some(Boolean)
+export interface ScanVersionsOptions {
+  readonly platform: NodeJS.Platform
+  readonly workerHost: DevPacksWorkerHost
+  readonly scanStore: JsonStore<DevPacksScanCacheFile>
 }
 
-/** 来源本身是版本目录时只有它；否则取名称像版本号、或含可执行文件与清单的子目录。 */
-async function versionDirs(root: string): Promise<string[]> {
-  if (await isVersionDir(root)) return [root]
-  // 目录不存在或无权读取时视为没有版本
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
-  const keep = await Promise.all(
-    entries.map(async (entry) => {
-      const dir = join(root, entry.name)
-      const folder = entry.isDirectory() || (entry.isSymbolicLink() && (await isDirectory(dir)))
-      return folder && (isVersionName(entry.name) || (await isVersionDir(dir))) ? dir : null
-    })
-  )
-  return keep.filter((dir): dir is string => dir !== null)
-}
-
-function statusOf(exe: boolean, manifest: boolean, missing: number): DevPackStatus {
-  if (!exe || missing > 0) return 'incomplete'
-  return manifest ? 'ok' : 'unknown'
-}
-
-async function inspectVersion(dir: string, source: DevPackSourceKind): Promise<ScannedVersion> {
-  const [exe, inspected] = await Promise.all([isFile(join(dir, EXECUTABLE)), inspectManifest(dir)])
-  const updating =
-    source === 'mcstudio' ? await updateIncomplete(dir, inspected?.fingerprint ?? null) : false
-  const missing = inspected ? inspected.missing : 0
-  return {
-    version: basename(dir),
-    path: dir,
-    source,
-    status: statusOf(exe, inspected !== null, missing),
-    fileCount: inspected ? inspected.fileCount : null,
-    missing,
-    updating
-  }
-}
-
-/**
- * 版本目录的检查结果，按清单、已安装清单与可执行文件的大小和修改时间缓存：
- * 这些文件没有变化时不再解析清单、逐个检查上万个文件（打开开发测试页、启动测试时都会扫描）。
- */
-export type ScanCache = Map<string, { readonly stamp: string; readonly version: ScannedVersion }>
-
-async function stampOf(dir: string): Promise<string> {
-  const parts = await Promise.all(
-    [MANIFEST, INSTALLED, EXECUTABLE].map((name) =>
-      stat(join(dir, name)).then(
-        (s) => `${s.size}:${s.mtimeMs}`,
-        () => '-'
-      )
-    )
-  )
-  return parts.join('|')
-}
-
-async function inspectCached(
-  dir: string,
-  source: DevPackSourceKind,
-  cache: ScanCache
-): Promise<ScannedVersion> {
-  const stamp = await stampOf(dir)
-  const hit = cache.get(dir)
-  if (hit && hit.stamp === stamp && hit.version.source === source) return hit.version
-  const version = await inspectVersion(dir, source)
-  cache.set(dir, { stamp, version })
-  return version
-}
-
-/** 扫描各来源的版本：串行检查各版本目录以压低峰值内存，按规范化路径去重（先出现的来源优先），新版本在前。 */
+/** 委托工作线程扫描各来源版本，并把增量快照原子写回持久化缓存。 */
 export async function scanVersions(
   sources: readonly DevPackSource[],
-  options: { platform: NodeJS.Platform; cache: ScanCache }
+  options: ScanVersionsOptions
 ): Promise<ScannedVersion[]> {
-  const { platform, cache } = options
-  const unique = new Map<string, ScannedVersion>()
-  for (const s of sources) {
-    if (!s.present) continue
-    const dirs = await versionDirs(s.path)
-    for (const dir of dirs) {
-      const version = await inspectCached(dir, s.kind, cache)
-      const key = normalizePath(version.path, platform)
-      if (!unique.has(key)) unique.set(key, version)
+  const cache = await options.scanStore.read()
+  const res = await options.workerHost.scanVersions({
+    sources,
+    cachedEntries: cache.entries,
+    platform: options.platform
+  })
+  await options.scanStore.update((latest) => {
+    const merged: Record<string, DevPackScanCacheEntry> = {}
+    for (const [k, entry] of Object.entries(res.updatedEntries)) {
+      const prev = latest.entries[k]
+      merged[k] =
+        prev && prev.stamp === entry.stamp && prev.sizeBytes !== null
+          ? { ...entry, sizeBytes: prev.sizeBytes, sizeStamp: prev.sizeStamp }
+          : entry
     }
-  }
-  return [...unique.values()].sort((a, b) => newestFirst(a.version, b.version))
+    return { version: 1, entries: merged }
+  })
+  return res.versions.map((v) => ({ ...v }))
+}
+
+/** 从扫描缓存中移除已删除版本的条目。 */
+export async function removeScanCacheEntry(
+  scanStore: JsonStore<DevPacksScanCacheFile>,
+  key: string
+): Promise<void> {
+  await scanStore.update((latest) => {
+    if (!(key in latest.entries)) return latest
+    const { [key]: _removed, ...rest } = latest.entries
+    return { version: 1, entries: rest }
+  })
 }

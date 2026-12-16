@@ -1,20 +1,18 @@
 <script setup lang="ts">
-/** 开发包页顶部的更新提示：需要下载、更新未完成、正在下载、已下载更新的版本；下载与更新都在 MC Studio 中进行。 */
+/** 开发包页顶部的更新提示：官方推荐正式版可直接下载到工作台目录。 */
 import { useI18n } from 'vue-i18n'
 import { NAlert, NButton } from 'naive-ui'
-import type { DevPackVersion } from '../../../../../shared/dto/devpacks'
 import type { DevPackNotice } from '../devpack-notices'
 
-defineProps<{ notices: readonly DevPackNotice[]; studioAvailable: boolean; busy: boolean }>()
-const emit = defineEmits<{ openStudio: []; setDefault: [version: DevPackVersion] }>()
+defineProps<{
+  notices: readonly DevPackNotice[]
+  busy: boolean
+  downloading: boolean
+}>()
+const emit = defineEmits<{
+  download: [version: string]
+}>()
 const { t } = useI18n()
-
-const TYPES = {
-  official: 'warning',
-  updating: 'warning',
-  downloading: 'info',
-  newer: 'info'
-} as const
 </script>
 
 <template>
@@ -22,26 +20,20 @@ const TYPES = {
     <NAlert
       v-for="notice in notices"
       :key="`${notice.kind}:${notice.version}`"
-      :type="TYPES[notice.kind]"
-      :title="t(`devpacks.notices.${notice.kind}.title`, { version: notice.version })"
+      type="warning"
+      :title="t('devpacks.notices.official.title', { version: notice.version })"
     >
       <div class="notice__body">
-        <span>{{ t(`devpacks.notices.${notice.kind}.desc`, { version: notice.version }) }}</span>
+        <span class="notice__desc">
+          {{ t('devpacks.notices.official.desc', { version: notice.version }) }}
+        </span>
         <NButton
-          v-if="notice.kind === 'newer'"
           size="small"
-          :disabled="busy"
-          @click="emit('setDefault', notice.target)"
+          type="primary"
+          :disabled="busy || downloading"
+          @click="emit('download', notice.version)"
         >
-          {{ t('devpacks.actions.useVersion', { version: notice.version }) }}
-        </NButton>
-        <NButton
-          v-else-if="notice.kind !== 'downloading'"
-          size="small"
-          :disabled="!studioAvailable"
-          @click="emit('openStudio')"
-        >
-          {{ t('devpacks.actions.openStudio') }}
+          {{ t('devpacks.actions.downloadVersion', { version: notice.version }) }}
         </NButton>
       </div>
     </NAlert>
@@ -60,5 +52,11 @@ const TYPES = {
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-3);
+  min-width: 0;
+}
+
+.notice__desc {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 </style>

@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ok } from '@workbench/shared'
+import { fail, ok } from '@workbench/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJsonStore } from '../../infra/json-store'
 import { buildMcdkConfig } from './saves/saves.config'
@@ -329,5 +329,62 @@ describe('启动', () => {
       launchTest(lockCtx, { ...input, name: 'Race2', isolation: 'none' })
     ])
     expect(raced.map((r) => r.kind).sort()).toEqual(['invalid', 'ok'])
+  })
+
+  it('存档记录的 devpackPath 已失效时自动回退到默认开发包并清空失效路径', async () => {
+    const projectDir = join(root, 'project-fallback')
+    await mkdir(join(projectDir, '.mcwb'), { recursive: true })
+    const cli = fakeCli()
+    const command = vi.fn(async (path: string | null) =>
+      path !== null
+        ? fail('invalid', '路径不在最近一次扫描结果中', { code: 'unknown_path' })
+        : ok({ exe: 'D:/wb/3.10/Minecraft.Windows.exe', version: '3.10.0.1' })
+    )
+    const deps = {
+      storage: { root: async () => ok(join(root, 'store-fallback')), overrides: async () => ({}) },
+      projects: {
+        packsOf: async () =>
+          ok({
+            id: PROJECT,
+            name: '项目',
+            dir: projectDir,
+            packs: [{ path: 'bp', kind: 'behavior' as const }]
+          })
+      },
+      devpacks: { defaultVersion: async () => null, command },
+      mcdk: {
+        status: vi.fn(),
+        cli: async () => ok(cli),
+        launch: async () => ({ config: {}, hotReload: true, background: false })
+      },
+      publish: vi.fn(),
+      freePort: async () => 19133,
+      logger
+    } as unknown as TestingDeps
+    const paths = await pathsOf(deps)
+    if (paths.kind !== 'ok') throw new Error('paths')
+    const store = createJsonStore({
+      file: paths.value.savesFile,
+      schema: savesFileSchema,
+      defaults: emptySavesFile,
+      logger
+    })
+    const registry = createRegistry({
+      cli: async () => ok(cli),
+      publish: vi.fn(),
+      logger,
+      onEnded: vi.fn()
+    })
+    const done = await launchTest(
+      { deps, registry, store, paths: paths.value },
+      { ...save, saveId: null, name: '旧路径存档', devpackPath: 'D:/removed-custom/3.8.0.1' }
+    )
+    expect(done.kind).toBe('ok')
+    if (done.kind === 'ok') {
+      expect(done.value.devpackPath).toBeNull()
+      expect(done.value.devpackVersion).toBe('3.10.0.1')
+    }
+    expect(command).toHaveBeenNthCalledWith(1, 'D:/removed-custom/3.8.0.1', [])
+    expect(command).toHaveBeenNthCalledWith(2, null, [])
   })
 })

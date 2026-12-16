@@ -1,10 +1,10 @@
 # 开发测试
 
-> 状态：生效 · 更新：2026-11-27
+> 状态：生效 · 更新：2026-12-15
 
 由 MCDK 启动本机已安装的开发包（开发版游戏客户端），把项目的行为包与资源包装进测试存档。每个测试存档是一个 MCDK 隔离会话（Lane）：独享包目录与存档，可以同时运行多个。不登录、不连接官方工作站的启动器、不传账号与统计参数。
 
-决策见 [ADR-0019](../project/decisions/0019-mcdk-exemption.md)（取代 [ADR-0017](../project/decisions/0017-dev-testing.md) 的联接与 `.cppconfig` 做法）。工作台只使用 MCDK 文档（`docs/cli.md`）记载的命令、配置项与 JSON 输出。开发包的检测与默认版本见 [开发包](devpacks.md)，测试数据的位置见[本地存储 §7](local-storage.md#7-存储根目录)。
+决策见 [ADR-0019](../project/decisions/0019-mcdk-exemption.md)（取代 [ADR-0017](../project/decisions/0017-dev-testing.md) 的联接与 `.cppconfig` 做法）。工作台只使用 MCDK 文档（`docs/cli.md`）记载的命令、配置项与 JSON 输出。开发包的下载、检测与版本管理见 [开发包](devpacks.md)，测试数据的位置见[本地存储 §7](local-storage.md#7-存储根目录)。
 
 ## 1. 范围
 
@@ -12,7 +12,7 @@
 - 一起装载：可以选几个其他项目同时装入。项目的前置（[项目管理设计 §13](project-management.md#13-前置关系)）默认逐层带上；记录了但本机没有登记的前置会列出名称，无法装载。
 - 多开：不同的测试存档可以同时运行；同一个存档正在运行时再次启动只是回到它。
 - 系统：只支持 Windows。其他系统上界面显示说明，接口一律拒绝。
-- 不做：联机测试、云端组件、下载开发包、MCDK 的 global 与 world 两种联接模式、MCDK 的 Safaia 日志（`log_protocol: 1`）。
+- 不做：联机测试、云端组件、MCDK 的 global 与 world 两种联接模式、MCDK 的 Safaia 日志（`log_protocol: 1`）；开发包的官方渠道检查、下载与版本管理由[开发包](devpacks.md)模块负责，开发测试只消费已就绪的开发包，自身不执行下载。
 
 ## 2. MCDK（必需前置）
 
@@ -31,7 +31,7 @@
 
 1. **存档**：新建时生成 ID（`s` 加 10 位十六进制），会话名为 `nw-<存档 ID>`；同一个存档已在运行时直接返回。新建存档时名称不能与同一项目的已有存档重复（忽略首尾空白与大小写；再次启动已有存档不检查），界面上的默认名称会自动顺延。
 2. **收集包**：主项目与一起装载的项目的包目录（绝对路径）；主项目是地图时，它自己的包由地图源目录处理。
-3. **开发包**：使用存档指定的开发包，或默认开发包，取 `Minecraft.Windows.exe` 的路径与版本。
+3. **开发包**：使用存档单独指定的开发包，或自动选定的全局默认开发包（最新完整版本，同版本优先工作台下载目录），取 `Minecraft.Windows.exe` 的路径与版本；若存档记录的 `devpackPath` 已不存在，自动回退到默认开发包并将存档的指定路径重置为 `null`。
 4. **写配置**：`<项目>/.mcwb/mcdk/configs/<存档 ID>.json`，内容为 MCDK 设置（§4.1）加上存档自己的选项，只写 README 记载的配置项；确保 `.mcwb/.gitignore` 含 `mcdk/`。
 5. **记录**：先把存档写进 `saves.json` 再启动，启动之后的任何失败都不会留下没有记录的存档目录与游戏（§7）。
 6. **运行**：`mcdk run --project <项目>/.mcwb/mcdk --config <配置> --session nw-<存档 ID> --lane <full|worlds> --lane-root <存储>/testing/<项目>/<存档>/lane --detach --reuse --set mcp_server_config.server_ip=127.0.0.1`（不隔离时不带 `--session`、`--lane`、`--lane-root`，见 §3.1）；MCDK 设置里开了任一项自动热更新时加 `--hot-reload`（不加时 `run` 会全部关闭）。`--detach` 在游戏进程创建后返回会话信息，工作台不阻塞。
@@ -167,7 +167,7 @@ MCDK 为项目动态生成的内容放在项目的 `.mcwb/mcdk/` 下：
 ## 9. 模块与接口
 
 - **主进程** `modules/mcdk`：查找（`mcdk.locate`）、探测（`mcdk.probe`）、发布页下载（`mcdk.release`，安装经 `infra/archive-install`）、命令行封装（`mcdk.cli`，只用 docs/cli.md 记载的命令与 JSON 输出）、MCDK 设置（`mcdk.options.schema` 校验与默认值、`mcdk.options.mapper` 写进配置文件的形式、`mcdk.options.service`）。
-- **主进程** `modules/testing`：根目录为各子领域共用的部分——外部端口（`testing.ports`）、上下文（`testing.ctx`：打开存档记录、按 ID 找存档）、测试数据的路径（`testing.paths`）、存档 ID 与时间戳（`testing.ids`）、存档记录的格式与读改写（`testing.schema`、`testing.records`）、隔离方式（`testing.isolation`）与运行控制（`testing.control`：供项目删除与退出应用检查使用）。四个子目录各有 `index.ts`：
+- **主进程** `modules/testing`：根目录为各子领域共用的部分——外部端口（`testing.ports`）、上下文（`testing.ctx`：打开存档记录、按 ID 找存档）、测试数据的路径（`testing.paths`）、存档 ID 与时间戳（`testing.ids`）、存档记录的格式与读改写（`testing.schema`、`testing.records`）、隔离方式（`testing.isolation`）与运行控制（`testing.control`：供项目删除、退出应用检查以及开发包清理安全护栏查询 `runningDevpacks()` 使用）。四个子目录各有 `index.ts`：
   - `saves/`：存档的用例（总览、启动、停止、重载、删除、快照、复制与写回项目世界）、配置、退出原因、动态重载；
   - `logs/`：实例登记表、会话日志跟踪、日志文件与历史日志、接回运行中的测试、日志窗口的服务；
   - `inspect/`：动态执行代码、JSON UI、Native 性能分析（MCDK 工具结果在 `inspect.envelope` 里转成类型化的结果，界面不解析原始字段）、性能分析结果、Tracy 实时连接、Traceback 定位、VS Code 调试配置；

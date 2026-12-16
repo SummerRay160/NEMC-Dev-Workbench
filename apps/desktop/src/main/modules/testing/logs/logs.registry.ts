@@ -36,6 +36,9 @@ export interface LogSource {
   /** 重载资源时的进入次数；进入次数超过它说明已重新进入存档。没有在重新进入时为 null。 */
   reentering: number | null
   writer: LogWriter | null
+  /** 启动该实例使用的开发包目录与版本号。 */
+  readonly devpackPath?: string | null
+  readonly devpackVersion?: string | null
 }
 
 type SourceInit = Omit<

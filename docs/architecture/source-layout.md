@@ -1,6 +1,6 @@
 # 工程目录编排与模块边界
 
-> 状态：生效 · 更新：2026-12-14
+> 状态：生效 · 更新：2026-12-15
 >
 > 配套规则见 [工程规范 §3–§7](../conventions/engineering.md#4-模块与边界)。进程模型与安全基线见 [架构总览](overview.md)。
 
@@ -58,6 +58,8 @@ shared/
 ├─ log-level.ts        日志行的级别判断（levelsOf 让 Traceback 的后续行随前一行算错误），主进程、日志窗口与 MCP 工具共用
 ├─ rich-link.ts        富文本链接允许的域名，主进程校验与界面编辑共用
 ├─ editor-package.ts   编辑页资源包槽位的规则（次类别配置的查找与回退、格式列表、宽高限制），主进程上传校验与界面共用
+├─ devpacks-manifest.ts  开发包 `patch.json` 流式扫描器、相对路径安全校验与官方 CDN URL 白名单校验，主进程与工作线程共用
+├─ devpacks-version.ts   开发包数字版本号识别、主次系列提取与降序比较，主进程与工作线程共用
 └─ test-save.ts        测试存档的纯规则：默认世界设置、再次启动的参数、名称是否重复，界面与 MCP 工具共用
 ```
 
@@ -86,8 +88,10 @@ main/
 ├─ bootstrap-editor.ts     组合根的编辑器平台部分：多编辑器窗口池、UtilityProcess 渲染工作进程、文件监听与 studio-editor 模块
 ├─ bootstrap-agent-chat.ts 组合根的编辑器 Agent 对话部分：把 ACP 子进程、MCP 凭据、项目目录与编辑器检查点注入 agent-chat 模块
 ├─ bootstrap-stdio.ts      以 --mcp-stdio 启动时的组合根：不开窗口、不占单实例锁，标准输入输出转发给正在运行的工作台
-├─ workers/                独立 UtilityProcess 工作进程入口（与主进程分离，不阻塞事件循环）
-│  └─ editor-worker.ts         离线 JSON UI 渲染工作进程（调用 @etrnex-studio/jsonui-engine）
+├─ workers/                独立工作线程 / UtilityProcess 入口（与主进程分离，不阻塞事件循环）
+│  ├─ editor-worker.ts         离线 JSON UI 渲染工作进程（调用 @etrnex-studio/jsonui-engine）
+│  ├─ devpacks-worker.ts       开发包 `node:worker_threads` 工作线程入口：版本扫描、目录体积统计与消息分派
+│  └─ devpacks-worker-core.ts  开发包 Worker 核心：流式 MD5 校验、路径 containment 校验与跨版本单遍流式复用预检
 ├─ late-bound.ts           组合根里两个互相需要的模块（项目 ↔ 网页端）：先交出引用，创建完再填上
 ├─ infra/                  外部系统适配器，不含业务规则
 │  ├─ paths.ts                 userData 下的路径
@@ -116,8 +120,10 @@ main/
 │  ├─ shell-paths.ts           用系统文件管理器打开目录、移到回收站
 │  ├─ secret-store.ts          机密的加密存储（safeStorage），只在主进程
 │  ├─ platform-session.ts      每账号的持久分区：session.fetch、Cookie 的写入、复制与清理
-│  ├─ mcstudio-locator.ts / vscode-locator.ts / vscode-launcher.ts  官方工作站下载目录；查找并启动 VS Code
+│  ├─ mcstudio-locator.ts / vscode-locator.ts / vscode-launcher.ts  官方工作站下载目录探测（会话级缓存与并发去重）；查找并启动 VS Code
 │  ├─ blockbench-locator.ts / blockbench-launcher.ts  按标准安装目录、PATH 与系统注册表探测 Blockbench，并通过工作线程无 shell 脱离启动
+│  ├─ devpacks-cdn.ts          开发包 GitHub 通道元数据抓取与官方静态 CDN 清单/文件流式 MD5 下载（白名单域名、拒绝重定向）
+│  ├─ devpacks-worker-host.ts  开发包 `node:worker_threads` 工作线程宿主：进度转发、任务取消与崩溃重建
 │  ├─ app-updater.ts           electron-updater 的适配：只在打包后的 Windows 版中创建，不自动下载，不校验安装程序签名
 │  ├─ acp-process.ts           ACP 子进程无 shell 启动器：环境变量过滤、PATH 绝对路径校验与 Windows 进程树清理
 │  ├─ editor-worker-host.ts    UtilityProcess 托管器：分派 JSON UI 离线渲染请求、超时重启、并发队列上限与崩溃自动拉起
@@ -151,7 +157,7 @@ main/
    ├─ git/ · github/           系统 Git 的检测与调用（ADR-0015）；GitHub 授权与远程仓库（ADR-0016）
    ├─ library/                 资源库：位置、清单、分类目录（§10）
    ├─ storage/                 存储根目录（默认资源库）的位置、占用、迁移与清理；测试数据经 testing 的端口统计
-   ├─ devpacks/                开发包（开发版客户端）的检测与管理（§10）
+   ├─ devpacks/                开发包（开发版客户端）的通道检查、在线下载、后台扫描校验与安全清理（§10）
    ├─ projects/                项目登记、新建、导入、外观、关系、绑定、打包与推送（§10）：根目录为服务、IPC、端口、索引与标记；
    │                           create/（新建与导入）、info/（信息、外观、Git）、packaging/（打包、推送的 UUID、绑定与
    │                           重新生成 UUID）、world/（世界与包列表）、relations/（前置关系）
@@ -228,8 +234,8 @@ renderer/src/
 │  ├─ index.ts            vue-i18n 实例；MACHINE_TRANSLATED 列表
 │  ├─ locales/            zh-CN（源语言）、en-US（机器翻译，未经人工复审），按功能分文件
 │  └─ *.test.ts           各语言键一致、无空文本、无保留字符；失败码与 MCP 工具都有对应文案
-├─ layouts/               AppShell、TitleBar、SideNav、PageLayout、QuitConfirmDialog、UpdateChangelogDialog；nav.ts 为侧栏数据，app-api.ts 为退出确认与外链调用，changelog-markdown.ts 为更新日志渲染，use-account-menu.ts 为账号下拉，
-│                         use-update-notice.ts 为更新日志弹窗触发与后台下载完成提醒
+├─ layouts/               AppShell、TitleBar、SideNav、PageLayout、QuitConfirmDialog、UpdateChangelogDialog、DevPackUpdateDialog；nav.ts 为侧栏数据，app-api.ts 为退出确认与外链调用，changelog-markdown.ts 为更新日志渲染，
+│                         notice-actions.ts 为更新通知操作按钮渲染，use-account-menu.ts 为账号下拉，use-update-notice.ts 为应用更新弹窗触发与后台下载完成提醒，use-devpack-update-notice.ts 为开发包更新弹窗调度与后台下载完成提醒
 ├─ components/            在组件规范中登记过的共享组件
 │  ├─ base/               与业务无关：AppDialog、AsyncReveal、CardTitle、CollapsibleCard、EmptyState、FilterChip、HelpTip、
 │  │                      InfoRows + InfoRow、LoadingSkeleton、MarqueeText、OptionCard、PageHeader、StatCard、StatusDot、TranslationNotice、
@@ -253,7 +259,7 @@ renderer/src/
 │                         上架管理页与项目平台页共用
 ├─ composables/           跨功能复用的组合式函数：use-request（请求、加载状态与失败提示；失败码查本地化说明）、use-confirm（二次确认）、use-placeholders（一键生成占位素材）、use-height-tween
 ├─ lib/                   无业务含义的纯函数：date-format（日期与时间的显示）、collapse-transition（折叠高度过渡钩子）
-├─ stores/                跨功能的全局状态：settings、session（账号、会话、登录进度）、badges（侧栏提醒）、devpacks（侧栏的开发包提示）、item-briefs（组件图标、类别与状态）、mcp-approvals（等待确认的 Agent 调用）、updater（应用内更新的状态）
+├─ stores/                跨功能的全局状态：settings、session（账号、会话、登录进度）、badges（侧栏提醒）、devpacks（开发包概览、下载进度、更新弹窗与跳过版本、侧栏提示）、item-briefs（组件图标、类别与状态）、mcp-approvals（等待确认的 Agent 调用）、updater（应用内更新的状态）
 ├─ ipc/
 │  ├─ invoke.ts           类型化的 invoke；只有各功能的 *-api.ts 与 stores 可以导入
 │  └─ client.ts           类型化的 subscribe（主进程推送的事件）
@@ -481,24 +487,24 @@ tools/
 
 ### 10.1 职责
 
-| 位置                         | 职责                                                                                                                                                                                                                                                                                                                                                                                                                        | 不负责                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `packages/workspace-core`    | 项目模型的纯逻辑：识别、manifest、`.mcwb`、模板、导入计划、打包                                                                                                                                                                                                                                                                                                                                                             | 资源库位置、Electron、子进程、网络、界面                     |
-| `main/modules/library`       | 资源库根目录的确定、`library.json` 与分类目录                                                                                                                                                                                                                                                                                                                                                                               | 项目内容                                                     |
-| `main/modules/projects`      | 项目登记与索引、新建 / 导入 / 移除的用例编排（调用 workspace-core 与 Git 端口）、外观、关系、绑定、打包与推送用的 UUID、世界的读写与创建、包的添加移除与包列表同步（world/）                                                                                                                                                                                                                                                | 直接拼平台请求、直接运行 git                                 |
-| `main/modules/git`           | 查找与校验系统 Git、读取版本与全局身份；仓库操作（状态、提交、推送、克隆、远程）                                                                                                                                                                                                                                                                                                                                            | 安装 Git；保存凭据                                           |
-| `main/modules/github`        | 设备码授权、令牌的加密保存与吊销提示、账号信息、仓库列表与创建                                                                                                                                                                                                                                                                                                                                                              | 把令牌交给渲染进程或写入日志                                 |
-| `main/modules/devpacks`      | 检测与管理本机的开发包（官方工作站下载目录与用户添加的目录）、默认版本、完整性校验、侧栏提示                                                                                                                                                                                                                                                                                                                                | 下载开发包；改写或删除官方工作站的文件                       |
-| `main/modules/testing`       | 开发测试：测试存档、经 MCDK 以隔离会话启动、实例与日志的跟踪、调试与性能分析、项目级的测试数据存储                                                                                                                                                                                                                                                                                                                          | 下载或分发官方程序；写入账号信息、传统计参数；绕过客户端保护 |
-| `main/modules/mcdk`          | 查找、探测与下载 MCDK，命令行的类型化封装，MCDK 设置（[ADR-0019](../project/decisions/0019-mcdk-exemption.md)）                                                                                                                                                                                                                                                                                                             | 运行没有多开组件的旧版本；修改 MCDK 的注入机制               |
-| `main/modules/tracy`         | Tracy Profiler 的查找、锁定版本的下载与启动、找游戏的 Tracy 监听端口                                                                                                                                                                                                                                                                                                                                                        | —                                                            |
-| `main/modules/python-env`    | 检测 Python 2.7（设置中指定的解释器，或默认安装位置、PATH、py 启动器登记的解释器）与其中的模块（pylint 的版本、`pip show` 读出的 mc-netease-sdk 版本），在空的临时目录里隔离运行；指定或恢复自动检测；用户确认后用这个 Python 的 pip 安装模块（pylint 为校准的版本，mc-netease-sdk 为最新版；没有 pip 时经 ensurepip 补上），输出逐行推给界面，可取消（[ADR-0025](../project/decisions/0025-machine-review-simulation.md)） | 下载或附带 Python 与模块；未经确认运行 pip                   |
-| `main/modules/review`        | 模拟审查：经 projects 的端口按推送的方式打出上传包（不改写 UUID），解压到资源库的 `tmp/`，调用 `workspace-core` 的检查，隔离运行随应用发布的 Python 启动脚本（超时、取消、进度），保存上次结果（[模拟审查](review.md)）                                                                                                                                                                                                     | 改动项目文件；下载或附带 Python 与模块；规则表之外的平台规则 |
-| `main/modules/storage`       | 存储根目录的占用、迁移与清理                                                                                                                                                                                                                                                                                                                                                                                                | 读测试目录的内部结构（经 testing 的端口）                    |
-| `renderer/features/settings` | 设置页：通用（语言、主题、资源库、存储）、开发套件、版本控制、关于（版本、软件更新与许可）                                                                                                                                                                                                                                                                                                                                  | —                                                            |
-| `renderer/features/projects` | 项目列表、新建 / 导入向导、MC Studio 批量导入、项目详情、测试存档页                                                                                                                                                                                                                                                                                                                                                         | —                                                            |
-| `renderer/features/devpacks` | 开发包页；侧栏提示来自 `stores/devpacks.store.ts`                                                                                                                                                                                                                                                                                                                                                                           | —                                                            |
-| `renderer/features/logs`     | 日志与调试窗口、性能分析窗口（独立系统窗口）                                                                                                                                                                                                                                                                                                                                                                                | —                                                            |
+| 位置                         | 职责                                                                                                                                                                                                                                                                                                                                                                                                                        | 不负责                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `packages/workspace-core`    | 项目模型的纯逻辑：识别、manifest、`.mcwb`、模板、导入计划、打包                                                                                                                                                                                                                                                                                                                                                             | 资源库位置、Electron、子进程、网络、界面                                                 |
+| `main/modules/library`       | 资源库根目录的确定、`library.json` 与分类目录                                                                                                                                                                                                                                                                                                                                                                               | 项目内容                                                                                 |
+| `main/modules/projects`      | 项目登记与索引、新建 / 导入 / 移除的用例编排（调用 workspace-core 与 Git 端口）、外观、关系、绑定、打包与推送用的 UUID、世界的读写与创建、包的添加移除与包列表同步（world/）                                                                                                                                                                                                                                                | 直接拼平台请求、直接运行 git                                                             |
+| `main/modules/git`           | 查找与校验系统 Git、读取版本与全局身份；仓库操作（状态、提交、推送、克隆、远程）                                                                                                                                                                                                                                                                                                                                            | 安装 Git；保存凭据                                                                       |
+| `main/modules/github`        | 设备码授权、令牌的加密保存与吊销提示、账号信息、仓库列表与创建                                                                                                                                                                                                                                                                                                                                                              | 把令牌交给渲染进程或写入日志                                                             |
+| `main/modules/devpacks`      | 管理工作台下载目录与被动只读兼容的 MC Studio 目录、公开通道元数据抓取与缓存、官方 CDN 流式 MD5 下载与跨版本复用、自动默认版本与 `officialLatest` 驱动侧栏提示、Worker 扫描/体积统计/完整性校验、五重护栏旧包清理                                                                                                                                                                                                            | 改写或删除官方工作站目录的文件；复现官方客户端令牌或传入 `dc_*` 参数；绕过白名单或重定向 |
+| `main/modules/testing`       | 开发测试：测试存档、经 MCDK 以隔离会话启动、实例与日志的跟踪、调试与性能分析、项目级的测试数据存储                                                                                                                                                                                                                                                                                                                          | 下载或分发官方程序；写入账号信息、传统计参数；绕过客户端保护                             |
+| `main/modules/mcdk`          | 查找、探测与下载 MCDK，命令行的类型化封装，MCDK 设置（[ADR-0019](../project/decisions/0019-mcdk-exemption.md)）                                                                                                                                                                                                                                                                                                             | 运行没有多开组件的旧版本；修改 MCDK 的注入机制                                           |
+| `main/modules/tracy`         | Tracy Profiler 的查找、锁定版本的下载与启动、找游戏的 Tracy 监听端口                                                                                                                                                                                                                                                                                                                                                        | —                                                                                        |
+| `main/modules/python-env`    | 检测 Python 2.7（设置中指定的解释器，或默认安装位置、PATH、py 启动器登记的解释器）与其中的模块（pylint 的版本、`pip show` 读出的 mc-netease-sdk 版本），在空的临时目录里隔离运行；指定或恢复自动检测；用户确认后用这个 Python 的 pip 安装模块（pylint 为校准的版本，mc-netease-sdk 为最新版；没有 pip 时经 ensurepip 补上），输出逐行推给界面，可取消（[ADR-0025](../project/decisions/0025-machine-review-simulation.md)） | 下载或附带 Python 与模块；未经确认运行 pip                                               |
+| `main/modules/review`        | 模拟审查：经 projects 的端口按推送的方式打出上传包（不改写 UUID），解压到资源库的 `tmp/`，调用 `workspace-core` 的检查，隔离运行随应用发布的 Python 启动脚本（超时、取消、进度），保存上次结果（[模拟审查](review.md)）                                                                                                                                                                                                     | 改动项目文件；下载或附带 Python 与模块；规则表之外的平台规则                             |
+| `main/modules/storage`       | 存储根目录的占用、迁移与清理                                                                                                                                                                                                                                                                                                                                                                                                | 读测试目录的内部结构（经 testing 的端口）                                                |
+| `renderer/features/settings` | 设置页：通用（语言、主题、资源库、存储）、开发套件、版本控制、关于（版本、软件更新与许可）                                                                                                                                                                                                                                                                                                                                  | —                                                                                        |
+| `renderer/features/projects` | 项目列表、新建 / 导入向导、MC Studio 批量导入、项目详情、测试存档页                                                                                                                                                                                                                                                                                                                                                         | —                                                                                        |
+| `renderer/features/devpacks` | 开发包页；侧栏提示来自 `stores/devpacks.store.ts`                                                                                                                                                                                                                                                                                                                                                                           | —                                                                                        |
+| `renderer/features/logs`     | 日志与调试窗口、性能分析窗口（独立系统窗口）                                                                                                                                                                                                                                                                                                                                                                                | —                                                                                        |
 
 ### 10.2 依赖方向
 

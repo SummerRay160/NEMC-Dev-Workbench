@@ -3,7 +3,9 @@
 /** ok 为可执行文件与清单齐全；incomplete 为缺可执行文件或清单中的文件；unknown 为没有清单。 */
 export type DevPackStatus = 'ok' | 'incomplete' | 'unknown'
 
-export type DevPackSourceKind = 'mcstudio' | 'custom'
+export type DevPackSourceKind = 'workbench' | 'mcstudio'
+
+export type DevPackTrack = 'stable' | 'beta'
 
 export interface DevPackVersion {
   /** 版本目录名，例如 3.10.0.467018。 */
@@ -16,47 +18,123 @@ export interface DevPackVersion {
   /** 清单中列出但不存在的文件数（只检查是否存在，不计算 MD5）。 */
   readonly missing: number
   readonly isDefault: boolean
-  /** 与官方当前发布的最新版本相同；官方最新版本未知时总是 false。 */
+  /** 与官方当前发布的最新版本相同；官方最新版本未知时为 false。 */
   readonly isLatest: boolean
-  /** 官方工作站开始了更新但还没有完成（current.json 与 patch.json 不一致）。 */
-  readonly updating: boolean
+  /** 目录占用的字节数（来自缓存或后台统计）；尚未统计时为 null。 */
+  readonly sizeBytes: number | null
+  /** 当前有测试实例正在运行此版本。 */
+  readonly inUse?: boolean
 }
 
 export interface DevPackSource {
   readonly kind: DevPackSourceKind
   readonly path: string
-  /** 官方工作站的下载目录是从注册表还是各盘根目录找到的；用户添加的目录为 user。 */
-  readonly detectedBy: 'registry' | 'drive' | 'user'
+  /** 工作台下载目录为 workbench，官方工作站目录为 registry 或 drive。 */
+  readonly detectedBy: 'workbench' | 'registry' | 'drive'
   /** 目录当前是否存在。 */
   readonly present: boolean
 }
 
-/** 侧栏提示：none 未安装；update 本机有比默认版本更新的完整版本；attention 默认版本不完整或已不存在。 */
+export interface DevPackRemoteVersion {
+  readonly version: string
+  readonly track: DevPackTrack
+  readonly activeChannels: readonly string[]
+  readonly size: number
+  readonly available: boolean
+  readonly isRecommended: boolean
+}
+
+export interface DevPackRemoteTrack {
+  readonly track: DevPackTrack
+  readonly recommendedVersion: string | null
+  readonly previousVersion: string | null
+  readonly versions: readonly DevPackRemoteVersion[]
+}
+
+export interface DevPackChannelsView {
+  readonly fetchedAt: number
+  readonly updatedAt: string
+  readonly stale: boolean
+  readonly source: 'channels' | 'latest'
+  readonly tracks: {
+    readonly stable: DevPackRemoteTrack
+    readonly beta: DevPackRemoteTrack
+  }
+}
+
+export type DevPackDownloadStage =
+  | 'manifest'
+  | 'preflight'
+  | 'copying'
+  | 'downloading'
+  | 'verifying'
+  | 'done'
+  | 'cancelled'
+  | 'error'
+
+export interface DevPackDownloadProgress {
+  readonly version: string
+  readonly track: DevPackTrack
+  readonly targetDir: string
+  readonly stage: DevPackDownloadStage
+  readonly filesTotal: number
+  readonly filesDone: number
+  readonly reusedFiles: number
+  readonly downloadedFiles: number
+  readonly bytesTotal: number
+  readonly bytesDone: number
+  readonly speedBytesPerSec: number
+  readonly errorCode?: string
+  readonly errorMessage?: string
+  readonly errorParams?: Readonly<Record<string, string | number>>
+}
+
+export interface DevPackCleanupCandidate {
+  readonly version: string
+  readonly path: string
+  readonly sizeBytes: number | null
+}
+
+export interface DevPackCleanupPreview {
+  readonly candidates: readonly DevPackCleanupCandidate[]
+  readonly keepCount: number
+}
+
+export interface DevPackCleanupResult {
+  readonly deleted: readonly {
+    readonly version: string
+    readonly path: string
+    readonly bytes: number
+  }[]
+  readonly freedBytes: number
+  readonly skipped: readonly { readonly version: string; readonly reason: string }[]
+}
+
+/** 侧栏提示：none 未安装；attention 没有可用的完整版本；update 官方推荐正式版本尚未在本机完整安装。 */
 export type DevPackHint = 'none' | 'update' | 'attention'
 
 export interface DevPacksOverview {
   /** 开发包是 Windows 程序；其他系统为 false，其余字段为空。 */
   readonly supported: boolean
   readonly sources: readonly DevPackSource[]
-  /** 新版本在前。 */
+  /** 新版本在前（同版本工作台目录优先于官方工作站目录）。 */
   readonly versions: readonly DevPackVersion[]
-  /** explicit 为 false 时是自动选择的最新完整版本。 */
+  /** 自动选择的最新完整版本（同版本优先工作台目录）。 */
   readonly defaultVersion: {
     readonly version: string
     readonly path: string
-    readonly explicit: boolean
   } | null
   readonly hint: DevPackHint | null
   /** 启动时追加的参数（原样保存的文本，启动时按空格与引号拆分）。 */
   readonly launchArgs: string
-  /**
-   * 官方当前发布的最新版本；目前无法获取（官方版本列表的请求需要官方工作站内部生成的令牌），为 null。
-   */
+  /** 官方当前推荐正式版本号；尚未获取到通道清单时为 null。 */
   readonly officialLatest: string | null
-  /** 官方工作站正在下载的版本。 */
-  readonly downloading: readonly string[]
-  /** 找到了官方工作站，可以打开它检查更新与下载。 */
-  readonly studioAvailable: boolean
+  /** 工作台下载根目录及是否自定义。 */
+  readonly downloadDir: { readonly path: string; readonly custom: boolean }
+  /** 远程通道版本视图；尚未拉取或不可用时为 null。 */
+  readonly channels: DevPackChannelsView | null
+  /** 当前活动的在线下载进度；无下载时为 null。 */
+  readonly activeDownload: DevPackDownloadProgress | null
 }
 
 export interface DevPackVerifyProgress {

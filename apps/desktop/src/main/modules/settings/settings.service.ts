@@ -1,8 +1,14 @@
-import type { AppSettings, Locale, UpdateSettings } from '../../../shared/dto/settings'
+import type {
+  AppSettings,
+  DevPackSettings,
+  Locale,
+  UpdateSettings
+} from '../../../shared/dto/settings'
 import type { JsonStore } from '../../infra/json-store'
 
-type SettingsUpdate = Omit<Partial<AppSettings>, 'updates'> & {
+type SettingsUpdate = Omit<Partial<AppSettings>, 'updates' | 'devpacks'> & {
   updates?: Partial<UpdateSettings>
+  devpacks?: Partial<DevPackSettings>
 }
 
 export interface SettingsService {
@@ -25,15 +31,15 @@ export function defaultSettings(systemLocale: string): AppSettings {
     theme: 'dark',
     gitPath: null,
     libraryPath: null,
-    devpackDirs: [],
-    devpackDefault: null,
+    devpackDownloadDir: null,
     devpackLaunchArgs: '',
     mcdkPath: null,
     tracyPath: null,
     pythonPath: null,
     storageRoot: null,
     projectStorage: {},
-    updates: { autoCheck: true, prerelease: false }
+    updates: { autoCheck: true, prerelease: false },
+    devpacks: { autoCheck: true, autoCleanup: false, keepCount: 3 }
   }
 }
 
@@ -45,7 +51,8 @@ export function createSettingsService({ store, changed }: SettingsDeps): Setting
     async update(patch) {
       const prev = await get()
       const updates = patch.updates ? { ...prev.updates, ...patch.updates } : prev.updates
-      const next: AppSettings = { ...prev, ...patch, updates }
+      const devpacks = patch.devpacks ? { ...prev.devpacks, ...patch.devpacks } : prev.devpacks
+      const next: AppSettings = { ...prev, ...patch, updates, devpacks }
       await store.write(next)
       cache = next
       changed?.(next)

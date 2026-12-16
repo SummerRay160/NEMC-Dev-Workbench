@@ -1,6 +1,6 @@
 /** 启动一次开发测试：收集包、写 MCDK 配置、按存档的隔离方式启动，并登记实例开始拉取日志。 */
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type { TestLaunchInput } from '../../../../shared/dto/testing'
 import { pathExists } from '../../../infra/fs-probe'
@@ -141,6 +141,7 @@ async function start(
     collected: Collected
     cli: McdkCliPort
     config: string
+    devpackPath: string
     hotReload: boolean
     background: boolean
   }
@@ -169,7 +170,9 @@ async function start(
     saveName: save.name,
     startedAt,
     target: { project, session },
-    writer: await openLogWriter(ctx.paths.logs(save.projectId, save.id), startedAt)
+    writer: await openLogWriter(ctx.paths.logs(save.projectId, save.id), startedAt),
+    devpackPath: input.devpackPath,
+    devpackVersion: save.devpackVersion
   })
   return ok(null)
 }
@@ -191,6 +194,25 @@ function reserveLaunch(ctx: LaunchCtx, save: TestSave): Result<() => void> {
   })
 }
 
+/** 若存档绑定的开发包路径已不存在，自动回退到默认开发包并清空失效路径。 */
+async function resolveDevpackCommand(
+  ctx: LaunchCtx,
+  chosen: TestSave
+): Promise<
+  Result<{
+    readonly command: { readonly exe: string; readonly version: string }
+    readonly devpackPath: string | null
+  }>
+> {
+  const first = await ctx.deps.devpacks.command(chosen.devpackPath, [])
+  if (isOk(first)) return ok({ command: first.value, devpackPath: chosen.devpackPath })
+  if (chosen.devpackPath === null || first.code !== 'unknown_path') return first
+  ctx.deps.logger.warn('testing', `存档“${chosen.name}”指定的开发包已不存在，回退到默认开发包`)
+  const fallback = await ctx.deps.devpacks.command(null, [])
+  if (!isOk(fallback)) return fallback
+  return ok({ command: fallback.value, devpackPath: null })
+}
+
 async function runReservedLaunch(
   ctx: LaunchCtx,
   chosen: TestSave,
@@ -198,20 +220,22 @@ async function runReservedLaunch(
 ): Promise<Result<TestSave>> {
   const collected = await collect(ctx, [input.projectId, ...input.extraProjectIds])
   if (!isOk(collected)) return collected
-  const command = await ctx.deps.devpacks.command(chosen.devpackPath, [])
-  if (!isOk(command)) return command
+  const resolved = await resolveDevpackCommand(ctx, chosen)
+  if (!isOk(resolved)) return resolved
+  const { command, devpackPath } = resolved.value
   const cli = await ctx.deps.mcdk.cli()
   if (!isOk(cli)) return cli
   const save: TestSave = {
     ...chosen,
-    devpackVersion: command.value.version,
+    devpackPath,
+    devpackVersion: command.version,
     lastLaunchedAt: Date.now(),
     lastError: null
   }
   const options = await ctx.deps.mcdk.launch()
   const config = await writeConfig(save, {
     ...collected.value,
-    exe: command.value.exe,
+    exe: command.exe,
     options: options.config
   })
   // 先记下存档再启动：启动后的任何失败都不会留下没有记录的存档目录与游戏
@@ -221,6 +245,7 @@ async function runReservedLaunch(
     collected: collected.value,
     cli: cli.value,
     config,
+    devpackPath: dirname(command.exe),
     hotReload: options.hotReload,
     background: options.background
   })
