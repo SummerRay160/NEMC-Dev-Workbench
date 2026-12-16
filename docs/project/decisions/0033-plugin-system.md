@@ -69,8 +69,8 @@
    - Studio 编辑器扩展 `EditorDomainBar`（自定义 `editorDomains`）与四停靠槽位标签（`DockPanel`）。
    - 面向持 `fs:project-read` 权限的插件暴露 `PluginProjectsApi`（`list`、`getSnapshot`、`listAssets`、`resolveAssetMedia`），通过轻量无子进程索引直读与有界目录扫描提供项目摘要、10 类语义资产列表与受控 `nw-media://` 预览令牌，严格屏蔽任何账号、Cookie、Token 或 `secrets.json` 凭据并执行 `realpath` containment 与跳过目录校验。
 3. **插件 MCP 工具（`group: 'plugins'`）**：
-   - 在 `MCP_TOOL_GROUPS` 新增 `'plugins'` 分组；工具名规范化为 `plugin_<sanitizedPluginId>_<toolName>`，禁止 `'platform'` 风险等级。
-   - 该分组默认权限恒为 `'deny'` 且**免疫全局 `unrestricted` 模式**（除非用户针对单个工具显式授权 `'allow'`）；工具描述附加 `[插件工具 · <pluginId>]` 来源标识，返回值经隔离边界包裹以防御 Prompt Injection。
+   - 在 `MCP_TOOL_GROUPS` 新增 `'plugins'` 分组；工具名规范化为 `plugin_<sanitizedPluginId>_<toolName>`（超长按 SHA256 短哈希稳定截断至 64 字符以内），禁止 `'platform'` 风险等级。
+   - 该分组默认权限恒为 `'deny'` 且不会因全局 `unrestricted` 自动启用（用户需显式设为 `'allow'` 或 `'ask'` 后才可用；开启 `unrestricted` 后与其余未停用工具一致免弹窗执行）；工具描述附加 `[插件工具 · <pluginId>]` 来源标识，返回值经隔离边界包裹以防御 Prompt Injection。
 
 ### 5. 对 `ADR-0019` 与 `开发测试 §4.1` 的增补
 

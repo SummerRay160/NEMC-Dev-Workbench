@@ -363,6 +363,8 @@ export function createPluginsRuntime(deps: PluginsDeps): PluginsModuleRuntime {
           await core.workerManager.ensureActive(record.id, 'onStartup')
         }
       }
+      // 冷启动加载完插件清单缓存后同步刷新 MCP 动态工具表与编辑器插件槽位
+      deps.onPluginsChanged?.()
     },
     async dispose() {
       await Promise.allSettled([
