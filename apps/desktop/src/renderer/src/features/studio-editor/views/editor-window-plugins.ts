@@ -1,10 +1,9 @@
-/** 编辑器窗口的插件插槽状态：收集并注入插件域与停靠面板，随插件启停实时同步。 */
-import { computed, onBeforeUnmount, provide, ref, watch, type ComputedRef, type Ref } from 'vue'
+/** 编辑器窗口的插件插槽状态：收集并注入插件域与停靠面板，随主进程 refreshPluginSlots 推送同步。 */
+import { computed, provide, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type {
   EditorWindowState,
   StudioEditorPluginDomainSpec
 } from '../../../../../shared/dto/studio-editor'
-import { pluginsApi } from '../../../domains/plugins'
 import { usePluginsStore } from '../../../stores/plugins.store'
 import {
   pluginDomainKey,
@@ -16,7 +15,6 @@ export function provideWindowPluginSlots(opts: {
   readonly state: Ref<EditorWindowState | null>
   readonly projectId: ComputedRef<string | null>
   readonly activeFilePath: ComputedRef<string | null>
-  readonly onReloadState: () => void
 }): {
   readonly activePluginDomainKey: Ref<PluginEditorDomainKey | null>
   readonly pluginDomains: ComputedRef<readonly StudioEditorPluginDomainSpec[]>
@@ -51,9 +49,6 @@ export function provideWindowPluginSlots(opts: {
       activePluginDomainKey.value = null
     }
   })
-
-  const unsub = pluginsApi.onChanged(opts.onReloadState)
-  onBeforeUnmount(unsub)
 
   return { activePluginDomainKey, pluginDomains, activePluginDomain }
 }

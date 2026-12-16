@@ -85,8 +85,7 @@ const activeFilePath = computed(() => activeTab.value?.filePath ?? null)
 const { activePluginDomainKey, pluginDomains, activePluginDomain } = provideWindowPluginSlots({
   state,
   projectId: windowProjectId,
-  activeFilePath,
-  onReloadState: () => void loadState()
+  activeFilePath
 })
 
 function registerDomainAdapter(adapter: EditorAgentAdapter): void {
@@ -121,6 +120,7 @@ const activeAgentAdapter = createWindowAgentAdapter({
       activeContext: activeRpcContext.value
     }),
   onActivateTab: async (tabId: string) => {
+    activePluginDomainKey.value = null
     if (state.value?.activeTabId === tabId) return true
     if (!state.value?.tabs.some((tab) => tab.tabId === tabId)) return false
     const res = await run(() => studioEditorApi.activateTab(windowId.value, tabId))

@@ -687,12 +687,12 @@ describe('sidebar-page 图标解析、项目资产扫描与 nw-media LRU', () =>
     expect(afterClose.status).toBe(404)
   })
 
-  it('nw-media:// 注册超限按 LRU 淘汰最旧条目（单插件 1000 上限）', async () => {
+  it('nw-media:// 注册超限按 LRU 淘汰最旧条目（单插件上限）', async () => {
     const mediaDir = join(tempRoot, 'lru-media')
     await mkdir(mediaDir, { recursive: true })
-    const protos = createPluginProtocols()
+    const protos = createPluginProtocols({ maxPluginArtifacts: 8, maxGlobalArtifacts: 32 })
     const urls: string[] = []
-    for (let i = 0; i < 1002; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const file = join(mediaDir, `f-${i}.png`)
       await writeFile(file, PNG_HEADER)
       urls.push(
@@ -709,7 +709,7 @@ describe('sidebar-page 图标解析、项目资产扫描与 nw-media LRU', () =>
     expect(firstEvicted.status).toBe(404)
     const secondEvicted = await protos.handleMediaRequest(new Request(urls[1]!))
     expect(secondEvicted.status).toBe(404)
-    const kept = await protos.handleMediaRequest(new Request(urls[1001]!))
+    const kept = await protos.handleMediaRequest(new Request(urls[9]!))
     expect(kept.status).toBe(200)
   })
 })

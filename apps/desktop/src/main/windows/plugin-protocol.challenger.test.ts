@@ -215,8 +215,8 @@ describe('nw-media / nw-plugin / nw-plugin-icon 协议安全与边界探针', ()
     expect(backslashEncoded.status).toBe(403)
   })
 
-  it('nw-media:// 全局 4096 上限按 LRU 淘汰并保留热点条目，支持按 viewId 精确撤销与 .tga MIME', async () => {
-    const protos = createPluginProtocols()
+  it('nw-media:// 全局上限按 LRU 淘汰并保留热点条目，支持按 viewId 精确撤销与 .tga MIME', async () => {
+    const protos = createPluginProtocols({ maxGlobalArtifacts: 16, maxPluginArtifacts: 16 })
     const tgaPath = join(pluginDir, 'tex.tga')
     await writeFile(tgaPath, Buffer.from([0, 0, 2, 0, 0, 0, 0, 0]))
     const tgaUrl = await protos.registerMediaArtifact({
@@ -243,10 +243,10 @@ describe('nw-media / nw-plugin / nw-plugin-icon 协议安全与边界探针', ()
     protos.revokeMediaArtifacts({ pluginId: 'plugin-tga' })
 
     const registered: string[] = []
-    for (let i = 0; i < 4096; i++) {
+    for (let i = 0; i < 16; i++) {
       const f = join(pluginDir, `f-${i}.png`)
-      if (i < 10) await writeFile(f, Buffer.from([0x89, 0x50, 0x4e, 0x47, i]))
-      const target = i < 10 ? f : join(pluginDir, 'media.bin')
+      if (i < 6) await writeFile(f, Buffer.from([0x89, 0x50, 0x4e, 0x47, i]))
+      const target = i < 6 ? f : join(pluginDir, 'media.bin')
       const u = await protos.registerMediaArtifact({
         pluginId: `p-${i % 5}`,
         viewId: `v-${i}`,
@@ -263,7 +263,7 @@ describe('nw-media / nw-plugin / nw-plugin-icon 协议安全与边界探针', ()
       return u
     }
 
-    // 命中第 0、1 条以刷新 LRU 顺序，随后再写入 4 条触发全局 4096 淘汰
+    // 命中第 0、1 条以刷新 LRU 顺序，随后再写入 4 条触发全局上限淘汰
     expect((await protos.handleMediaRequest(new Request(urlAt(0)))).status).toBe(200)
     expect((await protos.handleMediaRequest(new Request(urlAt(1)))).status).toBe(200)
 

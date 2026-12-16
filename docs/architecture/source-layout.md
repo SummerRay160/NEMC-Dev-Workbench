@@ -247,7 +247,7 @@ renderer/src/
 │  ├─ index.ts            vue-i18n 实例；MACHINE_TRANSLATED 列表
 │  ├─ locales/            zh-CN（源语言）、en-US（机器翻译，未经人工复审），按功能分文件
 │  └─ *.test.ts           各语言键一致、无空文本、无保留字符；失败码与 MCP 工具都有对应文案
-├─ layouts/               AppShell、TitleBar、SideNav、PageLayout、QuitConfirmDialog、UpdateChangelogDialog、DevPackUpdateDialog；nav.ts 为侧栏数据，app-api.ts 为退出确认与外链调用，changelog-markdown.ts 为更新日志渲染，
+├─ layouts/               AppShell、TitleBar、SideNav、PageLayout、QuitConfirmDialog、UpdateChangelogDialog、DevPackUpdateDialog；nav.ts 为侧栏数据，use-side-nav-flyout.ts 为侧栏折叠浮层与提示状态，app-api.ts 为退出确认与外链调用，changelog-markdown.ts 为更新日志渲染，
 │                         notice-actions.ts 为更新通知操作按钮渲染，use-account-menu.ts 为账号下拉，use-update-notice.ts 为应用更新弹窗触发与后台下载完成提醒，use-devpack-update-notice.ts 为开发包更新弹窗调度与后台下载完成提醒
 ├─ components/            在组件规范中登记过的共享组件
 │  ├─ base/               与业务无关：AppDialog、AsyncReveal、CardTitle、CollapsibleCard、EmptyState、FilterChip、HelpTip、
@@ -263,7 +263,7 @@ renderer/src/
 │     ├─ routes.ts
 │     ├─ <feature>-api.ts     本功能对主进程的调用
 │     ├─ views/               路由页面，只负责组合（plugins/ 下包含 PluginsView、PluginSidebarPageView、PluginToolWindowView）
-│     ├─ components/          仅本功能使用的组件；plugins/ 下包含 PluginCardItem、PluginDetailPanel、PluginDetailOverview、PluginInstallDialog、PluginMarketTab、PluginSourceTab；studio-editor/ 下按子域划分为 views/（EditorWindowView.vue、editor-window-tabs.ts、editor-window-rpc.ts）、components/（含 plugin-slots.ts、PluginEditorHost.vue、PluginDockTabs.vue）、agent/（AgentChatPanel.vue、adapter/、components/、markdown/、modals/、session/）与 editors/：jsonui/（canvas/ + math/、inspector/ + sections/、rendering/、tree/）与 model-anim/（components/ + {outliner,popovers,texture}/、composables/ + {ik,pointer,rig,session,timeline,viewport-eval,viewport-runtime}/、display/、gizmo/、inspector/、physics/ + sim/、rendering/ + {encoders,nodes,shaders}/、rig/、state-machine/、texture-inspector/、timeline/ + {dope-sheet,effects,graph}/、viewport/ + {ik,motion-trail}/、model-anim-agent-adapter.ts）
+│     ├─ components/          仅本功能使用的组件；plugins/ 下包含 PluginCardItem、PluginDetailPanel、PluginDetailOverview、PluginInstallDialog、PluginMarketTab、PluginSourceTab；studio-editor/ 下按子域划分为 views/（EditorWindowView.vue、editor-window-tabs.ts、editor-window-rpc.ts、editor-window-plugins.ts）、components/（含 plugin-slots.ts、PluginEditorHost.vue、PluginDockTabs.vue）、agent/（AgentChatPanel.vue、adapter/、components/、markdown/、modals/、session/）与 editors/：jsonui/（canvas/ + math/、inspector/ + sections/、rendering/、tree/）与 model-anim/（components/ + {outliner,popovers,texture}/、composables/ + {ik,pointer,rig,session,timeline,viewport-eval,viewport-runtime}/、display/、gizmo/、inspector/、physics/ + sim/、rendering/ + {encoders,nodes,shaders}/、rig/、state-machine/、texture-inspector/、timeline/ + {dope-sheet,effects,graph}/、viewport/ + {ik,motion-trail}/、model-anim-agent-adapter.ts）
 │     ├─ composables/         use-*.ts：本功能的状态与逻辑
 │     └─ <feature>.store.ts   只有状态需要跨视图共享时才建
 ├─ domains/               跨功能共享的业务模块（ADR-0027）：出现第二个使用者的业务逻辑连同弹窗与主进程调用一起放这里

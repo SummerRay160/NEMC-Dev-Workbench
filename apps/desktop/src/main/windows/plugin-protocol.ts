@@ -51,6 +51,8 @@ interface ProtocolState {
   readonly artifacts: Map<string, MediaArtifactEntry>
   readonly artifactIndex: Map<string, string>
   readonly pluginTokens: Map<string, Set<string>>
+  readonly maxGlobalArtifacts: number
+  readonly maxPluginArtifacts: number
 }
 
 const PLUGIN_CSP =
@@ -329,8 +331,8 @@ function evictOldest(
 
 function evictArtifactsIfNeeded(state: ProtocolState, pluginId: string): void {
   const bucket = state.pluginTokens.get(pluginId)
-  if (bucket) evictOldest(state, bucket, MAX_PLUGIN_ARTIFACTS)
-  evictOldest(state, state.artifacts, MAX_GLOBAL_ARTIFACTS)
+  if (bucket) evictOldest(state, bucket, state.maxPluginArtifacts)
+  evictOldest(state, state.artifacts, state.maxGlobalArtifacts)
 }
 
 async function registerArtifact(
@@ -367,7 +369,28 @@ async function registerArtifact(
   return `nw-media://artifact/${token}`
 }
 
-export function createPluginProtocols(deps: { readonly logger?: Logger } = {}): PluginProtocols {
+interface PluginProtocolDeps {
+  readonly logger?: Logger
+  readonly maxGlobalArtifacts?: number
+  readonly maxPluginArtifacts?: number
+}
+
+function revokeArtifacts(state: ProtocolState, filter?: MediaArtifactFilter): void {
+  if (!filter) {
+    state.artifacts.clear()
+    state.artifactIndex.clear()
+    state.pluginTokens.clear()
+    return
+  }
+  for (const [token, entry] of [...state.artifacts.entries()]) {
+    if (filter.token && token !== filter.token) continue
+    if (filter.pluginId && entry.pluginId !== filter.pluginId) continue
+    if (filter.viewId !== undefined && entry.viewId !== filter.viewId) continue
+    deleteArtifact(state, token, entry)
+  }
+}
+
+export function createPluginProtocols(deps: PluginProtocolDeps = {}): PluginProtocols {
   const state: ProtocolState = {
     pluginRoots: new Map(),
     iconRoots: new Map(),
@@ -375,11 +398,15 @@ export function createPluginProtocols(deps: { readonly logger?: Logger } = {}): 
     iconCacheDir: '',
     artifacts: new Map(),
     artifactIndex: new Map(),
-    pluginTokens: new Map()
+    pluginTokens: new Map(),
+    maxGlobalArtifacts: deps.maxGlobalArtifacts ?? MAX_GLOBAL_ARTIFACTS,
+    maxPluginArtifacts: deps.maxPluginArtifacts ?? MAX_PLUGIN_ARTIFACTS
   }
   const handlePluginRequest = (request: Request) => handlePluginReq(state, request)
   const handleIconRequest = (request: Request) => handleIconReq(state, request)
   const handleMediaRequest = (request: Request) => handleMediaReq(state, request)
+  const toMap = (r: ReadonlyMap<string, string> | Readonly<Record<string, string>>) =>
+    r instanceof Map ? new Map(r) : new Map(Object.entries(r))
   return {
     registerHandlers() {
       protocol.handle('nw-plugin', handlePluginRequest)
@@ -387,34 +414,13 @@ export function createPluginProtocols(deps: { readonly logger?: Logger } = {}): 
       protocol.handle('nw-media', handleMediaRequest)
       deps.logger?.info('plugins', '已注册插件渲染与媒体流自定义协议')
     },
-    setPluginRoots(roots) {
-      state.pluginRoots = roots instanceof Map ? new Map(roots) : new Map(Object.entries(roots))
-    },
-    setIconRoots(roots) {
-      state.iconRoots = roots instanceof Map ? new Map(roots) : new Map(Object.entries(roots))
-    },
-    setPreviewIconRoot(previewId, rootDir) {
-      if (rootDir) state.previewIconRoots.set(previewId, rootDir)
-      else state.previewIconRoots.delete(previewId)
-    },
-    setIconCacheDir(dir) {
-      state.iconCacheDir = dir
-    },
+    setPluginRoots: (roots) => void (state.pluginRoots = toMap(roots)),
+    setIconRoots: (roots) => void (state.iconRoots = toMap(roots)),
+    setPreviewIconRoot: (id, dir) =>
+      void (dir ? state.previewIconRoots.set(id, dir) : state.previewIconRoots.delete(id)),
+    setIconCacheDir: (dir) => void (state.iconCacheDir = dir),
     registerMediaArtifact: (input) => registerArtifact(state, input),
-    revokeMediaArtifacts(filter) {
-      if (!filter) {
-        state.artifacts.clear()
-        state.artifactIndex.clear()
-        state.pluginTokens.clear()
-        return
-      }
-      for (const [token, entry] of [...state.artifacts.entries()]) {
-        if (filter.token && token !== filter.token) continue
-        if (filter.pluginId && entry.pluginId !== filter.pluginId) continue
-        if (filter.viewId !== undefined && entry.viewId !== filter.viewId) continue
-        deleteArtifact(state, token, entry)
-      }
-    },
+    revokeMediaArtifacts: (filter) => revokeArtifacts(state, filter),
     handlePluginRequest,
     handleIconRequest,
     handleMediaRequest
