@@ -42,7 +42,7 @@ function pick(item: AgentChatConversationSummary): void {
   >
     <template #trigger>
       <NButton
-        size="tiny"
+        size="small"
         quaternary
         :disabled="disabled"
         :aria-label="t('studioEditor.agentChat.historyTitle')"
@@ -82,7 +82,7 @@ function pick(item: AgentChatConversationSummary): void {
                     <span class="hist__name">{{ item.title }}</span>
                     <NTag
                       v-if="item.activeInOtherWindow"
-                      size="tiny"
+                      size="small"
                       type="warning"
                       :bordered="false"
                       class="hist__badge"
@@ -100,7 +100,7 @@ function pick(item: AgentChatConversationSummary): void {
             {{ t('studioEditor.agentChat.activeInOtherWindowTip') }}
           </NTooltip>
           <NButton
-            size="tiny"
+            size="small"
             quaternary
             class="hist__del"
             :disabled="Boolean(item.activeInOtherWindow)"

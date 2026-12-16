@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="TPanel extends string = DockPanelId">
 /** 可拖拽停靠面板容器：提供统一标题栏、拖拽换位提示蒙层与面板折起切换。 */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,18 +10,18 @@ import type { DockPanelId, DockSlot } from './use-dock-layout'
 const DOCK_MIME = 'application/x-nw-dock-panel'
 
 const props = defineProps<{
-  readonly panelId: DockPanelId
+  readonly panelId: TPanel
   readonly slotName: DockSlot
   readonly title: string
   readonly collapsed: boolean
-  readonly draggingPanel: DockPanelId | null
+  readonly draggingPanel: TPanel | null
 }>()
 
 const emit = defineEmits<{
-  dragStart: [panelId: DockPanelId]
+  dragStart: [panelId: TPanel]
   dragEnd: []
-  dropPanel: [panelId: DockPanelId, targetSlot: DockSlot]
-  toggleCollapse: [panelId: DockPanelId]
+  dropPanel: [panelId: TPanel, targetSlot: DockSlot]
+  toggleCollapse: [panelId: TPanel]
 }>()
 
 const { t } = useI18n()
@@ -59,7 +59,7 @@ function onDrop(e: DragEvent): void {
   const raw = e.dataTransfer?.getData(DOCK_MIME) || props.draggingPanel
   if (!raw || raw === props.panelId) return
   e.preventDefault()
-  emit('dropPanel', raw as DockPanelId, props.slotName)
+  emit('dropPanel', raw as TPanel, props.slotName)
   emit('dragEnd')
 }
 </script>

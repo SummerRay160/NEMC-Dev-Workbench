@@ -2,9 +2,11 @@
 import type { Component } from 'vue'
 import type { StudioEditorKind } from '../../../../../shared/dto/studio-editor'
 import { JsonUiEditorView } from './jsonui'
+import { ModelAnimEditorView } from './model-anim'
 
 const EDITOR_REGISTRY: Readonly<Partial<Record<StudioEditorKind, Component>>> = {
-  jsonui: JsonUiEditorView
+  jsonui: JsonUiEditorView,
+  model_anim: ModelAnimEditorView
 }
 
 export function resolveEditorComponent(kind: StudioEditorKind): Component {

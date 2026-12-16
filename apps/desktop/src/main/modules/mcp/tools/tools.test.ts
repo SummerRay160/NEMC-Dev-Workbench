@@ -43,6 +43,46 @@ describe('MCP 工具目录', () => {
     expect(uiTools.find((t) => t.name === 'studio_ui_save')?.risk).toBe('write')
   })
 
+  it('编辑器 · 模型动作独立分组包含完整的 11 个高语义工具与风险分层', () => {
+    const animTools = MCP_TOOLS.filter((t) => t.group === 'studio_anim')
+    expect(animTools.map((t) => t.name)).toEqual([
+      'studio_anim_sessions',
+      'studio_anim_open',
+      'studio_anim_inspect',
+      'studio_anim_render_sheet',
+      'studio_anim_pose_ik',
+      'studio_anim_simulate_physics',
+      'studio_anim_edit_timeline',
+      'studio_anim_rig_config',
+      'studio_anim_draft_ops',
+      'studio_anim_checkpoint',
+      'studio_anim_validate_save'
+    ])
+    expect(animTools.find((t) => t.name === 'studio_anim_validate_save')?.risk).toBe('write')
+    expect(
+      animTools
+        .filter((t) =>
+          ['studio_anim_sessions', 'studio_anim_inspect', 'studio_anim_render_sheet'].includes(
+            t.name
+          )
+        )
+        .every((t) => t.risk === 'read')
+    ).toBe(true)
+    expect(
+      animTools
+        .filter(
+          (t) =>
+            ![
+              'studio_anim_sessions',
+              'studio_anim_inspect',
+              'studio_anim_render_sheet',
+              'studio_anim_validate_save'
+            ].includes(t.name)
+        )
+        .every((t) => t.risk === 'local')
+    ).toBe(true)
+  })
+
   it('所有 MCP 工具导出的 JSON Schema 满足 RE2 正则与非空枚举约束', () => {
     const visit = (node: unknown, patterns: string[], enums: unknown[][]): void => {
       if (!node || typeof node !== 'object') return

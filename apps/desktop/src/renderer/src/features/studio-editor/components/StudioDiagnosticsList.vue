@@ -3,7 +3,7 @@
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import type { JsonUiDiagnostic } from '../../../../../shared/dto/studio-editor'
-import type { EditorAgentAttachment } from '../agent/session/editor-agent-adapter'
+import type { EditorAgentAttachment } from '../agent/adapter'
 
 defineProps<{ readonly diagnostics: readonly JsonUiDiagnostic[] }>()
 const emit = defineEmits<{
@@ -42,7 +42,7 @@ function sendDiag(diag: JsonUiDiagnostic, idx: number): void {
     >
       <div class="diag-row__head">
         <span class="diag-row__path">{{ diag.nodePath }}</span>
-        <NButton size="tiny" secondary @click.stop="sendDiag(diag, idx)">
+        <NButton size="small" secondary @click.stop="sendDiag(diag, idx)">
           {{ t('studioEditor.agentChat.sendToAgent') }}
         </NButton>
       </div>

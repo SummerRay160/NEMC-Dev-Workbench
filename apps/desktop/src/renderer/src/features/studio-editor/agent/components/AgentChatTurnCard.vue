@@ -107,7 +107,7 @@ const showAssistantFooter = computed(() =>
           <NTooltip placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 quaternary
                 :disabled="busy"
                 :aria-label="t('studioEditor.agentChat.editResend')"
@@ -121,7 +121,7 @@ const showAssistantFooter = computed(() =>
           <NTooltip placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 quaternary
                 :aria-label="t('studioEditor.agentChat.copyMessage')"
                 @click="copyMessageText"
@@ -184,27 +184,27 @@ const showAssistantFooter = computed(() =>
         <div v-if="msg.error" class="turn__error">{{ msg.error }}</div>
 
         <footer v-if="showAssistantFooter" class="turn__foot">
-          <NTag v-if="msg.draftPending" size="tiny" type="info" :bordered="false">
+          <NTag v-if="msg.draftPending" size="small" type="info" :bordered="false">
             {{ t('studioEditor.agentChat.draftBadge') }}
           </NTag>
           <NTag
             v-if="msg.draftPending && msg.draftBaseChanged"
-            size="tiny"
+            size="small"
             type="warning"
             :bordered="false"
           >
             {{ t('studioEditor.agentChat.draftBaseChangedBadge') }}
           </NTag>
-          <NButton v-if="canCompare" size="tiny" secondary @click="emit('compare', msg)">
+          <NButton v-if="canCompare" size="small" secondary @click="emit('compare', msg)">
             <template #icon><Columns2 :size="12" /></template>
             {{ t('studioEditor.agentChat.compareCanvas') }}
           </NButton>
           <template v-if="msg.draftPending">
-            <NButton size="tiny" type="primary" @click="emit('applyDraft', msg)">
+            <NButton size="small" type="primary" @click="emit('applyDraft', msg)">
               <template #icon><Check :size="12" /></template>
               {{ t('studioEditor.agentChat.applyDraft') }}
             </NButton>
-            <NButton size="tiny" quaternary @click="emit('discardDraft', msg)">
+            <NButton size="small" quaternary @click="emit('discardDraft', msg)">
               <template #icon><X :size="12" /></template>
               {{ t('studioEditor.agentChat.discardDraft') }}
             </NButton>
@@ -217,7 +217,7 @@ const showAssistantFooter = computed(() =>
           </span>
           <NButton
             v-if="msg.error && !msg.streaming"
-            size="tiny"
+            size="small"
             secondary
             :disabled="busy"
             @click="emit('retry', msg)"
@@ -225,7 +225,7 @@ const showAssistantFooter = computed(() =>
             <template #icon><RotateCw :size="12" /></template>
             {{ t('studioEditor.agentChat.retryTurn') }}
           </NButton>
-          <NButton v-if="canRollback" size="tiny" quaternary @click="emit('rollback', msg)">
+          <NButton v-if="canRollback" size="small" quaternary @click="emit('rollback', msg)">
             <template #icon><RotateCcw :size="12" /></template>
             {{ t('studioEditor.agentChat.rollbackTurn') }}
           </NButton>
@@ -235,7 +235,7 @@ const showAssistantFooter = computed(() =>
           <NTooltip v-if="msg.text" placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 quaternary
                 class="turn__foot-copy"
                 :aria-label="t('studioEditor.agentChat.copyMessage')"

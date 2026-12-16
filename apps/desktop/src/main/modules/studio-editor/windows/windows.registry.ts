@@ -1,31 +1,6 @@
 /** 编辑器多窗口标签编排表（纯逻辑）：支持同项目合页、分页与跨窗口归属查询。 */
 import { randomBytes } from 'node:crypto'
-
-export interface WindowRecord {
-  readonly windowId: string
-  projectId: string | null
-  projectName: string | null
-  tabs: string[]
-  activeTabId: string | null
-}
-
-export interface WindowRegistry {
-  create(project?: { readonly id: string; readonly name: string }): WindowRecord
-  get(windowId: string): WindowRecord | undefined
-  all(): readonly WindowRecord[]
-  findByProject(projectId: string): WindowRecord | undefined
-  windowOfTab(tabId: string): WindowRecord | undefined
-  attachTab(windowId: string, tabId: string, activate?: boolean): WindowRecord | undefined
-  activate(windowId: string, tabId: string | null): WindowRecord | undefined
-  removeTab(windowId: string, tabId: string): WindowRecord | undefined
-  detachTab(windowId: string, tabId: string): { from: WindowRecord; to: WindowRecord } | null
-  mergeTab(options: {
-    readonly fromWindowId: string
-    readonly toWindowId: string
-    readonly tabId: string
-  }): { from: WindowRecord; to: WindowRecord; shouldCloseSource: boolean } | null
-  removeWindow(windowId: string): readonly string[]
-}
+import type { WindowRecord, WindowRegistry } from '../studio-editor.ports'
 
 const nextWindowId = (): string => `ew_${randomBytes(4).toString('hex')}`
 

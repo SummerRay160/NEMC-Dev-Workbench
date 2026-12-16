@@ -1,38 +1,27 @@
-/** studio-editor 用例编排：多窗口合页分页、离线渲染、节点树编辑、独立草稿提案、撤销重做与原子保存。 */
+/** studio-editor 用例编排：多窗口合页分页、JSON UI 与模型/动作/纹理会话路由、显式域守卫与原子保存。 */
 import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type {
-  EditorCheckpointSummary,
-  EditorCloseDecision,
-  EditorDesignAssetsResult,
-  EditorDesignMockup,
-  EditorDesignMockupSummary,
-  EditorDraftPreviewResult,
-  EditorSessionOverview,
-  EditorWindowState,
-  InspectedSourceNode,
-  JsonUiBatchResult,
   JsonUiMutationInput,
-  JsonUiNodePreviewView,
   JsonUiSceneView,
-  JsonUiScreenshotResult,
+  StudioEditorKind,
   StudioFontBundle,
   StudioGlyphSheetAsset,
   StudioTextureAsset
 } from '../../../shared/dto/studio-editor'
 import {
-  readGlyphSheets,
-  readProjectTextures,
-  scanProjectFonts,
-  type UiStarterTemplate
-} from './assets'
+  createModelAnimOps,
+  restoreModelAnimCheckpointOp,
+  stepModelAnimHistoryOp
+} from './anim-ops'
+import { readGlyphSheets, readProjectTextures, scanProjectFonts } from './assets'
 import {
   deleteMockupOp,
   getMockupOp,
   listDesignAssetsOp,
   listMockupsOp,
-  upsertMockupOp,
-  type MockupUpsertInput
+  upsertMockupOp
 } from './mockup'
+import { modelAnimHostSaveHooks } from './model-anim'
 import {
   applyDraftOp,
   batchMutateSessionOp,
@@ -44,6 +33,7 @@ import {
   draftPreviewOp,
   getCachedDevPackPath,
   inspectSourceNodeOp,
+  isSessionDirty,
   listCheckpointsOp,
   listSessionsOp,
   mutateSessionOp,
@@ -63,143 +53,19 @@ import {
   type RenderQuery
 } from './sessions'
 import type { StudioEditorDeps } from './studio-editor.ports'
+import type { StudioEditorService } from './studio-editor.types'
 import {
   confirmCloseWindowOp,
   createWindowOps,
   createWindowRegistry,
+  openInBlockbenchOp,
   projectFileActionOp
 } from './windows'
 
-export interface StudioEditorService {
-  openProject(input: {
-    readonly projectId: string
-    readonly filePath?: string
-  }): Promise<Result<{ readonly windowId: string; readonly tabId: string | null }>>
-  windowState(windowId: string): Promise<Result<EditorWindowState>>
-  openFile(input: {
-    readonly windowId: string
-    readonly projectId: string
-    readonly filePath: string
-    readonly initialSelectedPath?: string
-  }): Promise<Result<{ readonly windowId: string; readonly tabId: string }>>
-  createUiFile(input: {
-    readonly windowId: string
-    readonly projectId: string
-    readonly packRoot: string
-    readonly fileName: string
-    readonly namespace: string
-    readonly template?: UiStarterTemplate
-  }): Promise<Result<{ readonly windowId: string; readonly tabId: string }>>
-  createProjectFile(input: {
-    readonly projectId: string
-    readonly kind: 'json_config' | 'python_script'
-    readonly fileName: string
-  }): Promise<Result<{ readonly filePath: string; readonly relativePath: string }>>
-  activateTab(windowId: string, tabId: string | null): Promise<Result<EditorWindowState>>
-  closeTab(input: {
-    readonly windowId: string
-    readonly tabId: string
-    readonly force?: boolean
-  }): Promise<Result<EditorWindowState>>
-  detachTab(
-    windowId: string,
-    tabId: string
-  ): Promise<Result<{ readonly newWindowId: string; readonly tabId: string }>>
-  mergeTab(input: {
-    readonly fromWindowId: string
-    readonly toWindowId: string
-    readonly tabId: string
-  }): Promise<Result<EditorWindowState>>
-  renderJsonUi(query: RenderQuery): Promise<Result<JsonUiSceneView>>
-  previewJsonUiNode(
-    query: RenderQuery & { readonly nodePath: string }
-  ): Promise<Result<JsonUiNodePreviewView>>
-  mutateJsonUi(
-    input: RenderQuery & {
-      readonly mutation: JsonUiMutationInput
-      readonly targetFile?: string
-      readonly notifyRenderer?: boolean
-    }
-  ): Promise<Result<JsonUiSceneView>>
-  batchMutateJsonUi(
-    input: RenderQuery & {
-      readonly mutations: readonly JsonUiMutationInput[]
-      readonly notifyRenderer?: boolean
-    }
-  ): Promise<Result<JsonUiBatchResult>>
-  screenshotJsonUi(query: RenderQuery): Promise<Result<JsonUiScreenshotResult>>
-  draftPreview(query: RenderQuery): Promise<Result<EditorDraftPreviewResult>>
-  draftApply(
-    input: RenderQuery & { readonly notifyRenderer?: boolean }
-  ): Promise<Result<JsonUiSceneView>>
-  draftDiscard(input: {
-    readonly tabId: string
-    readonly notifyRenderer?: boolean
-  }): Promise<Result<{ readonly tabId: string; readonly discarded: boolean }>>
-  mockupUpsert(input: MockupUpsertInput): Promise<Result<EditorDesignMockup>>
-  mockupList(tabId: string): Promise<Result<readonly EditorDesignMockupSummary[]>>
-  mockupGet(input: {
-    readonly tabId: string
-    readonly mockupId: string
-  }): Promise<Result<EditorDesignMockup>>
-  mockupDelete(input: {
-    readonly tabId: string
-    readonly mockupId: string
-  }): Promise<Result<{ readonly tabId: string; readonly deleted: boolean }>>
-  designAssets(input: {
-    readonly tabId: string
-    readonly query?: string
-    readonly kind?: 'all' | 'textures' | 'controls'
-    readonly limit?: number
-  }): Promise<Result<EditorDesignAssetsResult>>
-  listSessions(): EditorSessionOverview
-  createCheckpoint(input: {
-    readonly tabId: string
-    readonly label?: string
-  }): Promise<Result<EditorCheckpointSummary>>
-  listCheckpoints(tabId: string): Promise<Result<readonly EditorCheckpointSummary[]>>
-  restoreCheckpoint(
-    input: RenderQuery & { readonly checkpointId: string; readonly notifyRenderer?: boolean }
-  ): Promise<Result<JsonUiSceneView>>
-  inspectSourceNode(input: {
-    readonly projectId: string
-    readonly filePath: string
-    readonly nodePath: string
-  }): Promise<Result<InspectedSourceNode>>
-  saveSourceFile(input: {
-    readonly projectId: string
-    readonly filePath: string
-  }): Promise<Result<{ readonly filePath: string; readonly dirty: boolean }>>
-  undo(query: RenderQuery & { readonly notifyRenderer?: boolean }): Promise<Result<JsonUiSceneView>>
-  redo(query: RenderQuery & { readonly notifyRenderer?: boolean }): Promise<Result<JsonUiSceneView>>
-  saveSession(tabId: string): Promise<Result<{ readonly tabId: string; readonly dirty: boolean }>>
-  reloadSession(query: RenderQuery): Promise<Result<JsonUiSceneView>>
-  projectFonts(input: {
-    readonly projectId: string
-    readonly names?: readonly string[]
-  }): Promise<Result<StudioFontBundle>>
-  glyphSheets(input: {
-    readonly projectId: string
-    readonly pages: readonly string[]
-  }): Promise<Result<readonly StudioGlyphSheetAsset[]>>
-  projectTextures(input: {
-    readonly projectId: string
-    readonly textures: readonly string[]
-  }): Promise<Result<readonly StudioTextureAsset[]>>
-  revealFile(input: {
-    readonly projectId: string
-    readonly filePath: string
-  }): Promise<Result<null>>
-  openExternal(input: {
-    readonly projectId: string
-    readonly filePath: string
-  }): Promise<Result<null>>
-  confirmCloseWindow(input: {
-    readonly windowId: string
-    readonly action: EditorCloseDecision
-  }): Promise<Result<null>>
-  sendToWindow(windowId: string, channel: string, payload: unknown): boolean
-  dispose(): void
+export type { StudioEditorService } from './studio-editor.types'
+
+function kindMismatch<T>(): Result<T> {
+  return fail('invalid', '当前编辑器会话类型不支持该操作', { code: 'editor_session_kind_mismatch' })
 }
 
 async function runWithSession<T>(
@@ -207,9 +73,16 @@ async function runWithSession<T>(
   tabId: string,
   fn: (session: EditorSession) => Promise<Result<T>>
 ): Promise<Result<T>> {
-  const session = ctx.sessions.get(tabId)
-  if (!session) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
-  return ctx.sessions.serial(tabId, () => fn(session))
+  if (!ctx.sessions.get(tabId)) {
+    return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
+  }
+  return ctx.sessions.serial(tabId, () => {
+    const current = ctx.sessions.get(tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return fn(current)
+  })
 }
 
 async function readWithSession<T>(
@@ -222,6 +95,26 @@ async function readWithSession<T>(
   return fn(session)
 }
 
+function runWithKind<T>(
+  ctx: EditorRuntimeContext,
+  target: { readonly tabId: string; readonly expectedKind: StudioEditorKind },
+  fn: (session: EditorSession) => Promise<Result<T>>
+): Promise<Result<T>> {
+  return runWithSession(ctx, target.tabId, async (s) =>
+    s.kind === target.expectedKind ? fn(s) : kindMismatch()
+  )
+}
+
+function readWithKind<T>(
+  ctx: EditorRuntimeContext,
+  target: { readonly tabId: string; readonly expectedKind: StudioEditorKind },
+  fn: (session: EditorSession) => Promise<Result<T>> | Result<T>
+): Promise<Result<T>> {
+  return readWithSession(ctx, target.tabId, (s) =>
+    s.kind === target.expectedKind ? fn(s) : kindMismatch()
+  )
+}
+
 async function routeMutateJsonUi(
   ctx: EditorRuntimeContext,
   input: RenderQuery & {
@@ -229,13 +122,20 @@ async function routeMutateJsonUi(
     readonly targetFile?: string
     readonly notifyRenderer?: boolean
   }
-): Promise<Result<JsonUiSceneView>> {
+) {
   const host = ctx.sessions.get(input.tabId)
   if (!host) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
+  if (host.kind !== 'jsonui') return kindMismatch<never>()
   if (input.targetFile && normalizePathKey(input.targetFile) !== host.pathKey) {
     return mutateSourceFileOp(ctx, host, { ...input, targetFile: input.targetFile })
   }
-  return ctx.sessions.serial(host.tabId, () => mutateSessionOp(ctx, host, input))
+  return ctx.sessions.serial(host.tabId, () => {
+    const current = ctx.sessions.get(host.tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return mutateSessionOp(ctx, current, input)
+  })
 }
 
 async function saveSessionAndDetached(
@@ -244,9 +144,16 @@ async function saveSessionAndDetached(
 ): Promise<Result<{ readonly tabId: string; readonly dirty: boolean }>> {
   const session = ctx.sessions.get(tabId)
   if (!session) return fail('invalid', '编辑会话不存在', { code: 'editor_tab_not_found' })
-  const hostRes = await ctx.sessions.serial(tabId, () => saveHostSessionOp(ctx, session))
+  const projectId = session.projectId
+  const hostRes = await ctx.sessions.serial(tabId, () => {
+    const current = ctx.sessions.get(tabId)
+    if (!current) {
+      return Promise.resolve(fail('invalid', '会话已关闭', { code: 'editor_tab_not_found' }))
+    }
+    return saveHostSessionOp(ctx, current, modelAnimHostSaveHooks)
+  })
   if (!isOk(hostRes)) return hostRes
-  const detachedRes = await saveDetachedDirtySources(ctx, session.projectId)
+  const detachedRes = await saveDetachedDirtySources(ctx, projectId)
   if (!isOk(detachedRes)) return detachedRes
   await broadcastAllWindows(ctx)
   return hostRes
@@ -288,7 +195,7 @@ function attachWindowLifecycle(ctx: EditorRuntimeContext): void {
     if (!rec) return 0
     return rec.tabs.filter((id) => {
       const s = ctx.sessions.get(id)
-      return s ? s.currentText !== s.savedText : false
+      return s ? isSessionDirty(s) : false
     }).length
   })
   ctx.deps.windows.onClosed((windowId) => {
@@ -335,59 +242,147 @@ function createProjectAssetOps(ctx: EditorRuntimeContext) {
     revealFile: (input: { readonly projectId: string; readonly filePath: string }) =>
       projectFileActionOp(ctx, input, 'reveal'),
     openExternal: (input: { readonly projectId: string; readonly filePath: string }) =>
-      projectFileActionOp(ctx, input, 'open')
+      projectFileActionOp(ctx, input, 'open'),
+    openInBlockbench: (input: { readonly projectId: string; readonly filePath: string }) =>
+      openInBlockbenchOp(ctx, input)
+  }
+}
+
+function createJsonUiDraftAndMockupOps(ctx: EditorRuntimeContext) {
+  return {
+    draftPreview: (query: RenderQuery) =>
+      readWithKind(ctx, { tabId: query.tabId, expectedKind: 'jsonui' }, (s) =>
+        draftPreviewOp(ctx, s, query)
+      ),
+    draftApply: (input: RenderQuery & { readonly notifyRenderer?: boolean }) =>
+      runWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        applyDraftOp(ctx, s, input)
+      ),
+    draftDiscard: (input: { readonly tabId: string; readonly notifyRenderer?: boolean }) =>
+      runWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        Promise.resolve(discardDraftOp(ctx, s, input.notifyRenderer))
+      ),
+    mockupUpsert: (input: Parameters<typeof upsertMockupOp>[2]) =>
+      runWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        upsertMockupOp(ctx, s, input)
+      ),
+    mockupList: (tabId: string) =>
+      readWithKind(ctx, { tabId, expectedKind: 'jsonui' }, (s) => listMockupsOp(ctx, s)),
+    mockupGet: (input: { readonly tabId: string; readonly mockupId: string }) =>
+      readWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        getMockupOp(ctx, s, input.mockupId)
+      ),
+    mockupDelete: (input: { readonly tabId: string; readonly mockupId: string }) =>
+      runWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, async (s) =>
+        deleteMockupOp(ctx, s, input.mockupId)
+      )
+  }
+}
+
+function createSharedHistoryAndCheckpointOps(ctx: EditorRuntimeContext) {
+  return {
+    restoreCheckpoint: (
+      input: RenderQuery & { readonly checkpointId: string; readonly notifyRenderer?: boolean }
+    ) =>
+      runWithSession(ctx, input.tabId, (s) =>
+        s.kind === 'model_anim'
+          ? restoreModelAnimCheckpointOp(ctx, s, input)
+          : s.kind === 'jsonui'
+            ? Promise.resolve(restoreCheckpointOp(ctx, s, input))
+            : Promise.resolve(kindMismatch<JsonUiSceneView>())
+      ),
+    undo: (query: RenderQuery & { readonly notifyRenderer?: boolean }) =>
+      runWithSession(ctx, query.tabId, (s) =>
+        s.kind === 'model_anim'
+          ? stepModelAnimHistoryOp(ctx, s, { dir: 'undo', notifyRenderer: query.notifyRenderer })
+          : s.kind === 'jsonui'
+            ? Promise.resolve(stepHistoryOp(ctx, s, { query, dir: 'undo' }))
+            : Promise.resolve(kindMismatch<JsonUiSceneView>())
+      ),
+    redo: (query: RenderQuery & { readonly notifyRenderer?: boolean }) =>
+      runWithSession(ctx, query.tabId, (s) =>
+        s.kind === 'model_anim'
+          ? stepModelAnimHistoryOp(ctx, s, { dir: 'redo', notifyRenderer: query.notifyRenderer })
+          : s.kind === 'jsonui'
+            ? Promise.resolve(stepHistoryOp(ctx, s, { query, dir: 'redo' }))
+            : Promise.resolve(kindMismatch<JsonUiSceneView>())
+      )
+  }
+}
+
+function createJsonUiOps(ctx: EditorRuntimeContext) {
+  return {
+    ...createJsonUiDraftAndMockupOps(ctx),
+    ...createSharedHistoryAndCheckpointOps(ctx),
+    renderJsonUi: (query: RenderQuery) =>
+      readWithKind(ctx, { tabId: query.tabId, expectedKind: 'jsonui' }, (s) =>
+        renderSessionView(ctx, s, query)
+      ),
+    previewJsonUiNode: (query: RenderQuery & { readonly nodePath: string }) =>
+      readWithKind(ctx, { tabId: query.tabId, expectedKind: 'jsonui' }, (s) =>
+        previewNodeOp(ctx, s, query)
+      ),
+    mutateJsonUi: (
+      input: RenderQuery & {
+        readonly mutation: JsonUiMutationInput
+        readonly targetFile?: string
+        readonly notifyRenderer?: boolean
+      }
+    ) => routeMutateJsonUi(ctx, input),
+    batchMutateJsonUi: (
+      input: RenderQuery & {
+        readonly mutations: readonly JsonUiMutationInput[]
+        readonly notifyRenderer?: boolean
+      }
+    ) =>
+      runWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        batchMutateSessionOp(ctx, s, input)
+      ),
+    screenshotJsonUi: (query: RenderQuery) =>
+      readWithKind(ctx, { tabId: query.tabId, expectedKind: 'jsonui' }, (s) =>
+        screenshotSessionOp(ctx, s, query)
+      ),
+    designAssets: (input: {
+      readonly tabId: string
+      readonly query?: string
+      readonly kind?: 'all' | 'textures' | 'controls'
+      readonly limit?: number
+    }) =>
+      readWithKind(ctx, { tabId: input.tabId, expectedKind: 'jsonui' }, (s) =>
+        listDesignAssetsOp(ctx, s, input)
+      ),
+    reloadSession: (query: RenderQuery) =>
+      runWithKind(ctx, { tabId: query.tabId, expectedKind: 'jsonui' }, (s) =>
+        reloadSessionOp(ctx, s, query)
+      )
   }
 }
 
 export function createStudioEditorService(deps: StudioEditorDeps): StudioEditorService {
   const ctx = createRuntimeContext(deps)
+  const modelAnimOps = createModelAnimOps(ctx, { runWithKind, readWithKind })
+  const { disposeModelAnimRpc, ...publicModelAnimOps } = modelAnimOps
   return {
     ...createWindowOps(ctx),
     ...createProjectAssetOps(ctx),
-    renderJsonUi: (query) =>
-      readWithSession(ctx, query.tabId, (s) => renderSessionView(ctx, s, query)),
-    previewJsonUiNode: (query) =>
-      readWithSession(ctx, query.tabId, (s) => previewNodeOp(ctx, s, query)),
-    mutateJsonUi: (input) => routeMutateJsonUi(ctx, input),
-    batchMutateJsonUi: (input) =>
-      runWithSession(ctx, input.tabId, (s) => batchMutateSessionOp(ctx, s, input)),
-    screenshotJsonUi: (query) =>
-      readWithSession(ctx, query.tabId, (s) => screenshotSessionOp(ctx, s, query)),
-    draftPreview: (query) =>
-      readWithSession(ctx, query.tabId, (s) => draftPreviewOp(ctx, s, query)),
-    draftApply: (input) => runWithSession(ctx, input.tabId, (s) => applyDraftOp(ctx, s, input)),
-    draftDiscard: (input) =>
-      runWithSession(ctx, input.tabId, (s) => discardDraftOp(ctx, s, input.notifyRenderer)),
-    mockupUpsert: (input) => runWithSession(ctx, input.tabId, (s) => upsertMockupOp(ctx, s, input)),
-    mockupList: (tabId) => readWithSession(ctx, tabId, (s) => listMockupsOp(ctx, s)),
-    mockupGet: (input) =>
-      readWithSession(ctx, input.tabId, (s) => getMockupOp(ctx, s, input.mockupId)),
-    mockupDelete: (input) =>
-      runWithSession(ctx, input.tabId, async (s) => deleteMockupOp(ctx, s, input.mockupId)),
-    designAssets: (input) =>
-      readWithSession(ctx, input.tabId, (s) => listDesignAssetsOp(ctx, s, input)),
+    ...createJsonUiOps(ctx),
+    ...publicModelAnimOps,
     listSessions: () => listSessionsOp(ctx),
     createCheckpoint: (input) =>
       runWithSession(ctx, input.tabId, async (s) => createCheckpointOp(ctx, s, input.label)),
     listCheckpoints: (tabId) => readWithSession(ctx, tabId, (s) => listCheckpointsOp(ctx, s)),
-    restoreCheckpoint: (input) =>
-      runWithSession(ctx, input.tabId, (s) => restoreCheckpointOp(ctx, s, input)),
     inspectSourceNode: (input) => inspectSourceNodeOp(ctx, input),
     saveSourceFile: (input) => saveSourceFileOp(ctx, input),
-    undo: (query) =>
-      runWithSession(ctx, query.tabId, (s) => stepHistoryOp(ctx, s, { query, dir: 'undo' })),
-    redo: (query) =>
-      runWithSession(ctx, query.tabId, (s) => stepHistoryOp(ctx, s, { query, dir: 'redo' })),
     saveSession: (tabId) => saveSessionAndDetached(ctx, tabId),
-    reloadSession: (query) =>
-      runWithSession(ctx, query.tabId, (s) => reloadSessionOp(ctx, s, query)),
     confirmCloseWindow: (input) =>
       confirmCloseWindowOp(ctx, input, (s) => saveSessionAndDetached(ctx, s.tabId)),
     sendToWindow(windowId, channel, payload) {
       if (!ctx.windows.get(windowId)) return false
-      ctx.deps.windows.send(windowId, channel, payload)
-      return true
+      return ctx.deps.windows.send(windowId, channel, payload) !== false
     },
-    dispose: () => disposeRuntime(ctx)
+    dispose() {
+      disposeModelAnimRpc()
+      disposeRuntime(ctx)
+    }
   }
 }

@@ -150,6 +150,7 @@ export default {
     workbench: '工作台',
     projects: '项目',
     studio_ui: '编辑器 · UI 设计',
+    studio_anim: '编辑器 · 模型动画',
     testing: '开发测试',
     platform: '开发者平台',
     data: '数据与收益',
@@ -194,7 +195,15 @@ export default {
     direction: '方向',
     label: '标签',
     mutations: '批量修改',
-    mutation: '修改内容'
+    mutation: '修改内容',
+    target: '目标对象',
+    clipName: '动画片段',
+    timeSec: '时间点（秒）',
+    targetPlatform: '目标平台',
+    confirmSave: '确认写入',
+    mode: '模式',
+    boneName: '骨骼名称',
+    steps: '编辑步骤'
   },
   approval: {
     title: 'Agent 请求执行操作',

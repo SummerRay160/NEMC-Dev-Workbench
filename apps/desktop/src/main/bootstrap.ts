@@ -134,6 +134,7 @@ const createApp = (decideQuit: (action: QuitAction) => Promise<void>) =>
 function createBootstrapEditor(input: {
   readonly entry: RendererEntry
   readonly local: ReturnType<typeof createLocalModules>
+  readonly locale: () => Promise<string>
   readonly onWindowClosed: (windowId: string) => void
   readonly logger: Logger
 }) {
@@ -141,6 +142,7 @@ function createBootstrapEditor(input: {
     entry: input.entry,
     projects: input.local.projects,
     currentDevPackPath: async () => (await input.local.devpacks.current())?.path ?? null,
+    locale: input.locale,
     onWindowClosed: input.onWindowClosed,
     logger: input.logger
   })
@@ -194,6 +196,7 @@ function createBootstrapMcpAndAgent(input: {
     studioEditor: input.studioEditor.service,
     publish: input.publish,
     publishToChat: createChatPublisher(input.studioEditor, input.publish),
+    activeMcpToken: () => mcp.service.activeToken(),
     logger: input.logger
   })
   input.bindEditorClosed((windowId) => {
@@ -280,6 +283,7 @@ function createModules(paths: AppPaths, logger: Logger, ui: BootstrapUi) {
   const studioEditor = createBootstrapEditor({
     entry,
     local,
+    locale,
     onWindowClosed: (windowId) => editorClosed.get()(windowId),
     logger
   })

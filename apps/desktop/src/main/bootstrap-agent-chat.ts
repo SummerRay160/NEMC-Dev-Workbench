@@ -23,12 +23,13 @@ interface AgentChatBootstrapPorts {
   readonly logger: Logger
 }
 
-/** 各编辑域默认直出的 MCP 工具分组；窗口级跨域会话（workspace）默认直出编辑器分组并通过元工具按需发现其余域。 */
+/** 各编辑域默认直出的 MCP 工具分组；未专设作用域的域仅暴露精简核心入口并按需通过元工具发现。 */
 const DOMAIN_MCP_SCOPES: Record<AgentChatDomain, readonly McpToolGroup[]> = {
   jsonui: ['studio_ui'],
-  vfx: ['studio_ui'],
-  map: ['studio_ui'],
-  workspace: ['studio_ui']
+  model_anim: ['studio_anim'],
+  vfx: [],
+  map: [],
+  workspace: []
 }
 
 export function createAgentChat(p: AgentChatBootstrapPorts) {

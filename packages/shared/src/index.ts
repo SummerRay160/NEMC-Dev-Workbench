@@ -26,3 +26,24 @@ export type {
   UploadLayout,
   WorldType
 } from './project-kinds'
+export { crc32, CRC_TABLE } from './crc32'
+export { sha256Hex } from './sha256'
+export {
+  applyEdits,
+  arrayItems,
+  asObject,
+  commentEnd,
+  format,
+  lastBefore,
+  lineIndent,
+  memberValue,
+  parseJsonc,
+  readNumber,
+  readObjects,
+  readString,
+  readVersion,
+  rootStart,
+  skip,
+  stringEnd
+} from './jsonc'
+export type { JsonObject, TextEdit, ValueSpan } from './jsonc'

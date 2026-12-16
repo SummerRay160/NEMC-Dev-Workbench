@@ -260,5 +260,38 @@ export default {
   sanitized_tag: '已剥离设计稿中的脚本、危险标签或事件属性',
   quota_exceeded: '设计稿超出控件数量或内联资源体积上限',
   editor_checkpoint_not_found: '找不到指定的编辑器检查点',
-  editor_source_node_not_found: '未在源文件中定位到对应的控件定义'
+  editor_source_node_not_found: '未在源文件中定位到对应的控件定义',
+  editor_session_kind_mismatch: '当前编辑器会话类型不支持该操作',
+  editor_texture_invalid: '贴图数据或纹理元数据无效',
+  editor_combat_frame_invalid: '战斗帧区间配置无效，请检查标签与起止时间',
+  editor_combat_export_ext_mismatch: '导出目标文件扩展名须为 {ext}',
+  editor_audio_unsupported_format: '不支持的音频格式，仅支持 .ogg、.wav 或 .mp3',
+  editor_audio_too_large: '音频文件大小超过 16 MB 上限',
+  editor_audio_sound_defs_invalid: 'sound_definitions.json 格式损坏或无法解析，未修改原文件',
+  editor_external_model_unsupported: '只支持导入 .geo.json 或 .bbmodel 模型文件',
+  editor_external_model_invalid: '所选外部模型文件格式无效或不包含几何体数据',
+  editor_file_already_exists: '目标文件已存在：{name}',
+  editor_animation_path_invalid: '目标路径不是合法的项目动画文件',
+  editor_target_tab_has_unsaved_changes:
+    '目标文件 {name} 在其他标签页存在未保存修改，请先保存该标签页后再写回',
+  editor_renderer_unavailable: '编辑器渲染窗口不可用或尚未就绪，无法执行视图或物理操作',
+  editor_renderer_rpc_timeout: '编辑器渲染窗口响应超时，请确认 3D 视口仍处于打开状态后重试',
+  studio_anim_no_mounted_clip: '当前模型动画会话尚未挂载动画片段',
+  studio_anim_builtin_readonly: '内置角色几何体（builtin://steve 或 alex）为只读，无法保存几何修改',
+  studio_anim_clip_not_found: '在当前动画文件中未找到指定动画片段：{clipName}',
+  studio_anim_draft_base_changed: '草稿基准内容已发生变化，请重新生成或丢弃当前草稿后再操作',
+  studio_anim_draft_target_mismatch:
+    '草稿绑定的挂载动画路径已切换，禁止应用到不同目标文件，请先丢弃草稿',
+  studio_anim_timeline_step_invalid: '时间轴批量编辑步骤 #{index} 无效：{reason}',
+  studio_anim_validation_failed: '动画校验未通过，共发现 {count} 项错误',
+  studio_anim_pending_draft_unapplied: '当前存在未应用的动画或骨架草稿，请先应用或丢弃后再保存',
+  bedrock_bezier_will_bake_on_save:
+    '剪辑包含 bezier 关键帧，落盘 Bedrock 1.8.0 时将自动重采样为标准 linear 关键帧',
+  bedrock_isolated_catmullrom_linearized:
+    '剪辑包含孤立单帧 catmullrom，落盘 Bedrock 1.8.0 时将自动降级为 linear',
+  invalid_rig_sidecar: '骨架 Sidecar 配置格式无效，未写入文件',
+  anim_missing_rig_bones: '动画片段引用的骨骼在当前模型几何体中不存在',
+  blockbench_missing: '没有找到 Blockbench',
+  blockbench_launch_failed: '无法启动 Blockbench',
+  blockbench_unsupported_file: '当前文件类型不支持在 Blockbench 中打开'
 }

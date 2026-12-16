@@ -12,15 +12,15 @@ import type {
   JsonUiSceneNode
 } from '../../../../../../../shared/dto/studio-editor'
 import MarqueeText from '../../../../../components/base/MarqueeText.vue'
-import type { EditorAgentAttachment } from '../../../agent/session/editor-agent-adapter'
-import JsonUiInspectorBase from './JsonUiInspectorBase.vue'
-import JsonUiInspectorBehavior from './JsonUiInspectorBehavior.vue'
-import JsonUiInspectorContainer from './JsonUiInspectorContainer.vue'
-import JsonUiInspectorCustom from './JsonUiInspectorCustom.vue'
-import JsonUiInspectorImage from './JsonUiInspectorImage.vue'
-import JsonUiInspectorReadOnly from './JsonUiInspectorReadOnly.vue'
-import JsonUiInspectorScreen from './JsonUiInspectorScreen.vue'
-import JsonUiInspectorText from './JsonUiInspectorText.vue'
+import type { EditorAgentAttachment } from '../../../agent/adapter'
+import JsonUiInspectorBase from './sections/JsonUiInspectorBase.vue'
+import JsonUiInspectorBehavior from './sections/JsonUiInspectorBehavior.vue'
+import JsonUiInspectorContainer from './sections/JsonUiInspectorContainer.vue'
+import JsonUiInspectorCustom from './sections/JsonUiInspectorCustom.vue'
+import JsonUiInspectorImage from './sections/JsonUiInspectorImage.vue'
+import JsonUiInspectorReadOnly from './sections/JsonUiInspectorReadOnly.vue'
+import JsonUiInspectorScreen from './sections/JsonUiInspectorScreen.vue'
+import JsonUiInspectorText from './sections/JsonUiInspectorText.vue'
 
 const props = defineProps<{
   readonly node: JsonUiEditableNode | null
@@ -147,7 +147,7 @@ function sendDiagToAgent(diag: JsonUiDiagnostic, idx: number): void {
               :class="`diag--${diag.severity}`"
             >
               <span class="diag__text">{{ diag.message }}</span>
-              <NButton size="tiny" secondary @click="sendDiagToAgent(diag, idx)">
+              <NButton size="small" secondary @click="sendDiagToAgent(diag, idx)">
                 {{ t('studioEditor.agentChat.sendToAgent') }}
               </NButton>
             </div>

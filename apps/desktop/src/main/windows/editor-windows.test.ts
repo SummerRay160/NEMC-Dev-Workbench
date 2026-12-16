@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-class FakeWebContents {
+class FakeWebContents extends EventEmitter {
   destroyed = false
   readonly sent: Array<{ channel: string; payload: unknown }> = []
   isDestroyed(): boolean {
@@ -149,5 +149,86 @@ describe('createEditorWindows', () => {
 
     pool.close('win_dirty', true)
     expect(win?.isDestroyed()).toBe(true)
+  })
+
+  it('send 返回精确投递布尔值，并在 did-start-loading / render-process-gone 时触发 onUnavailable', () => {
+    const pool = createEditorWindows(testEntry)
+    const unavailable = vi.fn()
+    pool.onUnavailable?.(unavailable)
+
+    expect(pool.send('missing_win', 'test:ch', {})).toBe(false)
+
+    pool.open('win_u')
+    const win = windows[0]
+    expect(pool.send('win_u', 'test:ch', { ok: true })).toBe(true)
+
+    win?.webContents.emit('did-start-loading')
+    win?.webContents.emit('render-process-gone')
+    expect(unavailable).toHaveBeenCalledTimes(2)
+    expect(unavailable).toHaveBeenCalledWith('win_u')
+
+    pool.close('win_u', true)
+    expect(pool.send('win_u', 'test:ch', {})).toBe(false)
+  })
+
+  it('RPC 请求通道必须等待 did-finish-load 与渲染器监听器就绪后才允许发送', () => {
+    const pool = createEditorWindows(testEntry)
+    pool.open('win_rpc')
+    const win = windows[0]
+
+    expect(pool.isRpcReady?.('win_rpc')).toBe(false)
+    expect(pool.send('win_rpc', 'studio-editor:renderer-rpc-request', { id: 1 })).toBe(false)
+
+    // 仅触发 did-finish-load 但未登记渲染器监听时仍拒绝 RPC
+    win?.webContents.emit('did-finish-load')
+    expect(pool.isRpcReady?.('win_rpc')).toBe(false)
+    expect(pool.send('win_rpc', 'studio-editor:renderer-rpc-request', { id: 2 })).toBe(false)
+
+    // 两者均就绪后放行 RPC
+    pool.markRpcReady?.('win_rpc')
+    expect(pool.isRpcReady?.('win_rpc')).toBe(true)
+    expect(pool.send('win_rpc', 'studio-editor:renderer-rpc-request', { id: 3 })).toBe(true)
+    expect(win?.webContents.sent).toEqual([
+      { channel: 'studio-editor:renderer-rpc-request', payload: { id: 3 } }
+    ])
+
+    // 重载或进程崩溃时清除就绪标记
+    win?.webContents.emit('did-start-loading')
+    expect(pool.isRpcReady?.('win_rpc')).toBe(false)
+    expect(pool.send('win_rpc', 'studio-editor:renderer-rpc-request', { id: 4 })).toBe(false)
+
+    win?.webContents.emit('did-finish-load')
+    pool.markRpcReady?.('win_rpc')
+    expect(pool.isRpcReady?.('win_rpc')).toBe(true)
+    win?.webContents.emit('render-process-gone')
+    expect(pool.isRpcReady?.('win_rpc')).toBe(false)
+  })
+
+  it('同文档路由导航（hash/replaceState）保留 RPC 就绪状态且不触发 onUnavailable，跨文档导航仍清空就绪', () => {
+    const pool = createEditorWindows(testEntry)
+    const unavailable = vi.fn()
+    pool.onUnavailable?.(unavailable)
+
+    pool.open('win_spa')
+    const win = windows[0]
+    win?.webContents.emit('did-finish-load')
+    pool.markRpcReady?.('win_spa')
+    expect(pool.isRpcReady?.('win_spa')).toBe(true)
+
+    win?.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+    win?.webContents.emit('did-start-loading')
+    win?.webContents.emit('did-navigate-in-page', {}, 'app://renderer/#/editor?tab=1', true)
+    win?.webContents.emit('did-stop-loading')
+
+    expect(unavailable).not.toHaveBeenCalled()
+    expect(pool.isRpcReady?.('win_spa')).toBe(true)
+    expect(pool.send('win_spa', 'studio-editor:renderer-rpc-request', { id: 10 })).toBe(true)
+
+    // 真实跨文档导航必须清除就绪标记并通知 onUnavailable
+    win?.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    win?.webContents.emit('did-start-loading')
+    expect(unavailable).toHaveBeenCalledTimes(1)
+    expect(unavailable).toHaveBeenCalledWith('win_spa')
+    expect(pool.isRpcReady?.('win_spa')).toBe(false)
   })
 })

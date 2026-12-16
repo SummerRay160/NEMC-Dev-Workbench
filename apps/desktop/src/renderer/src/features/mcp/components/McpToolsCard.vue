@@ -25,8 +25,10 @@ const { t } = useI18n()
 const mcp = useMcpTools()
 const showConfirm = ref(false)
 const searchQuery = ref('')
-/** 收起的分组；默认展开编辑器 UI 设计分组，其余收起以保持紧凑。 */
-const collapsed = reactive(new Set<McpToolGroup>(MCP_TOOL_GROUPS.filter((g) => g !== 'studio_ui')))
+/** 收起的分组；默认展开编辑器设计分组，其余收起以保持紧凑。 */
+const collapsed = reactive(
+  new Set<McpToolGroup>(MCP_TOOL_GROUPS.filter((g) => g !== 'studio_ui' && g !== 'studio_anim'))
+)
 
 const RISK_TONES: Record<McpRisk, 'default' | 'info' | 'warning' | 'error'> = {
   read: 'default',

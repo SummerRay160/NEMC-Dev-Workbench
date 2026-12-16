@@ -1,0 +1,29 @@
+{
+  "name": "@workbench/mc-model-anim-engine",
+  "version": "0.2.2-beta",
+  "private": true,
+  "license": "MIT",
+  "description": "跨版本纯 TypeScript Minecraft 模型与动作核心引擎",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ir": "./src/ir/index.ts",
+    "./math": "./src/math/index.ts",
+    "./codec": "./src/codec/index.ts",
+    "./animation": "./src/animation/index.ts",
+    "./rig": "./src/rig/index.ts",
+    "./ik": "./src/ik/index.ts",
+    "./molang": "./src/molang/index.ts",
+    "./physics": "./src/physics/index.ts",
+    "./profile": "./src/profile/index.ts",
+    "./render-data": "./src/render-data/index.ts",
+    "./unbake": "./src/unbake/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests --execArgv=--expose-gc"
+  },
+  "dependencies": {
+    "@workbench/shared": "workspace:*"
+  }
+}

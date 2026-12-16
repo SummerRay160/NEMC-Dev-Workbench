@@ -1,8 +1,14 @@
 /** studio-editor 窗口、文件创建、系统壳文件动作与标签合页分页用例。 */
 import { resolve } from 'node:path'
 import { fail, isOk, ok, type Result } from '@workbench/shared'
-import type { EditorCloseDecision, EditorWindowState } from '../../../../shared/dto/studio-editor'
+import type {
+  EditorCloseDecision,
+  EditorWindowState,
+  ProjectAssetSemanticKind
+} from '../../../../shared/dto/studio-editor'
+import { isFile } from '../../../infra/fs-probe'
 import {
+  classifyPackAsset,
   createStarterProjectFile,
   createStarterUiFile,
   isBlockedExternalFile,
@@ -13,8 +19,11 @@ import {
 import {
   broadcastAllWindows,
   buildWindowState,
+  cancelRendererRpcForTab,
   cleanupOrphanSessions,
   ensureProjectWatch,
+  getCachedDevPackPath,
+  isSessionDirty,
   openSessionForFile,
   type EditorRuntimeContext,
   type EditorSession
@@ -30,6 +39,7 @@ async function openProjectOp(
   const win =
     ctx.windows.findByProject(proj.id) ?? ctx.windows.create({ id: proj.id, name: proj.name })
   ensureProjectWatch(ctx, proj.id, proj.dir)
+  void getCachedDevPackPath(ctx)
   if (input.filePath) {
     return openSessionForFile(ctx, {
       windowId: win.windowId,
@@ -114,9 +124,11 @@ async function closeTabOp(
   const rec = ctx.windows.get(input.windowId)
   if (!rec) return fail('invalid', '编辑窗口不存在', { code: 'editor_window_not_found' })
   const session = ctx.sessions.get(input.tabId)
-  if (!input.force && session && session.currentText !== session.savedText) {
+  if (!input.force && session && isSessionDirty(session)) {
     return fail('invalid', '当前标签页有未保存的修改', { code: 'editor_tab_dirty' })
   }
+  ctx.deps.rendererRpc?.cancelTab?.(input.tabId)
+  cancelRendererRpcForTab(ctx.deps.windows, input.tabId)
   ctx.windows.removeTab(input.windowId, input.tabId)
   cleanupOrphanSessions(ctx, [input.tabId])
   const state = await buildWindowState(ctx, rec)
@@ -130,6 +142,7 @@ async function windowStateOp(
 ): Promise<Result<EditorWindowState>> {
   const rec = ctx.windows.get(windowId)
   if (!rec) return fail('invalid', '编辑窗口不存在', { code: 'editor_window_not_found' })
+  ctx.deps.windows.markRpcReady?.(windowId)
   return ok(await buildWindowState(ctx, rec))
 }
 
@@ -191,6 +204,46 @@ export async function projectFileActionOp(
   return ok(null)
 }
 
+const BLOCKBENCH_ALLOWED_ASSET_KINDS = new Set<ProjectAssetSemanticKind>([
+  'model',
+  'animation',
+  'animation_controller',
+  'entity',
+  'attachable',
+  'bbmodel',
+  'texture'
+])
+
+export async function openInBlockbenchOp(
+  ctx: EditorRuntimeContext,
+  input: { readonly projectId: string; readonly filePath: string }
+): Promise<Result<null>> {
+  const projRes = await ctx.deps.projectOf(input.projectId)
+  if (!isOk(projRes)) return projRes
+  const absFile = resolve(input.filePath)
+  if (!(await isRealPathInsideDir(projRes.value.dir, absFile))) {
+    return fail('invalid', '目标文件不在当前项目目录内', { code: 'editor_file_outside_project' })
+  }
+  if (!(await isFile(absFile))) {
+    return fail('invalid', '目标路径不是有效文件', { code: 'editor_file_unreadable' })
+  }
+  if (isBlockedExternalFile(absFile)) {
+    return fail('invalid', '安全策略禁止直接打开可执行程序或脚本文件', {
+      code: 'editor_file_outside_project'
+    })
+  }
+  const { assetKind } = classifyPackAsset(projRes.value, absFile)
+  if (!BLOCKBENCH_ALLOWED_ASSET_KINDS.has(assetKind)) {
+    return fail('invalid', '当前文件类型不支持在 Blockbench 中打开', {
+      code: 'blockbench_unsupported_file'
+    })
+  }
+  if (!ctx.deps.openInBlockbench) {
+    return fail('invalid', '没有找到 Blockbench', { code: 'blockbench_missing' })
+  }
+  return ctx.deps.openInBlockbench(absFile)
+}
+
 export async function confirmCloseWindowOp(
   ctx: EditorRuntimeContext,
   input: { readonly windowId: string; readonly action: EditorCloseDecision },
@@ -204,7 +257,7 @@ export async function confirmCloseWindowOp(
   }
   for (const tabId of rec.tabs) {
     const session = ctx.sessions.get(tabId)
-    if (!session || session.currentText === session.savedText) continue
+    if (!session || !isSessionDirty(session)) continue
     const saved = await saveTab(session)
     if (!isOk(saved)) return saved
   }

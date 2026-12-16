@@ -5,6 +5,7 @@ export const MCP_TOOL_GROUPS = [
   'workbench',
   'projects',
   'studio_ui',
+  'studio_anim',
   'testing',
   'platform',
   'data',

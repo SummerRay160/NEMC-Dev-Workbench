@@ -14,19 +14,18 @@ import {
 } from './components'
 import { AgentCanvasDiffModal, AgentMockupViewerModal, useMockupViewer } from './modals'
 import {
-  agentChatApi,
   parseAgentDropAttachment,
   resolveAgentDragKind,
-  useAgentChat,
-  type ChatTurnMessage,
   type EditorAgentAdapter,
   type EditorAgentAttachment
-} from './session'
+} from './adapter'
+import { agentChatApi, useAgentChat, type ChatTurnMessage } from './session'
 
 const props = defineProps<{
   readonly chatId: string
   readonly adapter: EditorAgentAdapter
   readonly width?: number
+  readonly active?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -35,7 +34,8 @@ const message = useMessage()
 const { run } = useRequest()
 const chat = useAgentChat(
   () => props.chatId,
-  () => props.adapter
+  () => props.adapter,
+  () => props.active ?? true
 )
 const draft = ref('')
 const composerRef = ref<InstanceType<typeof AgentChatComposer> | null>(null)
@@ -212,7 +212,7 @@ watch(
         <div class="tip-row">
           <span>{{ t('studioEditor.agentChat.mcpStoppedHint') }}</span>
           <NButton
-            size="tiny"
+            size="small"
             type="warning"
             secondary
             :loading="chat.enablingMcp.value"
@@ -228,7 +228,7 @@ watch(
       <NAlert type="info" :bordered="false" :show-icon="false">
         <div class="tip-row">
           <span>{{ t('studioEditor.agentChat.noAvailableCliHint') }}</span>
-          <NButton size="tiny" quaternary @click="chat.loadClis">
+          <NButton size="small" quaternary @click="chat.loadClis">
             {{ t('studioEditor.agentChat.refreshCli') }}
           </NButton>
         </div>
@@ -245,7 +245,7 @@ watch(
       <div v-if="chat.messages.value.length === 0" class="agent-panel__empty">
         <Bot :size="26" class="agent-panel__empty-icon" />
         <p class="agent-panel__empty-title">{{ t('studioEditor.agentChat.emptyTitle') }}</p>
-        <p class="agent-panel__empty-desc">{{ t('studioEditor.agentChat.emptyDesc') }}</p>
+        <p class="agent-panel__empty-desc">{{ chat.emptyDesc.value }}</p>
       </div>
 
       <AgentChatTurnCard
@@ -281,6 +281,7 @@ watch(
       v-model:draft="draft"
       v-model:include-context="chat.includeContext.value"
       :adapter="adapter"
+      :placeholder="chat.composerPlaceholder.value"
       :attachments="chat.attachments.value"
       :is-connecting="chat.isConnecting.value"
       :is-streaming="chat.isStreaming.value"

@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, Box, Camera, Crop, Crosshair, FileCode2, Plus } from 'lucide-vue-next'
 import { NButton, NInput, NPopover, NTab, NTabs } from 'naive-ui'
-import type { EditorAgentAdapter, EditorAgentAttachment } from '../session/editor-agent-adapter'
+import type { EditorAgentAdapter, EditorAgentAttachment } from '../adapter'
 
 const props = defineProps<{
   readonly adapter: EditorAgentAdapter
@@ -90,7 +90,7 @@ function handleAttachSelected(): void {
     style="padding: 0"
   >
     <template #trigger>
-      <NButton size="tiny" quaternary :disabled="disabled">
+      <NButton size="small" quaternary :disabled="disabled">
         <template #icon><Plus :size="13" /></template>
         {{ t('studioEditor.agentChat.mention') }}
       </NButton>
@@ -128,7 +128,7 @@ function handleAttachSelected(): void {
       <div class="mention-menu__search">
         <NInput
           v-model:value="query"
-          size="tiny"
+          size="small"
           clearable
           :placeholder="t('studioEditor.agentChat.mentionSearch')"
         />

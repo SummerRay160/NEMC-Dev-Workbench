@@ -1,68 +1,26 @@
-/** 项目 UI 资产扫描、符号链接安全路径校验、新建 JSON UI 模板与通用工程文件。 */
-import { access, mkdir, readdir, readFile, realpath } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+/** 项目 UI 资产扫描、包对象语义分类、新建 JSON UI 模板与通用工程文件。 */
+import { access, mkdir, readdir, readFile } from 'node:fs/promises'
+import { basename, dirname, extname, join, relative } from 'node:path'
 import { parseJsonc } from '@etrnex-studio/jsonui-engine'
 import { fail, ok, type Result } from '@workbench/shared'
 import { collectTree, PACKAGE_LIMITS } from '@workbench/workspace-core'
 import { writeAtomically } from '../../../infra/json-store'
 import type {
+  EditorSubmode,
   ProjectAssetCategory,
   ProjectAssetEntry,
-  ProjectUiAsset
+  ProjectAssetPackKind,
+  ProjectAssetSemanticKind,
+  ProjectUiAsset,
+  StudioEditorKind
 } from '../../../../shared/dto/studio-editor'
 import type { ProjectEditorTarget } from '../studio-editor.ports'
+import { isInsideDir } from './assets.paths'
 
 const IGNORED_FILES = new Set(['_ui_defs.json', '_global_variables.json'])
 const TEXTURE_EXTS = new Set(['.png', '.tga', '.jpg', '.jpeg'])
 const FONT_EXTS = new Set(['.ttf', '.otf'])
 const SCRIPT_EXTS = new Set(['.py', '.js', '.ts'])
-
-const BLOCKED_EXTERNAL_EXTS = new Set([
-  '.exe',
-  '.bat',
-  '.cmd',
-  '.ps1',
-  '.vbs',
-  '.js',
-  '.mjs',
-  '.cjs',
-  '.lnk',
-  '.scr',
-  '.msi',
-  '.com',
-  '.pif',
-  '.hta'
-])
-
-function normalizeForCompare(target: string): string {
-  const abs = resolve(target)
-  return process.platform === 'win32' ? abs.toLowerCase() : abs
-}
-
-function isInsideDir(dir: string, file: string, allowSame = false): boolean {
-  const rel = relative(normalizeForCompare(dir), normalizeForCompare(file))
-  if (rel === '') return allowSame
-  return !rel.startsWith('..') && !isAbsolute(rel)
-}
-
-/** 解析符号链接/目录联接后校验目标路径是否仍位于根目录内。 */
-export async function isRealPathInsideDir(
-  dir: string,
-  file: string,
-  allowSame = false
-): Promise<boolean> {
-  try {
-    const [realDir, realFile] = await Promise.all([realpath(dir), realpath(file)])
-    return isInsideDir(realDir, realFile, allowSame)
-  } catch {
-    // 路径不存在或无法解析真实路径时默认拒绝
-    return false
-  }
-}
-
-export function isBlockedExternalFile(filePath: string): boolean {
-  return BLOCKED_EXTERNAL_EXTS.has(extname(resolve(filePath)).toLowerCase())
-}
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -91,35 +49,124 @@ async function walkUiJson(uiDir: string, out: string[]): Promise<void> {
   }
 }
 
-function uiRootsOf(project: ProjectEditorTarget): string[] {
-  const roots = project.packs.filter((p) => p.kind === 'resource').map((p) => join(p.path, 'ui'))
-  return roots.length > 0 ? roots : [join(project.dir, 'ui')]
+export interface PackAssetClassification {
+  readonly packKind: ProjectAssetPackKind
+  readonly packRoot: string
+  readonly packName: string
+  readonly category: ProjectAssetCategory
+  readonly assetKind: ProjectAssetSemanticKind
+  readonly openableInStudio: boolean
+  readonly editorKind: StudioEditorKind | null
+  readonly editorSubmode?: EditorSubmode
 }
 
-function isUiJsonFile(filePath: string, uiRoots: readonly string[]): boolean {
-  const lower = filePath.toLowerCase()
-  if (extname(lower) !== '.json' || IGNORED_FILES.has(basename(lower))) return false
-  return uiRoots.some((root) => isInsideDir(root, filePath))
+function resolvePackContext(project: ProjectEditorTarget, filePath: string) {
+  const matched = project.packs.find((p) => isInsideDir(p.path, filePath))
+  if (!matched)
+    return { packKind: 'project' as const, packRoot: project.dir, packName: project.name }
+  const packKind: ProjectAssetPackKind =
+    matched.kind === 'behavior' || matched.kind === 'resource' ? matched.kind : 'project'
+  return { packKind, packRoot: matched.path, packName: matched.name }
 }
 
-function classifyAsset(
-  relPath: string,
-  filePath: string,
-  uiRoots: readonly string[]
-): ProjectAssetCategory {
-  const lower = relPath.toLowerCase()
-  const ext = extname(lower)
-  if (isUiJsonFile(filePath, uiRoots)) return 'ui'
+function isTextureMetaPath(relInPack: string, base: string, ext: string): boolean {
+  if (relInPack.endsWith('.png.mcmeta') || relInPack.endsWith('.texture_set.json')) return true
+  if (base === 'flipbook_textures.json') return true
+  return relInPack.startsWith('textures/') && relInPack.includes('/ui/') && ext === '.json'
+}
+
+const hasPackSegment = (rel: string, seg: string, ext: string): boolean =>
+  rel.startsWith(`${seg}/`) || rel.includes(`/${seg}/`) || rel.endsWith(ext)
+
+function classifyJsonSemanticKind(
+  relInPack: string,
+  base: string,
+  packKind: ProjectAssetPackKind
+): ProjectAssetSemanticKind {
+  if (packKind !== 'behavior' && relInPack.startsWith('ui/') && !IGNORED_FILES.has(base))
+    return 'ui'
+  if (isTextureMetaPath(relInPack, base, '.json')) return 'texture_meta'
+  if (hasPackSegment(relInPack, 'models', '.geo.json')) return 'model'
+  if (hasPackSegment(relInPack, 'animations', '.animation.json')) return 'animation'
+  if (hasPackSegment(relInPack, 'animation_controllers', '.animation_controllers.json')) {
+    return 'animation_controller'
+  }
+  const isEntity =
+    relInPack.startsWith('entity/') ||
+    relInPack.startsWith('entities/') ||
+    relInPack.endsWith('.entity.json')
+  if (isEntity) return 'entity'
+  return relInPack.startsWith('attachables/') ? 'attachable' : 'json'
+}
+
+function classifySemanticKind(
+  relInPack: string,
+  packKind: ProjectAssetPackKind
+): ProjectAssetSemanticKind {
+  const ext = extname(relInPack)
+  const base = basename(relInPack)
+  if (ext === '.bbmodel') return 'bbmodel'
   if (TEXTURE_EXTS.has(ext)) return 'texture'
-  if (FONT_EXTS.has(ext) || lower.includes('/font/')) return 'font'
-  if (SCRIPT_EXTS.has(ext)) return 'script'
-  return ext === '.json' ? 'json' : 'other'
+  if (relInPack.endsWith('.png.mcmeta')) return 'texture_meta'
+  if (ext === '.json') return classifyJsonSemanticKind(relInPack, base, packKind)
+  if (FONT_EXTS.has(ext) || relInPack.includes('/font/') || relInPack.startsWith('font/')) {
+    return 'font'
+  }
+  return SCRIPT_EXTS.has(ext) ? 'script' : 'other'
+}
+
+function toLegacyCategory(
+  ext: string,
+  relInPack: string,
+  assetKind: ProjectAssetSemanticKind
+): ProjectAssetCategory {
+  if (assetKind === 'ui') return 'ui'
+  if (assetKind === 'texture') return 'texture'
+  if (assetKind === 'font') return 'font'
+  if (assetKind === 'script') return 'script'
+  if (ext === '.json' || relInPack.endsWith('.bbmodel')) return 'json'
+  return 'other'
+}
+
+const EDITOR_TARGETS: Readonly<
+  Partial<
+    Record<
+      ProjectAssetSemanticKind,
+      { readonly editorKind: StudioEditorKind; readonly editorSubmode?: EditorSubmode }
+    >
+  >
+> = {
+  ui: { editorKind: 'jsonui' },
+  texture: { editorKind: 'model_anim', editorSubmode: 'texture_inspector' },
+  texture_meta: { editorKind: 'model_anim', editorSubmode: 'texture_inspector' },
+  animation: { editorKind: 'model_anim', editorSubmode: 'animation' },
+  animation_controller: { editorKind: 'model_anim', editorSubmode: 'animation' },
+  model: { editorKind: 'model_anim', editorSubmode: 'model' },
+  entity: { editorKind: 'model_anim', editorSubmode: 'model' },
+  attachable: { editorKind: 'model_anim', editorSubmode: 'model' },
+  bbmodel: { editorKind: 'model_anim', editorSubmode: 'model' }
+}
+
+function resolveEditorTarget(assetKind: ProjectAssetSemanticKind) {
+  const hit = EDITOR_TARGETS[assetKind]
+  return hit ? { openableInStudio: true, ...hit } : { openableInStudio: false, editorKind: null }
+}
+
+/** 依据所属包上下文、目录前缀与文件特征判定统一包对象语义与工作台打开路由。 */
+export function classifyPackAsset(
+  project: ProjectEditorTarget,
+  filePath: string
+): PackAssetClassification {
+  const { packKind, packRoot, packName } = resolvePackContext(project, filePath)
+  const relInPack = relative(packRoot, filePath).replaceAll('\\', '/').toLowerCase()
+  const assetKind = classifySemanticKind(relInPack, packKind)
+  const category = toLegacyCategory(extname(relInPack), relInPack, assetKind)
+  return { packKind, packRoot, packName, category, assetKind, ...resolveEditorTarget(assetKind) }
 }
 
 /** 复用 workspace-core 打包收集规则列出项目内的全部工程文件（自动跳过 .git/.mcwb 等）。 */
 export async function scanProjectFiles(project: ProjectEditorTarget): Promise<ProjectAssetEntry[]> {
   try {
-    const uiRoots = uiRootsOf(project)
     const entries = await collectTree(project.dir, '', {
       maxEntries: PACKAGE_LIMITS.maxEntries,
       maxBytes: PACKAGE_LIMITS.maxBytes
@@ -128,12 +175,18 @@ export async function scanProjectFiles(project: ProjectEditorTarget): Promise<Pr
       .filter((e) => !e.path.endsWith('/'))
       .map((e) => {
         const dir = dirname(e.path)
+        const cls = classifyPackAsset(project, e.source)
         return {
           filePath: e.source,
           relativePath: e.path,
           dir: dir === '.' ? '' : dir,
           name: basename(e.path),
-          category: classifyAsset(e.path, e.source, uiRoots)
+          category: cls.category,
+          packKind: cls.packKind,
+          packRoot: cls.packRoot,
+          packName: cls.packName,
+          assetKind: cls.assetKind,
+          openableInStudio: cls.openableInStudio
         }
       })
   } catch {
@@ -170,10 +223,8 @@ export function defaultResourcePackRoot(project: ProjectEditorTarget): string {
   return project.packs.find((p) => p.kind === 'resource')?.path ?? project.dir
 }
 
-export function resolvePackRootForFile(project: ProjectEditorTarget, filePath: string): string {
-  const matched = project.packs.find((p) => isInsideDir(p.path, filePath))
-  return matched ? matched.path : project.dir
-}
+export const resolvePackRootForFile = (project: ProjectEditorTarget, filePath: string): string =>
+  resolvePackContext(project, filePath).packRoot
 
 export type UiStarterTemplate = 'panel' | 'base_screen' | 'dialog'
 
@@ -193,7 +244,7 @@ function makeTitleLabel(
   }
 }
 
-function buildStarterUiDocument(ns: string, template: UiStarterTemplate): Record<string, unknown> {
+function resolveJsonUiStarter(ns: string, template: UiStarterTemplate): Record<string, unknown> {
   if (template === 'base_screen') {
     return {
       namespace: ns,
@@ -221,13 +272,7 @@ function buildStarterUiDocument(ns: string, template: UiStarterTemplate): Record
       : [{ title: makeTitleLabel(ns, { color: [1, 1, 1], offsetY: 10 }) }]
   return {
     namespace: ns,
-    main: {
-      type: 'panel',
-      size: [220, 140],
-      anchor_from: 'center',
-      anchor_to: 'center',
-      controls
-    }
+    main: { type: 'panel', size: [220, 140], anchor_from: 'center', anchor_to: 'center', controls }
   }
 }
 
@@ -249,7 +294,7 @@ export async function createStarterUiFile(options: {
       code: 'editor_file_unreadable'
     })
   }
-  const starter = buildStarterUiDocument(ns, options.template ?? 'panel')
+  const starter = resolveJsonUiStarter(ns, options.template ?? 'panel')
   options.markSelfWrite?.(target)
   await writeAtomically(target, `${JSON.stringify(starter, null, 2)}\n`)
   await registerUiDef(uiDir, `ui/${cleanName}.json`, options.markSelfWrite)

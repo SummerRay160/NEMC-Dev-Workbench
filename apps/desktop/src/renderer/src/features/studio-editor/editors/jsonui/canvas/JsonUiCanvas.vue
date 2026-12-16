@@ -7,18 +7,18 @@ import type {
   JsonUiSceneNode,
   JsonUiSceneView
 } from '../../../../../../../shared/dto/studio-editor'
-import type { EditorAgentAttachment } from '../../../agent/session'
+import type { EditorAgentAttachment } from '../../../agent/adapter'
 import { clearLabelBitmapCache, type FontProvider, type TextureProvider } from '../rendering'
 import { captureCanvasFull, useCanvasMarqueeCapture } from './canvas-capture'
-import { computeAnchorLine } from './canvas-geometry'
-import { paintSceneToCanvas, releaseCanvasPaintCache } from './canvas-paint'
+import { computeAnchorLine } from './math/canvas-geometry'
+import { paintSceneToCanvas, releaseCanvasPaintCache } from './math/canvas-paint'
 import JsonUiCanvasCaptureOverlay from './JsonUiCanvasCaptureOverlay.vue'
 import JsonUiCanvasLayerMenu from './JsonUiCanvasLayerMenu.vue'
 import JsonUiCanvasSelection from './JsonUiCanvasSelection.vue'
 import JsonUiPhoneBezel from './JsonUiPhoneBezel.vue'
 import { useCanvasInteractions } from './use-canvas-interactions'
 import { useStageFitZoom } from './use-stage-fit-zoom'
-import type { ComputedUiViewport } from './viewport-presets'
+import type { ComputedUiViewport } from './math/viewport-presets'
 
 const props = defineProps<{
   readonly scene: JsonUiSceneView | null

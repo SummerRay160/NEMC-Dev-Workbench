@@ -1,4 +1,4 @@
-/** 项目资源抽屉的目录树构建与纹理路径提取辅助。 */
+/** 项目资源抽屉的目录树构建、包对象语义分类映射与纹理路径提取辅助。 */
 import {
   computed,
   onBeforeUnmount,
@@ -9,28 +9,96 @@ import {
   type ComputedRef,
   type Ref
 } from 'vue'
-import { Braces, FileCode2, FileImage, FileJson, FileText, Type } from 'lucide-vue-next'
+import {
+  Box,
+  Boxes,
+  Braces,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FileText,
+  Film,
+  GitBranch,
+  Package,
+  SlidersHorizontal,
+  Sparkles,
+  Type
+} from 'lucide-vue-next'
 import type {
   ProjectAssetCategory,
-  ProjectAssetEntry
+  ProjectAssetEntry,
+  ProjectAssetSemanticKind
 } from '../../../../../shared/dto/studio-editor'
 
-export const CATEGORY_ICONS: Readonly<Record<ProjectAssetCategory, Component>> = {
+export type AssetBrowseMode = 'type' | 'dir'
+export type AssetFilterCat = 'all' | 'model_anim' | ProjectAssetCategory
+
+export const ASSET_KIND_ICONS: Readonly<Record<ProjectAssetSemanticKind, Component>> = {
   ui: FileJson,
+  model: Box,
+  animation: Film,
+  animation_controller: GitBranch,
+  entity: Sparkles,
+  attachable: Package,
+  bbmodel: Boxes,
   texture: FileImage,
+  texture_meta: SlidersHorizontal,
   font: Type,
   script: FileCode2,
   json: Braces,
   other: FileText
 }
 
-export const CATEGORY_ICON_COLOR: Readonly<Record<ProjectAssetCategory, string>> = {
+export const ASSET_KIND_COLOR: Readonly<Record<ProjectAssetSemanticKind, string>> = {
   ui: 'var(--nw-primary)',
+  model: 'var(--nw-cyan)',
+  animation: 'var(--nw-purple)',
+  animation_controller: 'var(--nw-purple)',
+  entity: 'var(--nw-info)',
+  attachable: 'var(--nw-info)',
+  bbmodel: 'var(--nw-cyan)',
   texture: 'var(--nw-cyan)',
+  texture_meta: 'var(--nw-gold)',
   font: 'var(--nw-purple)',
   script: 'var(--nw-info)',
   json: 'var(--nw-gold)',
   other: 'var(--nw-text-3)'
+}
+
+const MODEL_ANIM_KINDS: ReadonlySet<ProjectAssetSemanticKind> = new Set([
+  'model',
+  'animation',
+  'animation_controller',
+  'entity',
+  'attachable',
+  'bbmodel'
+])
+
+export function resolveDrawerBucket(file: ProjectAssetEntry): Exclude<AssetFilterCat, 'all'> {
+  if (file.assetKind === 'ui') return 'ui'
+  if (MODEL_ANIM_KINDS.has(file.assetKind)) return 'model_anim'
+  if (file.assetKind === 'texture' || file.assetKind === 'texture_meta') return 'texture'
+  return file.category
+}
+
+export function matchesCategoryFilter(file: ProjectAssetEntry, filter: AssetFilterCat): boolean {
+  if (filter === 'all') return true
+  return resolveDrawerBucket(file) === filter
+}
+
+export function openHintKeyForAsset(file: ProjectAssetEntry): string | null {
+  if (!file.openableInStudio) return null
+  if (file.assetKind === 'ui') return 'studioEditor.drawer.openUiHint'
+  if (file.assetKind === 'texture' || file.assetKind === 'texture_meta') {
+    return 'studioEditor.drawer.openTextureHint'
+  }
+  return 'studioEditor.drawer.openModelHint'
+}
+
+export function packLabelKey(packKind: ProjectAssetEntry['packKind']): string {
+  if (packKind === 'behavior') return 'studioEditor.drawer.packBehavior'
+  if (packKind === 'resource') return 'studioEditor.drawer.packResource'
+  return 'studioEditor.drawer.packProject'
 }
 
 export interface AssetDirNode {
@@ -81,7 +149,7 @@ export function buildFileMenuOptions(
 ): Array<{ readonly key: string; readonly label: string }> {
   if (!file) return []
   const opts: Array<{ readonly key: string; readonly label: string }> = []
-  if (file.category === 'ui') {
+  if (file.openableInStudio) {
     opts.push({ key: 'openEditor', label: t('studioEditor.drawer.ctxOpenEditor') })
   }
   opts.push(
@@ -107,7 +175,7 @@ interface VirtualGridWindow {
 const TILE_MIN_W = 240
 const TILE_GAP = 8
 const TILE_PAD = 20
-const TILE_ROW_H = 52
+const TILE_ROW_H = 56
 const TILE_STRIDE = TILE_ROW_H + TILE_GAP
 const OVERSCAN_ROWS = 3
 

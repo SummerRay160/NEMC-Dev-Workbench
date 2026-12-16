@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Lock } from 'lucide-vue-next'
 import { NButton, NPopover } from 'naive-ui'
 import JsonUiNodeHoverPreview from '../tree/JsonUiNodeHoverPreview.vue'
 import type { AnchorBox } from '../tree/node-hover-card'
-import type { HitCandidate } from './canvas-hit-test'
+import type { HitCandidate } from './math/canvas-hit-test'
 import { LAYER_MENU_PAGE_SIZE, paginateLayerHits, toPreviewDisplayNode } from './canvas-layer-menu'
 import type { CanvasLayerMenuState } from './use-canvas-interactions'
 
@@ -177,7 +177,7 @@ function stepPage(delta: number): void {
 
       <div v-if="paged.totalPages > 1" class="lmenu__pager">
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :disabled="paged.page <= 1"
           :title="t('studioEditor.canvas.layerMenuPrev')"
@@ -191,7 +191,7 @@ function stepPage(delta: number): void {
           }}
         </span>
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :disabled="paged.page >= paged.totalPages"
           :title="t('studioEditor.canvas.layerMenuNext')"

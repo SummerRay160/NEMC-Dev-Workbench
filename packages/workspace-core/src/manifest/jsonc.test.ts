@@ -1,44 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import { asObject, readNumber, readVersion } from './json-read'
+import { applyEdits, lastBefore, memberValue, rootStart } from './json-span'
 import { parseJsonc } from './jsonc'
 
-describe('parseJsonc', () => {
-  it('解析普通 JSON', () => {
+describe('workspace-core manifest jsonc 重导出桥', () => {
+  it('解析普通 JSON 与注释', () => {
     expect(parseJsonc('{"a": [1, 2], "b": null}')).toEqual({ a: [1, 2], b: null })
-  })
-
-  it('忽略行注释与块注释', () => {
-    const text = `{
-      // 行注释
-      "a": 1, /* 块注释 */ "b": /* 内联 */ 2
-    }`
+    const text = '{\n  // 行注释\n  "a": 1, /* 块注释 */ "b": 2\n}'
     expect(parseJsonc(text)).toEqual({ a: 1, b: 2 })
   })
 
-  it('字符串中的注释符号与转义引号保持原样', () => {
-    const text = '{"url": "https://x.test/a//b", "c": "/* x */", "q": "say \\"hi\\" // no"}'
-    expect(parseJsonc(text)).toEqual({
-      url: 'https://x.test/a//b',
-      c: '/* x */',
-      q: 'say "hi" // no'
-    })
-  })
-
-  it('允许对象与数组的尾随逗号，包括逗号后跟注释', () => {
-    expect(parseJsonc('{"a": [1, 2,], "b": {"c": 1,},}')).toEqual({ a: [1, 2], b: { c: 1 } })
-    expect(parseJsonc('[1, // 末项\n]')).toEqual([1])
-  })
-
-  it('字符串中的 ",}" 不当作尾随逗号', () => {
-    expect(parseJsonc('{"a": ",}"}')).toEqual({ a: ',}' })
-  })
-
-  it('去掉开头的 BOM', () => {
-    expect(parseJsonc('﻿{"a": 1}')).toEqual({ a: 1 })
-  })
-
-  it('语法错误或块注释未闭合时返回 null', () => {
-    expect(parseJsonc('{"a": }')).toBeNull()
-    expect(parseJsonc('{"a": 1} /* 未闭合')).toBeNull()
-    expect(parseJsonc('')).toBeNull()
+  it('保留原位区间定位与收窄辅助函数', () => {
+    const text = '{\n  "version": "1.2.0" // comment\n}'
+    const root = rootStart(text)
+    const span = memberValue(text, root, 'version')
+    expect(span).not.toBeNull()
+    expect(asObject(parseJsonc(text))).toEqual({ version: '1.2.0' })
+    expect(readNumber('42')).toBe(42)
+    expect(readVersion('1.2.0')).toEqual([1, 2, 0])
+    expect(text[lastBefore(text, text.lastIndexOf('}'))]).toBe('"')
+    expect(
+      applyEdits(text, [{ start: span?.start ?? 0, end: span?.end ?? 0, text: '"1.3.0"' }])
+    ).toContain('"1.3.0"')
   })
 })

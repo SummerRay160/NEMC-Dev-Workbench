@@ -1,14 +1,28 @@
 /** 编辑器平台 IPC 调用层：渲染进程只经由这里访问主进程 studio-editor 通道。 */
 import type {
+  AnimationFileCreateInput,
+  AnimationFileSaveInput,
+  AnimInspectInput,
+  AnimValidateSaveInput,
+  BendGeoExportInput,
+  CombatFramesExportInput,
   EditorCloseDecision,
   EditorCloseRequestedEvent,
   EditorExternalChangeEvent,
   EditorMockupChangedEvent,
+  EditorRendererRpcReply,
+  EditorRendererRpcRequest,
   EditorSceneChangedEvent,
   EditorWindowChangedEvent,
   JsonUiMutationInput,
-  JsonUiRenderQuery
+  JsonUiRenderQuery,
+  ModelAnimDraftApplyInput,
+  MountedAnimSyncInput,
+  RigMetaLoadInput,
+  RigMetaSaveInput,
+  SyncAnimMetaInput
 } from '../../../../shared/dto/studio-editor'
+import type { TestReloadKind } from '../../../../shared/dto/testing'
 import { subscribe } from '../../ipc/client'
 import { invoke } from '../../ipc/invoke'
 
@@ -88,8 +102,105 @@ export const studioEditorApi = {
     invoke('studio-editor:reveal-file', { projectId, filePath }),
   openExternal: (projectId: string, filePath: string) =>
     invoke('studio-editor:open-external', { projectId, filePath }),
+  openInBlockbench: (projectId: string, filePath: string) =>
+    invoke('studio-editor:open-in-blockbench', { projectId, filePath }),
   confirmCloseWindow: (windowId: string, action: EditorCloseDecision) =>
     invoke('studio-editor:window-close-confirm', { windowId, action }),
+  /** 模型/动作/纹理编辑器与统一包对象语义 IPC 调用。 */
+  modelLoad: (tabId: string) => invoke('studio-editor:model-load', { tabId }),
+  modelCommit: (input: {
+    readonly tabId: string
+    readonly nextText: string
+    readonly selectedPath?: string | null
+    readonly label?: string
+    readonly notifyRenderer?: boolean
+  }) => invoke('studio-editor:model-commit', input),
+  modelHistory: (tabId: string, dir: 'undo' | 'redo', notifyRenderer?: boolean) =>
+    invoke(
+      'studio-editor:model-history',
+      notifyRenderer === undefined ? { tabId, dir } : { tabId, dir, notifyRenderer }
+    ),
+  assetSearchTextures: (input: {
+    readonly projectId: string
+    readonly query?: string
+    readonly includeBasePacks?: boolean
+    readonly limit?: number
+    readonly nameHints?: readonly string[]
+  }) => invoke('studio-editor:asset-search-textures', input),
+  assetTexturePreviews: (input: {
+    readonly projectId: string
+    readonly filePaths: readonly string[]
+  }) => invoke('studio-editor:asset-texture-previews', input),
+  textureInspect: (tabId: string) => invoke('studio-editor:texture-inspect', { tabId }),
+  textureCommit: (input: {
+    readonly tabId: string
+    readonly bytes?: Uint8Array
+    readonly sidecarText?: string
+    readonly selectedPath?: string | null
+    readonly notifyRenderer?: boolean
+  }) => invoke('studio-editor:texture-commit', input),
+  textureHistory: (tabId: string, dir: 'undo' | 'redo', notifyRenderer?: boolean) =>
+    invoke(
+      'studio-editor:texture-history',
+      notifyRenderer === undefined ? { tabId, dir } : { tabId, dir, notifyRenderer }
+    ),
+  textureSavePng: (input: {
+    readonly tabId: string
+    readonly pngBytes?: Uint8Array
+    readonly sidecarText?: string
+  }) => invoke('studio-editor:texture-save-png', input),
+  textureBindToTab: (input: {
+    readonly sourceTabId?: string
+    readonly targetTabId: string
+    readonly textureRef: string
+    readonly targetNodePath?: string
+    readonly targetFace?: string
+  }) => invoke('studio-editor:texture-bind-to-tab', input),
+  vanillaPlayerAssets: (projectId: string) =>
+    invoke('studio-editor:vanilla-player-assets', { projectId }),
+  readProjectText: (projectId: string, filePath: string) =>
+    invoke('studio-editor:read-project-text', { projectId, filePath }),
+  combatFramesExport: (input: CombatFramesExportInput) =>
+    invoke('studio-editor:combat-frames-export', input),
+  readProjectAudio: (projectId: string, filePath: string) =>
+    invoke('studio-editor:read-project-audio', { projectId, filePath }),
+  listProjectAudio: (projectId: string) =>
+    invoke('studio-editor:list-project-audio', { projectId }),
+  importProjectAudio: (input: {
+    readonly projectId: string
+    readonly windowId?: string
+    readonly targetSubDir?: string
+    readonly soundEventName?: string
+  }) => invoke('studio-editor:import-project-audio', input),
+  listPreviewRigCandidates: (projectId: string) =>
+    invoke('studio-editor:list-preview-rig-candidates', { projectId }),
+  loadPreviewRig: (projectId: string, filePath: string) =>
+    invoke('studio-editor:load-preview-rig', { projectId, filePath }),
+  pickExternalPreviewModel: (windowId: string) =>
+    invoke('studio-editor:pick-external-preview-model', { windowId }),
+  createAnimationFile: (input: AnimationFileCreateInput) =>
+    invoke('studio-editor:create-animation-file', input),
+  saveAnimationFile: (input: AnimationFileSaveInput) =>
+    invoke('studio-editor:save-animation-file', input),
+  syncMountedAnim: (input: MountedAnimSyncInput) =>
+    invoke('studio-editor:sync-mounted-anim', input),
+  loadRigMeta: (input: RigMetaLoadInput) => invoke('studio-editor:rig-meta-load', input),
+  saveRigMeta: (input: RigMetaSaveInput) => invoke('studio-editor:rig-meta-save', input),
+  exportBendGeo: (input: BendGeoExportInput) => invoke('studio-editor:export-bend-geo', input),
+  animDraftPreview: (tabId: string) => invoke('studio-editor:anim-draft-preview', { tabId }),
+  animDraftApply: (input: ModelAnimDraftApplyInput) =>
+    invoke('studio-editor:anim-draft-apply', input),
+  animDraftDiscard: (tabId: string, notifyRenderer = true) =>
+    invoke('studio-editor:anim-draft-discard', { tabId, notifyRenderer }),
+  animValidateSave: (input: AnimValidateSaveInput) =>
+    invoke('studio-editor:anim-validate-save', input),
+  animInspect: (input: AnimInspectInput) => invoke('studio-editor:anim-inspect', input),
+  syncAnimMeta: (input: SyncAnimMetaInput) => invoke('studio-editor:sync-anim-meta', input),
+  replyRendererRpc: (reply: EditorRendererRpcReply) =>
+    invoke('studio-editor:renderer-rpc-reply', reply),
+  testingOverview: (projectId: string | null) => invoke('testing:overview', { projectId }),
+  testingReload: (saveId: string, kind: TestReloadKind) =>
+    invoke('testing:reload', { saveId, kind }),
   onWindowChanged: (listener: (event: EditorWindowChangedEvent) => void) =>
     subscribe('studio-editor:window-changed', listener),
   onExternalChange: (listener: (event: EditorExternalChangeEvent) => void) =>
@@ -99,5 +210,7 @@ export const studioEditorApi = {
   onSceneChanged: (listener: (event: EditorSceneChangedEvent) => void) =>
     subscribe('studio-editor:scene-changed', listener),
   onMockupChanged: (listener: (event: EditorMockupChangedEvent) => void) =>
-    subscribe('studio-editor:mockup-changed', listener)
+    subscribe('studio-editor:mockup-changed', listener),
+  onRendererRpcRequest: (listener: (event: EditorRendererRpcRequest) => void) =>
+    subscribe('studio-editor:renderer-rpc-request', listener)
 }

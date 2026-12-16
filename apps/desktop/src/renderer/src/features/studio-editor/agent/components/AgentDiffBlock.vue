@@ -2,7 +2,7 @@
 /** Agent 结构属性变更统一代码块：在回复卡片摘要与画布对比弹窗间复用。 */
 import { computed } from 'vue'
 import { formatAgentDiffLines } from '../session/agent-chat-state'
-import type { EditorAgentDiffEntry } from '../session/editor-agent-adapter'
+import type { EditorAgentDiffEntry } from '../adapter'
 
 const props = withDefaults(
   defineProps<{

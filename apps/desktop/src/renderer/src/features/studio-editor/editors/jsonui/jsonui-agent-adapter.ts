@@ -14,7 +14,7 @@ import {
   type EditorAgentCanvasSnapshot,
   type EditorAgentDraftComparison,
   type EditorAgentMentionItem
-} from '../../agent/session'
+} from '../../agent/adapter'
 import { studioEditorApi, type RenderParams } from '../../studio-editor-api'
 import { formatControlTreePath } from './tree'
 

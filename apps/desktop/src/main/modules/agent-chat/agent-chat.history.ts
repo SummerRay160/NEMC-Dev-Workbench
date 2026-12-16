@@ -90,7 +90,7 @@ const configValuesSchema = z
 export const conversationRecordSchema = z.object({
   id: z.string().trim().min(1).max(128),
   projectId: z.string().trim().min(1).max(128),
-  domain: z.enum(['jsonui', 'vfx', 'map', 'workspace']),
+  domain: z.enum(['jsonui', 'model_anim', 'vfx', 'map', 'workspace']),
   title: z.string().trim().min(1).max(160),
   agentId: z.string().max(64),
   acpSessionId: z.string().max(256).nullable(),
@@ -150,6 +150,12 @@ function redactMessage(msg: AgentChatSavedMessage, redact: TextRedactor): AgentC
       ...(t.rawOutput !== undefined ? { rawOutput: redact(t.rawOutput) } : {})
     })),
     plan: msg.plan.map((p) => ({ ...p, content: redact(p.content) })),
+    attachments: msg.attachments.map((a) => ({
+      ...a,
+      label: redact(a.label),
+      ...(a.detail !== undefined ? { detail: redact(a.detail) } : {}),
+      ...(a.message !== undefined ? { message: redact(a.message) } : {})
+    })),
     diffs: msg.diffs.map((d) => ({
       ...d,
       changes: d.changes.map((c) => ({
@@ -162,9 +168,12 @@ function redactMessage(msg: AgentChatSavedMessage, redact: TextRedactor): AgentC
 }
 
 function clampConfigValues(
-  values: Readonly<Record<string, string>>
+  values: Readonly<Record<string, string>>,
+  redact: TextRedactor
 ): Readonly<Record<string, string>> {
-  const entries = Object.entries(values).slice(0, MAX_CONFIG_KEYS)
+  const entries = Object.entries(values)
+    .slice(0, MAX_CONFIG_KEYS)
+    .map(([k, v]) => [k, redact(v)] as const)
   return Object.fromEntries(entries)
 }
 
@@ -201,7 +210,7 @@ export function createAgentChatHistoryStore(
       const trimmed: AgentChatConversationRecord = {
         ...record,
         title: redact(record.title),
-        configValues: clampConfigValues(record.configValues),
+        configValues: clampConfigValues(record.configValues, redact),
         messages,
         messageCount: messages.length
       }

@@ -1,18 +1,21 @@
 <script setup lang="ts">
 /** 顶部编辑域切换条：按真实已实现的编辑域注册切换，右侧提供停靠区域显隐与重置布局。 */
+import type { Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTooltip } from 'naive-ui'
-import { LayoutGrid, PanelBottom, PanelLeft, PanelRight, RotateCcw } from 'lucide-vue-next'
+import { Box, LayoutGrid, PanelBottom, PanelLeft, PanelRight, RotateCcw } from 'lucide-vue-next'
 
-export type EditorDomainId = 'jsonui'
+export type EditorDomainId = 'jsonui' | 'model_anim'
 
 interface DomainEntry {
   readonly id: EditorDomainId
   readonly labelKey: string
+  readonly icon: Component
 }
 
 const EDITOR_DOMAINS: readonly DomainEntry[] = [
-  { id: 'jsonui', labelKey: 'studioEditor.domains.jsonui' }
+  { id: 'jsonui', labelKey: 'studioEditor.domains.jsonui', icon: LayoutGrid },
+  { id: 'model_anim', labelKey: 'studioEditor.domains.modelAnim', icon: Box }
 ]
 
 defineProps<{
@@ -42,7 +45,7 @@ const { t } = useI18n()
         :class="{ 'domain-btn--active': activeDomain === domain.id }"
         @click="emit('update:activeDomain', domain.id)"
       >
-        <LayoutGrid :size="13" />
+        <component :is="domain.icon" :size="13" />
         <span>{{ t(domain.labelKey) }}</span>
       </button>
     </div>
@@ -151,6 +154,7 @@ const { t } = useI18n()
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background-color var(--nw-dur-fast) var(--nw-ease),
     border-color var(--nw-dur-fast) var(--nw-ease),

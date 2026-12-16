@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { isOk, ok } from '@workbench/shared'
 import type { JsonUiEditableNode, JsonUiSceneView } from '../../../../../shared/dto/studio-editor'
 import { studioUiBatch, studioUiCheckpoint, studioUiMutate } from './studio-ui-edit.tools'
-import { studioUiInspect, studioUiScreenshot, summarizeScene } from './studio-ui.tools'
+import {
+  studioUiInspect,
+  studioUiScreenshot,
+  studioUiSessions,
+  summarizeScene
+} from './studio-ui.tools'
 
 function makeNode(
   path: string,
@@ -270,5 +275,51 @@ describe('studio-ui MCP tool IPC contracts', () => {
       expect(res.message).toContain('checkpointId')
     }
     expect(call).not.toHaveBeenCalled()
+  })
+
+  it('studio_ui_sessions 仅返回 kind === jsonui 的会话并过滤 model_anim 等其他域会话', async () => {
+    const makeTab = (tabId: string, kind: 'jsonui' | 'model_anim', filePath: string) => ({
+      tabId,
+      kind,
+      projectId: 'proj_1',
+      projectName: 'demo',
+      filePath,
+      relativePath: filePath,
+      title: tabId,
+      dirty: false,
+      externalChanged: false,
+      canUndo: false,
+      canRedo: false,
+      undoCount: 0
+    })
+    const call = vi.fn(async () =>
+      ok({
+        windows: [
+          {
+            windowId: 'win_1',
+            projectId: 'proj_1',
+            projectName: 'demo',
+            activeTabId: 'tab_ui',
+            tabIds: ['tab_ui', 'tab_model']
+          }
+        ],
+        sessions: [
+          makeTab('tab_ui', 'jsonui', 'ui/main.json'),
+          makeTab('tab_model', 'model_anim', 'models/entity/mob.geo.json')
+        ]
+      })
+    )
+
+    const res = await studioUiSessions.run({}, { call: call as never })
+    expect(isOk(res)).toBe(true)
+    if (isOk(res)) {
+      const value = res.value as {
+        readonly windows: readonly unknown[]
+        readonly sessions: ReadonlyArray<{ readonly tabId: string; readonly kind: string }>
+      }
+      expect(value.windows).toHaveLength(1)
+      expect(value.sessions).toHaveLength(1)
+      expect(value.sessions[0]).toMatchObject({ tabId: 'tab_ui', kind: 'jsonui' })
+    }
   })
 })

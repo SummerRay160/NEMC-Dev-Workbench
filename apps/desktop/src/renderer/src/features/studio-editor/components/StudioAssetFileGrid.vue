@@ -1,14 +1,17 @@
 <script setup lang="ts">
-/** 项目资源抽屉虚拟滚动文件网格：支持点击打开界面、右键菜单与拖拽至 Agent 上下文。 */
+/** 项目资源抽屉虚拟滚动文件网格：按包对象语义路由打开视图、显示包徽标并支持右键与 Agent 拖拽。 */
 import { computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NTooltip } from 'naive-ui'
+import { NTag, NTooltip } from 'naive-ui'
 import type { ProjectAssetEntry } from '../../../../../shared/dto/studio-editor'
+import { AGENT_FILE_DRAG_MIME, type AgentDragFilePayload } from '../agent/adapter'
 import {
-  AGENT_FILE_DRAG_MIME,
-  type AgentDragFilePayload
-} from '../agent/session/editor-agent-adapter'
-import { CATEGORY_ICON_COLOR, CATEGORY_ICONS, useVirtualGrid } from './asset-drawer-tree'
+  ASSET_KIND_COLOR,
+  ASSET_KIND_ICONS,
+  openHintKeyForAsset,
+  packLabelKey,
+  useVirtualGrid
+} from './asset-drawer-tree'
 
 const props = defineProps<{
   readonly files: readonly ProjectAssetEntry[]
@@ -33,7 +36,12 @@ const {
 } = useVirtualGrid(filesList, [resetRef])
 
 function handleFileClick(file: ProjectAssetEntry): void {
-  if (file.category === 'ui') emit('openFile', file.filePath)
+  if (file.openableInStudio) emit('openFile', file.filePath)
+}
+
+function tooltipText(file: ProjectAssetEntry): string {
+  const hintKey = openHintKeyForAsset(file)
+  return hintKey ? `${t(hintKey)} · ${file.relativePath}` : file.relativePath
 }
 
 function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
@@ -67,7 +75,7 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
             type="button"
             class="file-tile"
             :class="{
-              'file-tile--ui': file.category === 'ui',
+              'file-tile--openable': file.openableInStudio,
               'file-tile--active': activeFilePath === file.filePath
             }"
             draggable="true"
@@ -76,18 +84,28 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
             @contextmenu.prevent="(e) => emit('contextMenu', file, e)"
           >
             <component
-              :is="CATEGORY_ICONS[file.category]"
+              :is="ASSET_KIND_ICONS[file.assetKind]"
               :size="15"
               class="file-tile__icon"
-              :style="{ color: CATEGORY_ICON_COLOR[file.category] }"
+              :style="{ color: ASSET_KIND_COLOR[file.assetKind] }"
             />
             <div class="file-tile__meta">
-              <span class="file-tile__name">{{ file.name }}</span>
+              <div class="file-tile__head">
+                <span class="file-tile__name">{{ file.name }}</span>
+                <NTag
+                  size="small"
+                  :bordered="false"
+                  class="file-tile__badge"
+                  :type="file.packKind === 'behavior' ? 'info' : 'default'"
+                >
+                  {{ t(packLabelKey(file.packKind)) }}
+                </NTag>
+              </div>
               <span class="file-tile__path">{{ file.relativePath }}</span>
             </div>
           </button>
         </template>
-        {{ file.category === 'ui' ? t('studioEditor.drawer.openUiHint') : file.relativePath }}
+        {{ tooltipText(file) }}
       </NTooltip>
     </div>
     <p v-else class="drawer__empty">
@@ -109,7 +127,7 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
   gap: 8px;
 }
 .file-tile {
-  height: 52px;
+  height: 56px;
   padding: 0 10px;
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-sm);
@@ -135,6 +153,9 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
 .file-tile--active {
   border-color: var(--nw-primary);
 }
+.file-tile--openable {
+  border-color: var(--nw-border-strong);
+}
 .file-tile--active {
   background: color-mix(in srgb, var(--nw-primary) 10%, var(--nw-bg-raised));
 }
@@ -146,7 +167,13 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
   flex-direction: column;
   min-width: 0;
   flex: 1;
-  gap: 1px;
+  gap: 2px;
+}
+.file-tile__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .file-tile__name,
 .file-tile__path {
@@ -158,6 +185,12 @@ function onFileDragStart(file: ProjectAssetEntry, e: DragEvent): void {
   font-size: var(--nw-fs-sm);
   font-weight: 500;
   color: var(--nw-text);
+  min-width: 0;
+  flex: 1;
+}
+.file-tile__badge {
+  flex-shrink: 0;
+  font-size: var(--nw-fs-xs);
 }
 .file-tile__path {
   font-family: var(--nw-mono);

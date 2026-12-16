@@ -294,6 +294,10 @@ const mergeOptions = computed(() =>
   background: var(--nw-primary);
 }
 
+.tab__dot--model_anim {
+  background: var(--nw-cyan);
+}
+
 .tab__dot--vfx {
   background: var(--nw-purple);
 }

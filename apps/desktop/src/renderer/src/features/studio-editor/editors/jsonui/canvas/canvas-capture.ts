@@ -4,7 +4,7 @@ import type {
   JsonUiSceneNode,
   JsonUiSceneView
 } from '../../../../../../../shared/dto/studio-editor'
-import type { EditorAgentAttachment } from '../../../agent/session'
+import type { EditorAgentAttachment } from '../../../agent/adapter'
 
 export interface LogicalRect {
   readonly x: number

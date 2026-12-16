@@ -6,7 +6,10 @@
   "description": "跨包共享的类型、错误模型与脱敏工具",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./jsonc": "./src/jsonc/index.ts",
+    "./sha256": "./src/sha256.ts",
+    "./version": "./src/version.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

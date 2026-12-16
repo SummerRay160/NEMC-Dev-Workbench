@@ -408,4 +408,35 @@ describe('studio-editor service: multi-window detach/merge & multi-project isola
     expect(isOk(afterDiscard) && afterDiscard.value.hasDraft).toBe(false)
     expect(isOk(afterDiscard) && afterDiscard.value.tree[0]?.children).toHaveLength(2)
   })
+
+  it('sendToWindow 返回投递结果且 closeTab 取消挂起中的渲染器 RPC', async () => {
+    const p1 = makeProject('rpc_cancel')
+    const { deps } = makeFakeDeps({ [p1.id]: p1 })
+    const cancelTab = vi.fn()
+    const service = createStudioEditorService({
+      ...deps,
+      windows: {
+        ...deps.windows,
+        send: () => false
+      },
+      rendererRpc: {
+        request: vi.fn(),
+        reply: () => false,
+        cancelTab,
+        dispose: vi.fn()
+      }
+    })
+    const opened = await service.openProject({ projectId: p1.id })
+    expect(isOk(opened)).toBe(true)
+    if (!isOk(opened)) return
+    expect(service.sendToWindow(opened.value.windowId, 'ch', {})).toBe(false)
+
+    const closed = await service.closeTab({
+      windowId: opened.value.windowId,
+      tabId: opened.value.tabId!,
+      force: true
+    })
+    expect(isOk(closed)).toBe(true)
+    expect(cancelTab).toHaveBeenCalledWith(opened.value.tabId!)
+  })
 })

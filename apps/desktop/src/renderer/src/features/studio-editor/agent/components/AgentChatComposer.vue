@@ -23,7 +23,7 @@ import type {
 import AgentAttachmentList from './AgentAttachmentList.vue'
 import AgentMentionPopover from './AgentMentionPopover.vue'
 import AgentSlashCommandMenu from './AgentSlashCommandMenu.vue'
-import type { EditorAgentAdapter, EditorAgentAttachment } from '../session/editor-agent-adapter'
+import type { EditorAgentAdapter, EditorAgentAttachment } from '../adapter'
 
 const props = defineProps<{
   readonly draft: string
@@ -36,6 +36,7 @@ const props = defineProps<{
   readonly permissionPolicy: AgentChatPermissionPolicy
   readonly configOptions: readonly AgentChatConfigOption[]
   readonly commands: readonly AgentChatSlashCommand[]
+  readonly placeholder?: string
 }>()
 
 const emit = defineEmits<{
@@ -177,7 +178,7 @@ function onKeyDown(e: KeyboardEvent): void {
         :placeholder="
           isConnecting
             ? t('studioEditor.agentChat.connectingPlaceholder')
-            : t('studioEditor.agentChat.placeholder')
+            : (placeholder ?? t('studioEditor.agentChat.placeholder'))
         "
         @input="onInput"
         @keydown="onKeyDown"
@@ -195,7 +196,7 @@ function onKeyDown(e: KeyboardEvent): void {
           <NTooltip v-if="hasNativeMode" placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 :type="isFullAllow ? 'warning' : 'default'"
                 :secondary="isFullAllow"
                 :quaternary="!isFullAllow"
@@ -224,7 +225,7 @@ function onKeyDown(e: KeyboardEvent): void {
                   @select="(k) => emit('setPolicy', String(k) as AgentChatPermissionPolicy)"
                 >
                   <NButton
-                    size="tiny"
+                    size="small"
                     :type="policyBtnType"
                     :secondary="permissionPolicy !== 'ask'"
                     :quaternary="permissionPolicy === 'ask'"
@@ -259,7 +260,7 @@ function onKeyDown(e: KeyboardEvent): void {
                   :disabled="inputLocked"
                   @select="(k) => emit('setConfig', opt.id, String(k))"
                 >
-                  <NButton size="tiny" quaternary :disabled="inputLocked">
+                  <NButton size="small" quaternary :disabled="inputLocked">
                     <template #icon>
                       <Cpu v-if="iconKindForConfig(opt) === 'model'" :size="12" />
                       <Brain v-else-if="iconKindForConfig(opt) === 'thought'" :size="12" />
@@ -280,7 +281,7 @@ function onKeyDown(e: KeyboardEvent): void {
           <NTooltip placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 :type="includeContext ? 'primary' : 'default'"
                 :secondary="includeContext"
                 :quaternary="!includeContext"
@@ -298,7 +299,7 @@ function onKeyDown(e: KeyboardEvent): void {
           <NTooltip v-if="isStreaming" placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 type="warning"
                 secondary
                 :aria-label="t('studioEditor.agentChat.stop')"
@@ -312,7 +313,7 @@ function onKeyDown(e: KeyboardEvent): void {
           <NTooltip v-else placement="top">
             <template #trigger>
               <NButton
-                size="tiny"
+                size="small"
                 type="primary"
                 :loading="isConnecting"
                 :disabled="!canSend || isConnecting"

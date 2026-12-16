@@ -6,6 +6,7 @@ import type {
   AgentChatConfigOption,
   AgentChatConnectionState,
   AgentChatConversationSummary,
+  AgentChatDomain,
   AgentChatMcpStatus,
   AgentChatPermissionPolicy,
   AgentChatPermissionRequest,
@@ -27,7 +28,7 @@ import type {
   EditorAgentAttachment,
   EditorAgentCanvasSnapshot,
   EditorAgentDraftComparison
-} from './editor-agent-adapter'
+} from '../adapter'
 
 function makeSnapshot(label: string): EditorAgentCanvasSnapshot {
   return { dataUrl: `data:image/png;base64,${label}`, width: 100, height: 100, propsByPath: {} }
@@ -66,6 +67,7 @@ function makeCtx(adapter: EditorAgentAdapter, overrides: Partial<ChatCtx> = {}):
       status,
       statusMessage: ref<string | null>(null),
       conversationId: ref('conv_1'),
+      conversationDomain: ref<AgentChatDomain | null>('workspace'),
       conversationProjectId: ref('proj_a'),
       conversationCreatedAt: ref(1000),
       acpSessionId: ref<string | null>('acp_1'),
@@ -180,7 +182,7 @@ describe('agent-chat multi-tab & multi-window coordination', () => {
 
     const applied = await applyDraftTurnOp(msg, adapter, async () => true)
     expect(applied).toBe('applied')
-    expect(applySpy).toHaveBeenCalledWith('tab_a')
+    expect(applySpy).toHaveBeenCalledWith('tab_a', true)
     expect(msg.draftPending).toBe(false)
     expect(msg.draftApplied).toBe(true)
   })
@@ -301,7 +303,7 @@ describe('agent-chat multi-tab & multi-window coordination', () => {
     })
 
     await bootstrapProjectOp(ctx)
-    expect(listSpy).toHaveBeenCalledWith('proj_b', { chatId: 'editor_win2' })
+    expect(listSpy).toHaveBeenCalledWith('proj_b', { domain: 'workspace', chatId: 'editor_win2' })
     expect(getSpy).not.toHaveBeenCalled()
     expect(ctx.s.conversationId.value).not.toBe('conv_win1')
     expect(connectSpy).toHaveBeenCalledTimes(1)

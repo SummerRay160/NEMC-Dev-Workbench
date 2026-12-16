@@ -274,5 +274,46 @@ export default {
   quota_exceeded: 'Design mockup exceeded control count or inline asset size quota',
   editor_checkpoint_not_found: 'The requested editor checkpoint was not found',
   editor_source_node_not_found:
-    'Could not locate the matching control definition in the source file'
+    'Could not locate the matching control definition in the source file',
+  editor_session_kind_mismatch: 'This editor session kind does not support the requested action',
+  editor_texture_invalid: 'The texture bytes or texture metadata are invalid',
+  editor_combat_frame_invalid: 'Combat frame windows are invalid; check labels and time ranges',
+  editor_combat_export_ext_mismatch: 'The export file extension must be {ext}',
+  editor_audio_unsupported_format:
+    'Unsupported audio format; only .ogg, .wav, or .mp3 are supported',
+  editor_audio_too_large: 'The audio file exceeds the 16 MB size limit',
+  editor_audio_sound_defs_invalid:
+    'sound_definitions.json is malformed or cannot be parsed; the existing file was kept unchanged',
+  editor_external_model_unsupported: 'Only .geo.json or .bbmodel model files are supported',
+  editor_external_model_invalid:
+    'The selected external model file is invalid or contains no geometry',
+  editor_file_already_exists: 'The target file already exists: {name}',
+  editor_animation_path_invalid: 'The target path is not a valid project animation file',
+  editor_target_tab_has_unsaved_changes:
+    'Target file {name} has unsaved changes in another tab; save that tab first',
+  editor_renderer_unavailable:
+    'The editor renderer window is unavailable or not ready for viewport operations',
+  editor_renderer_rpc_timeout:
+    'Timed out waiting for the editor renderer viewport; ensure the editor tab stays open and retry',
+  studio_anim_no_mounted_clip: 'No animation clip is mounted in this model animation session',
+  studio_anim_builtin_readonly:
+    'Builtin character geometry (builtin://steve or alex) is read-only and cannot be saved',
+  studio_anim_clip_not_found: 'Animation clip "{clipName}" was not found in the active file',
+  studio_anim_draft_base_changed:
+    'The draft base text changed since preview; regenerate or discard the draft before applying',
+  studio_anim_draft_target_mismatch:
+    'The mounted animation file changed since the draft was created; discard the draft before editing the new file',
+  studio_anim_timeline_step_invalid: 'Timeline batch step #{index} is invalid: {reason}',
+  studio_anim_validation_failed: 'Animation validation failed with {count} error(s)',
+  studio_anim_pending_draft_unapplied:
+    'Pending animation or rig sidecar drafts must be applied or discarded before saving',
+  bedrock_bezier_will_bake_on_save:
+    'Clip contains bezier keyframes that will be automatically resampled to standard linear keyframes on Bedrock 1.8.0 save',
+  bedrock_isolated_catmullrom_linearized:
+    'Clip contains isolated single-frame catmullrom keyframes that will be downgraded to linear on Bedrock 1.8.0 save',
+  invalid_rig_sidecar: 'Rig sidecar configuration is invalid',
+  anim_missing_rig_bones: 'Animation clip references bones missing from the active model geometry',
+  blockbench_missing: 'Blockbench was not found',
+  blockbench_launch_failed: 'Blockbench cannot be launched',
+  blockbench_unsupported_file: 'This file type cannot be opened in Blockbench'
 }

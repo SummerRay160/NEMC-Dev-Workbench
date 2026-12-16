@@ -15,7 +15,7 @@ import {
   AGENT_NODE_DRAG_MIME,
   type AgentDragNodePayload,
   type EditorAgentAttachment
-} from '../../../agent/session/editor-agent-adapter'
+} from '../../../agent/adapter'
 import JsonUiNodeHoverPreview from './JsonUiNodeHoverPreview.vue'
 import JsonUiNodeRow from './JsonUiNodeRow.vue'
 import { findSceneNodeForTreePath, type AnchorBox } from './node-hover-card'

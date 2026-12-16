@@ -5,7 +5,7 @@ import { conversationRecordSchema } from './agent-chat.history'
 const idSchema = z.string().trim().min(1).max(128)
 const agentIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
 const policySchema = z.enum(['ask', 'auto_safe', 'auto_all'])
-const domainSchema = z.enum(['jsonui', 'vfx', 'map', 'workspace'])
+const domainSchema = z.enum(['jsonui', 'model_anim', 'vfx', 'map', 'workspace'])
 
 const imageAttachmentSchema = z
   .object({

@@ -7,4 +7,4 @@ export {
   type ComputedUiViewport,
   type GuiScaleModifier,
   type ViewportPreset
-} from './viewport-presets'
+} from './math/viewport-presets'

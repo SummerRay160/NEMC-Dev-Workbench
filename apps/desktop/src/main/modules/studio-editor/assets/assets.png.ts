@@ -1,28 +1,10 @@
-/** 纯 Node 无依赖 RGBA 转 PNG 编码器：供离线 JSON UI 预览截图直接产出标准 PNG 字节流。 */
+/** 纯 Node 无依赖 RGBA 转 PNG 编码器：复用 @workbench/shared 的 crc32，供离线预览截图产出标准 PNG 字节流。 */
 import { promisify } from 'node:util'
 import { deflate, deflateSync } from 'node:zlib'
+import { crc32 } from '@workbench/shared'
 
 const deflateAsync = promisify(deflate)
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    table[n] = c >>> 0
-  }
-  return table
-})()
-
-function crc32(buf: Uint8Array): number {
-  let c = 0xffffffff
-  for (let i = 0; i < buf.length; i++) {
-    const byte = buf[i] ?? 0
-    c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8)
-  }
-  return (c ^ 0xffffffff) >>> 0
-}
 
 function makeChunk(type: string, data: Uint8Array): Buffer {
   const chunk = Buffer.alloc(12 + data.length)

@@ -7,6 +7,25 @@ import type { IpcChannel, IpcRequest, IpcResponse } from '../../../shared/ipc/co
  * 响应式代理不能经结构化克隆传给主进程（会直接抛错），发送前按需还原成普通对象；
  * 未包含代理的普通对象与数组原样返回，Uint8Array 等内置类型直接透传。
  */
+function plainObject(
+  source: Record<string, unknown>,
+  forceClone: boolean
+): Record<string, unknown> {
+  let changed = forceClone
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(source)) {
+    const next = plain(v)
+    if (next !== v) changed = true
+    Object.defineProperty(out, k, {
+      value: next,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    })
+  }
+  return changed ? out : source
+}
+
 function plain(value: unknown): unknown {
   const wasProxy = isProxy(value)
   const raw: unknown = wasProxy ? toRaw(value) : value
@@ -20,16 +39,9 @@ function plain(value: unknown): unknown {
     }
     return changed ? next : raw
   }
-  if (raw !== null && typeof raw === 'object' && Object.getPrototypeOf(raw) === Object.prototype) {
-    let changed = wasProxy
-    const source = raw as Record<string, unknown>
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(source)) {
-      const next = plain(v)
-      if (next !== v) changed = true
-      out[k] = next
-    }
-    return changed ? out : raw
+  const proto = raw !== null && typeof raw === 'object' ? Object.getPrototypeOf(raw) : undefined
+  if (proto === Object.prototype || proto === null) {
+    return plainObject(raw as Record<string, unknown>, wasProxy || proto === null)
   }
   return raw
 }

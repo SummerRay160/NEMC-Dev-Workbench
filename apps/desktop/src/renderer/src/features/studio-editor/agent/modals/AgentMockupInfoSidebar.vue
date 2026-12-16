@@ -65,7 +65,7 @@ const { t } = useI18n()
       </h4>
       <ul class="info-list">
         <li v-for="(w, i) in mockup.warnings" :key="i" class="warn-item">
-          <NTag size="tiny" type="warning" :bordered="false">{{ w.code }}</NTag>
+          <NTag size="small" type="warning" :bordered="false">{{ w.code }}</NTag>
           <span class="warn-item__detail">{{ w.detail }}</span>
         </li>
       </ul>

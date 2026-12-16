@@ -90,6 +90,50 @@ export default {
     title: '保存 UI 会话到磁盘',
     desc: '保留 JSONC 注释将当前内存修改原子写回磁盘'
   },
+  studio_anim_sessions: {
+    title: '列出模型动画会话',
+    desc: '查看当前已打开的模型与动画会话状态、挂载片段及待应用草稿'
+  },
+  studio_anim_open: {
+    title: '打开模型动画会话',
+    desc: '打开项目模型动画文件或内置 steve / alex 虚拟角色骨架会话'
+  },
+  studio_anim_inspect: {
+    title: '检视骨架与运动学状态',
+    desc: '读取当前模型骨骼层级、约束、关键帧统计、姿态摘要与足部接地诊断'
+  },
+  studio_anim_render_sheet: {
+    title: '渲染多视角接触表',
+    desc: '按时间点与机位渲染 3D 预览接触表 PNG 与关键帧摘要'
+  },
+  studio_anim_pose_ik: {
+    title: 'IK 摆姿与姿态调整',
+    desc: '执行全身或局部 IK 解算、镜像姿态、足部接地与站姿归零并写入草稿'
+  },
+  studio_anim_simulate_physics: {
+    title: '程序化物理模拟',
+    desc: '在当前时间轴上模拟自由落体/抛体或弹簧骨骼动力学并生成关键帧草稿'
+  },
+  studio_anim_edit_timeline: {
+    title: '原子批量编辑时间轴',
+    desc: '在单次原子事务中批量增删改关键帧、循环设置、时间裁剪或缩放'
+  },
+  studio_anim_rig_config: {
+    title: '配置骨架 Sidecar 与姿态库',
+    desc: '读写关节限位、IK 链、物理骨骼组、地面偏移、骨骼别名与姿态预设库'
+  },
+  studio_anim_draft_ops: {
+    title: '管理动画实时草稿',
+    desc: '对比动画或骨架 Sidecar 草稿差异，并执行预览、应用或丢弃'
+  },
+  studio_anim_checkpoint: {
+    title: '管理动画检查点与撤销重做',
+    desc: '创建或恢复包含挂载动画与骨架 Sidecar 的检查点，或执行撤销/重做'
+  },
+  studio_anim_validate_save: {
+    title: '校验并保存动画到磁盘',
+    desc: '校验骨骼命名、限位与平台兼容性，原子写回文件并按需触发热重载'
+  },
   testing_saves: { title: '测试存档', desc: '存档、运行状态、快照，以及 MCDK 的会话名' },
   testing_save: { title: '创建或编辑测试存档', desc: '仅创建新测试存档或保存已有存档的修改' },
   testing_launch: { title: '启动测试', desc: '新建或再次启动测试存档' },

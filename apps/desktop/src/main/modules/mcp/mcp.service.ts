@@ -48,6 +48,8 @@ export interface McpService {
   resetPermissions(): Promise<readonly McpToolView[]>
   readonly agents: AgentsService
   readonly approvals: Pick<Approvals, 'pending' | 'answer'>
+  /** 返回当前内存中的 MCP 访问令牌（仅主进程内部脱敏器使用）。 */
+  activeToken(): string
   /** 供主进程 ACP 运行时在 session/new 中直接注入本机 MCP 连接信息（仅主进程内部使用）。 */
   mcpConnection(opts?: McpConnectionOptions): Promise<{
     readonly running: boolean
@@ -121,6 +123,16 @@ async function setExposureModeOp(ctx: McpCtx, exposureMode: McpExposureMode): Pr
   return next
 }
 
+async function readMcpConnectionInfo(ctx: McpCtx, opts?: McpConnectionOptions) {
+  const status = ctx.runtime.status()
+  const token = status.state === 'running' ? await ensureToken(ctx) : ''
+  return {
+    running: status.state === 'running',
+    url: buildScopedMcpUrl(urlOf(ctx), opts),
+    token
+  }
+}
+
 export function createMcpService(deps: McpDeps): McpService {
   const ctx = createMcpContext(deps)
   return {
@@ -170,14 +182,7 @@ export function createMcpService(deps: McpDeps): McpService {
       cliPrefs: createCliPrefsPort(ctx)
     }),
     approvals: ctx.approvals,
-    async mcpConnection(opts) {
-      const status = ctx.runtime.status()
-      const token = status.state === 'running' ? await ensureToken(ctx) : ''
-      return {
-        running: status.state === 'running',
-        url: buildScopedMcpUrl(urlOf(ctx), opts),
-        token
-      }
-    }
+    activeToken: () => ctx.state.token,
+    mcpConnection: (opts) => readMcpConnectionInfo(ctx, opts)
   }
 }

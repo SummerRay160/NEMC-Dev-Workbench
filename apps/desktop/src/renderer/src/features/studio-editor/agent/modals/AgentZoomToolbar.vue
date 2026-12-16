@@ -35,7 +35,7 @@ const { t } = useI18n()
     <NTooltip placement="top">
       <template #trigger>
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :aria-label="t('studioEditor.agentChat.zoomFit')"
           @click="emit('fit')"
@@ -48,7 +48,7 @@ const { t } = useI18n()
     <NTooltip v-for="pct in [100, 200]" :key="pct" placement="top">
       <template #trigger>
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :aria-label="t(`studioEditor.agentChat.zoom${pct}`)"
           @click="emit('update:zoomPct', pct)"
@@ -61,7 +61,7 @@ const { t } = useI18n()
     <NTooltip placement="top">
       <template #trigger>
         <NButton
-          size="tiny"
+          size="small"
           quaternary
           :aria-label="t('studioEditor.agentChat.zoomReset')"
           @click="emit('reset')"

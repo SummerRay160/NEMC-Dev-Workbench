@@ -1,20 +1,83 @@
 /** Agent 对话状态机纯辅助函数：CLI 筛选、附件摘要、工具列表更新、断线收敛与同标签差异计算。 */
-import { markRaw } from 'vue'
+import { markRaw, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import type {
   AgentChatCliOption,
   AgentChatConfigOption,
+  AgentChatConnectionState,
+  AgentChatConversationSummary,
+  AgentChatDomain,
   AgentChatImageAttachment,
+  AgentChatMcpStatus,
+  AgentChatPermissionPolicy,
+  AgentChatPermissionRequest,
   AgentChatPlanItem,
+  AgentChatSlashCommand,
   AgentChatStreamEvent,
-  AgentChatToolCallState
+  AgentChatToolCallState,
+  AgentChatUsage
 } from '../../../../../../shared/dto/agent-chat'
-import type { EditorDesignMockup } from '../../../../../../shared/dto/studio-editor'
+import type {
+  EditorDesignMockup,
+  EditorDesignMockupSummary
+} from '../../../../../../shared/dto/studio-editor'
+import type { useRequest } from '../../../../composables/use-request'
 import type {
   EditorAgentAdapter,
   EditorAgentAttachment,
   EditorAgentCanvasSnapshot,
   EditorAgentDiffEntry
-} from './editor-agent-adapter'
+} from '../adapter'
+
+export interface ChatRefs {
+  readonly allClis: ShallowRef<readonly AgentChatCliOption[]>
+  readonly selectedAgentId: Ref<string>
+  readonly status: Ref<AgentChatConnectionState>
+  readonly statusMessage: Ref<string | null>
+  readonly conversationId: Ref<string>
+  readonly conversationProjectId: Ref<string>
+  readonly conversationDomain?: Ref<AgentChatDomain | null>
+  readonly conversationCreatedAt: Ref<number>
+  readonly acpSessionId: Ref<string | null>
+  readonly history: ShallowRef<readonly AgentChatConversationSummary[]>
+  readonly configOptions: ShallowRef<readonly AgentChatConfigOption[]>
+  readonly savedConfigValues: Ref<Record<string, string>>
+  readonly commands: ShallowRef<readonly AgentChatSlashCommand[]>
+  readonly usage: ShallowRef<AgentChatUsage | null>
+  readonly permissionPolicy: Ref<AgentChatPermissionPolicy>
+  readonly messages: Ref<ChatTurnMessage[]>
+  readonly permissions: Ref<AgentChatPermissionRequest[]>
+  readonly attachments: Ref<EditorAgentAttachment[]>
+  readonly includeContext: Ref<boolean>
+  readonly mcpStatus: Ref<AgentChatMcpStatus | null>
+  readonly enablingMcp: Ref<boolean>
+  readonly mockups: ShallowRef<readonly EditorDesignMockupSummary[]>
+}
+
+export interface DomainConversationSlot {
+  readonly conversationId: string
+  readonly conversationProjectId: string
+  readonly conversationDomain: AgentChatDomain
+  readonly conversationCreatedAt: number
+  readonly savedConfigValues: Record<string, string>
+  messages: ChatTurnMessage[]
+}
+
+export interface ChatCtx {
+  readonly getChatId: () => string
+  readonly getAdapter: () => EditorAgentAdapter
+  readonly fallbackTitle: () => string
+  readonly run: ReturnType<typeof useRequest>['run']
+  readonly s: ChatRefs
+  readonly clis: ComputedRef<readonly AgentChatCliOption[]>
+  readonly isStreaming: ComputedRef<boolean>
+  readonly pendingTurnEvents: Map<string, AgentChatStreamEvent[]>
+  readonly domainConversations?: Map<AgentChatDomain, DomainConversationSlot>
+  readonly isPanelActive?: () => boolean
+  connectSeq: number
+  sendSeq?: number
+  pendingConnectOrSend?: number
+  initializedProject: string
+}
 
 export interface ChatTurnMessage {
   readonly id: string
@@ -96,7 +159,7 @@ export function pickInitialAgentId(
   return clis[0]?.id ?? ''
 }
 
-export function serializeAttachmentNotes(items: readonly EditorAgentAttachment[]): string {
+function serializeAttachmentNotes(items: readonly EditorAgentAttachment[]): string {
   if (items.length === 0) return ''
   const lines = items.map((item) => {
     if (item.kind === 'node')
@@ -246,4 +309,31 @@ export function formatAgentDiffLines(
     }
   }
   return out
+}
+
+export function buildUserTurn(
+  prompt: string,
+  attachments: readonly EditorAgentAttachment[],
+  tabId: string | null
+): ChatTurnMessage {
+  return makeTurnMessage({
+    id: `u_${Date.now()}`,
+    role: 'user',
+    text: prompt,
+    attachments: [...attachments],
+    tabId,
+    checkpointId: null,
+    beforeSnapshot: null,
+    streaming: false
+  })
+}
+
+export function buildSendContextSummary(
+  includeContext: boolean,
+  adapter: EditorAgentAdapter,
+  attachments: readonly EditorAgentAttachment[]
+): string {
+  const attachText = serializeAttachmentNotes(attachments)
+  const baseCtx = includeContext ? adapter.buildContextSummary() : ''
+  return [baseCtx, attachText].filter(Boolean).join('\n\n')
 }

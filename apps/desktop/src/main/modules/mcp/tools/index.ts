@@ -86,6 +86,19 @@ import {
   projectsList
 } from './projects/projects.tools'
 import { projectReview, projectReviewResult } from './projects/review.tools'
+import {
+  studioAnimCheckpoint,
+  studioAnimDraftOps,
+  studioAnimEditTimeline,
+  studioAnimInspect,
+  studioAnimOpen,
+  studioAnimPoseIk,
+  studioAnimRenderSheet,
+  studioAnimRigConfig,
+  studioAnimSessions,
+  studioAnimSimulatePhysics,
+  studioAnimValidateSave
+} from './studio-anim'
 import { studioUiDesignAssets, studioUiDesignPreview } from './studio-ui/studio-ui-design.tools'
 import {
   studioUiBatch,
@@ -174,6 +187,17 @@ export const MCP_TOOLS: readonly McpTool[] = [
   studioUiCheckpoint,
   studioUiUndo,
   studioUiSave,
+  studioAnimSessions,
+  studioAnimOpen,
+  studioAnimInspect,
+  studioAnimRenderSheet,
+  studioAnimPoseIk,
+  studioAnimSimulatePhysics,
+  studioAnimEditTimeline,
+  studioAnimRigConfig,
+  studioAnimDraftOps,
+  studioAnimCheckpoint,
+  studioAnimValidateSave,
   testingSaves,
   testingSave,
   testingLaunch,
