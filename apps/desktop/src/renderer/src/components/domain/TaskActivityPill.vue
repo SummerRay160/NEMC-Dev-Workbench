@@ -13,6 +13,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   cancel: [taskId: string]
+  dismiss: [taskId: string]
+  clearFailed: []
   openView: [pluginId: string, viewId: string]
 }>()
 
@@ -45,6 +47,11 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
   if (status === 'cancelled') return 'warning'
   return 'info'
 }
+
+function taskDetailText(task: PluginTaskView): string {
+  const base = task.detail || task.rateText || t('plugins.tasks.noDetail')
+  return task.detail && task.rateText ? `${base} · ${task.rateText}` : base
+}
 </script>
 
 <template>
@@ -74,7 +81,18 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
     <div class="task-popover">
       <div class="task-popover__head">
         <span>{{ t('plugins.tasks.popoverTitle') }}</span>
-        <span class="task-popover__sub">{{ summaryLabel }}</span>
+        <div class="task-popover__head-right">
+          <span class="task-popover__sub">{{ summaryLabel }}</span>
+          <NButton
+            v-if="failedTasks.length > 0"
+            size="tiny"
+            quaternary
+            class="task-popover__clear"
+            @click="emit('clearFailed')"
+          >
+            {{ t('plugins.tasks.clearFailed') }}
+          </NButton>
+        </div>
       </div>
       <div class="task-popover__list">
         <div
@@ -85,10 +103,15 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
         >
           <div class="task-row__top">
             <div class="task-row__title">
-              <span class="task-row__plugin">{{ task.pluginName }}</span>
-              <span class="task-row__name">{{ task.title }}</span>
+              <span class="task-row__plugin" :title="task.pluginName">{{ task.pluginName }}</span>
+              <span class="task-row__name" :title="task.title">{{ task.title }}</span>
             </div>
-            <NTag size="small" :bordered="false" :type="statusTagType(task.status)">
+            <NTag
+              size="small"
+              :bordered="false"
+              :type="statusTagType(task.status)"
+              class="task-row__status"
+            >
               {{ t(`plugins.tasks.status.${task.status}`) }}
             </NTag>
           </div>
@@ -101,9 +124,8 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
             :height="4"
           />
           <div class="task-row__bottom">
-            <span class="task-row__detail">
-              {{ task.detail || task.rateText || t('plugins.tasks.noDetail') }}
-              <template v-if="task.detail && task.rateText"> · {{ task.rateText }}</template>
+            <span class="task-row__detail" :title="taskDetailText(task)">
+              {{ taskDetailText(task) }}
             </span>
             <div class="task-row__actions">
               <NButton
@@ -111,6 +133,7 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
                 size="tiny"
                 quaternary
                 :aria-label="t('plugins.tasks.openPanel')"
+                :title="t('plugins.tasks.openPanel')"
                 @click="emit('openView', task.pluginId, task.viewId)"
               >
                 <template #icon><ExternalLink :size="12" /></template>
@@ -121,7 +144,18 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
                 quaternary
                 type="error"
                 :aria-label="t('plugins.tasks.cancel')"
+                :title="t('plugins.tasks.cancel')"
                 @click="emit('cancel', task.taskId)"
+              >
+                <template #icon><X :size="12" /></template>
+              </NButton>
+              <NButton
+                v-else
+                size="tiny"
+                quaternary
+                :aria-label="t('plugins.tasks.dismiss')"
+                :title="t('plugins.tasks.dismiss')"
+                @click="emit('dismiss', task.taskId)"
               >
                 <template #icon><X :size="12" /></template>
               </NButton>
@@ -199,6 +233,8 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
 
 .task-popover {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--nw-sp-2);
 }
 
@@ -206,8 +242,17 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--nw-sp-2);
+  min-width: 0;
   font-size: var(--nw-fs-sm);
   font-weight: 600;
+}
+
+.task-popover__head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nw-sp-2);
+  flex: none;
 }
 
 .task-popover__sub {
@@ -216,15 +261,24 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
   color: var(--nw-text-3);
 }
 
+.task-popover__clear {
+  flex: none;
+}
+
 .task-popover__list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--nw-sp-2);
   max-height: 280px;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
 .task-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 6px;
   padding: var(--nw-sp-2);
   border: 1px solid var(--nw-border);
@@ -237,6 +291,7 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-2);
+  min-width: 0;
 }
 
 .task-row__title {
@@ -244,34 +299,52 @@ function statusTagType(status: PluginTaskView['status']): 'info' | 'success' | '
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex: 1 1 auto;
   font-size: var(--nw-fs-xs);
 }
 
 .task-row__plugin {
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--nw-text-3);
 }
 
 .task-row__name {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
 }
 
+.task-row__status {
+  flex: none;
+}
+
 .task-row__bottom {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--nw-sp-2);
+  min-width: 0;
 }
 
 .task-row__detail {
+  flex: 1 1 auto;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-size: var(--nw-fs-xs);
+  line-height: 1.45;
   color: var(--nw-text-3);
 }
 

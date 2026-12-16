@@ -140,13 +140,27 @@ function createPluginActions(
   const cancelTask = (taskId: string): Promise<Result<null>> =>
     invoke('plugins:cancel-task', { taskId })
 
+  const dismissTask = (taskId: string): Promise<Result<null>> =>
+    invoke('plugins:dismiss-task', { taskId })
+
+  const clearFailedTasks = (): Promise<Result<null>> => invoke('plugins:clear-failed-tasks', null)
+
   const runCommand = (
     pluginId: string,
     commandId: string,
     projectId?: string | null
   ): Promise<Result<unknown>> => invoke('plugins:run-command', { pluginId, commandId, projectId })
 
-  return { fetchDetail, setEnabled, rollback, uninstall, cancelTask, runCommand }
+  return {
+    fetchDetail,
+    setEnabled,
+    rollback,
+    uninstall,
+    cancelTask,
+    dismissTask,
+    clearFailedTasks,
+    runCommand
+  }
 }
 
 function createSnapshotSync(refs: PluginStoreRefs) {

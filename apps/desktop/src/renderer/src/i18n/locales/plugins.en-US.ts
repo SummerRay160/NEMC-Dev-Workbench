@@ -72,6 +72,8 @@ const plugins: typeof pluginsZh = {
     noDetail: 'Working',
     openPanel: 'Open plugin panel',
     cancel: 'Cancel task',
+    dismiss: 'Dismiss',
+    clearFailed: 'Clear failed',
     status: {
       running: 'Running',
       completed: 'Completed',

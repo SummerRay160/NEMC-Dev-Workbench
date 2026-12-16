@@ -75,6 +75,8 @@ export interface PluginsContract {
     response: string | null
   }
   'plugins:cancel-task': { request: { taskId: string }; response: null }
+  'plugins:dismiss-task': { request: { taskId: string }; response: null }
+  'plugins:clear-failed-tasks': { request: null; response: null }
   'plugins:shared-tools': {
     request:
       | { action: 'list' }
@@ -126,6 +128,8 @@ export const PLUGINS_CHANNELS = [
   'plugins:project-assets',
   'plugins:project-asset-media',
   'plugins:cancel-task',
+  'plugins:dismiss-task',
+  'plugins:clear-failed-tasks',
   'plugins:shared-tools'
 ] as const satisfies readonly (keyof PluginsContract)[]
 

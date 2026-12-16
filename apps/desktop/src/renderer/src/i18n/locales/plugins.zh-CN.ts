@@ -70,6 +70,8 @@ export default {
     noDetail: '正在处理',
     openPanel: '打开插件面板',
     cancel: '取消任务',
+    dismiss: '关闭提示',
+    clearFailed: '清空失败',
     status: {
       running: '进行中',
       completed: '已完成',

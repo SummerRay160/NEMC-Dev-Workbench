@@ -101,6 +101,16 @@ function lifecycleAndToolRoutes(plugins: PluginsService): AnyRoute[] {
       handle: (i) => plugins.cancelTask(i.taskId)
     }),
     defineRoute({
+      channel: 'plugins:dismiss-task',
+      schema: z.object({ taskId: z.string().min(1) }).strict(),
+      handle: (i) => plugins.dismissTask(i.taskId)
+    }),
+    defineRoute({
+      channel: 'plugins:clear-failed-tasks',
+      schema: z.null(),
+      handle: () => plugins.clearFailedTasks()
+    }),
+    defineRoute({
       channel: 'plugins:shared-tools',
       schema: sharedToolsSchema,
       handle: (i) => plugins.sharedTools(i)

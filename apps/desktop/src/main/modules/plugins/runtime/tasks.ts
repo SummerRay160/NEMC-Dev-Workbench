@@ -41,6 +41,8 @@ export interface TaskRegistry {
   log(pluginId: string, taskId: string | null, line: string): void
   finish(pluginId: string, taskId: string, outcome: PluginTaskFinishOutcome): boolean
   cancelTask(taskId: string): Result<null>
+  dismissTask(taskId: string): Result<null>
+  clearFailedTasks(): Result<null>
   cancelPluginTasks(pluginId: string): void
   stopAllTasks(): Promise<void>
   activeTaskCount(pluginId?: string): number
@@ -218,6 +220,32 @@ function cancelTaskImpl(input: {
   return ok(null)
 }
 
+function dismissTaskImpl(
+  tasks: Map<string, MutableTask>,
+  emitter: ReturnType<typeof createTaskEmitter>,
+  taskId: string
+): Result<null> {
+  const task = tasks.get(taskId)
+  if (!task || task.status === 'running') return ok(null)
+  tasks.delete(taskId)
+  emitter.emitNow()
+  return ok(null)
+}
+
+function clearFailedTasksImpl(
+  tasks: Map<string, MutableTask>,
+  emitter: ReturnType<typeof createTaskEmitter>
+): Result<null> {
+  let changed = false
+  for (const [id, task] of [...tasks.entries()]) {
+    if (task.status !== 'failed') continue
+    tasks.delete(id)
+    changed = true
+  }
+  if (changed) emitter.emitNow()
+  return ok(null)
+}
+
 export function createTaskRegistry(deps: TaskRegistryDeps): TaskRegistry {
   const now = deps.now ?? Date.now
   const tasks = new Map<string, MutableTask>()
@@ -245,6 +273,8 @@ export function createTaskRegistry(deps: TaskRegistryDeps): TaskRegistry {
         ts: now(),
         onCancelToWorker: deps.onCancelToWorker
       }),
+    dismissTask: (taskId) => dismissTaskImpl(tasks, emitter, taskId),
+    clearFailedTasks: () => clearFailedTasksImpl(tasks, emitter),
     cancelPluginTasks(pluginId) {
       const changed = cancelTasksWhere({
         tasks,
