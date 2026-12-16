@@ -1,6 +1,6 @@
 {
   "name": "@workbench/plugin-contract",
-  "version": "0.2.2-beta",
+  "version": "0.3.0-beta",
   "private": true,
   "license": "MIT",
   "description": "工作台插件系统的零依赖共享契约、清单校验、生命周期状态与声明式 UI Schema",
