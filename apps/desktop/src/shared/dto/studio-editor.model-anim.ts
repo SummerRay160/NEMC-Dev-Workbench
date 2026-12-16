@@ -3,6 +3,25 @@ export * from './studio-editor.rig'
 
 export type StudioEditorKind = 'jsonui' | 'model_anim' | 'vfx' | 'map'
 
+export interface StudioEditorPluginDomainSpec {
+  readonly id: string
+  readonly pluginId: string
+  readonly title: string
+  readonly iconName?: string
+  readonly viewId: string
+  readonly renderer: 'declarative' | 'iframe'
+}
+
+export interface StudioEditorPluginDockSpec {
+  readonly id: string
+  readonly pluginId: string
+  readonly title: string
+  readonly dockSlot: 'leftTop' | 'leftBottom' | 'bottom' | 'right'
+  readonly domains: readonly ('jsonui' | 'model_anim' | '*')[]
+  readonly viewId: string
+  readonly renderer: 'declarative' | 'iframe'
+}
+
 export type EditorSubmode = 'model' | 'animation' | 'texture_inspector'
 
 export type ProjectAssetPackKind = 'behavior' | 'resource' | 'project'

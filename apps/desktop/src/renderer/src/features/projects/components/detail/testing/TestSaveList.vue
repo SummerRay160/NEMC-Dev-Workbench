@@ -2,7 +2,7 @@
 /** 测试存档：每个存档两行，上面是名称、状态与说明（过长时滚动显示），下面是操作；运行中可以重载、看日志与停止。 */
 import { useI18n } from 'vue-i18n'
 import { NButton, NCard, NDropdown, NTag } from 'naive-ui'
-import { Ellipsis, FileText, Globe, Play, RotateCw, Square } from 'lucide-vue-next'
+import { Ellipsis, FileText, Globe, Play, RotateCw, ShieldCheck, Square } from 'lucide-vue-next'
 import {
   isRunning,
   type TestReloadKind,
@@ -26,6 +26,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   enter: [save: TestSaveView]
+  enterSafe: [save: TestSaveView]
   stop: [save: TestSaveView]
   edit: [save: TestSaveView]
   writeBack: [save: TestSaveView]
@@ -51,6 +52,11 @@ const snapshotOptions = (s: TestSaveView) =>
 
 /** 世界相关的操作只在游戏没运行、世界已创建时可用（锁定显示，不隐藏）。 */
 const menuOf = (s: TestSaveView) => [
+  {
+    key: 'enterSafe',
+    label: t('projects.testing.safeLaunch'),
+    disabled: live(s)
+  },
   {
     key: 'edit',
     label: t('projects.testing.edit'),
@@ -87,7 +93,8 @@ const menuOf = (s: TestSaveView) => [
 function onMenu(save: TestSaveView, key: string | number): void {
   const name = String(key)
   if (name.startsWith('snapshot:')) return emit('restore', save, name.slice('snapshot:'.length))
-  if (name === 'edit') emit('edit', save)
+  if (name === 'enterSafe') emit('enterSafe', save)
+  else if (name === 'edit') emit('edit', save)
   else if (name === 'logs') emit('logs', save)
   else if (name === 'openWorld') emit('openWorld', save)
   else if (name === 'snapshot') emit('snapshot', save)
@@ -157,6 +164,31 @@ const metaOf = (s: TestSaveView): string =>
             class="save__error"
             :text="failureText(s.lastError) ?? ''"
           />
+          <div v-if="s.lastError?.injectedPlugins?.length" class="save__attribution">
+            <span class="save__attribution-label">
+              {{ t('projects.testing.crashAttributionLabel') }}
+            </span>
+            <NTag
+              v-for="pid in s.lastError.injectedPlugins"
+              :key="pid"
+              size="tiny"
+              :bordered="false"
+              type="warning"
+            >
+              {{ pid }}
+            </NTag>
+            <NButton
+              size="tiny"
+              type="warning"
+              secondary
+              :disabled="live(s)"
+              :loading="busy === s.id"
+              @click="emit('enterSafe', s)"
+            >
+              <template #icon><ShieldCheck :size="12" /></template>
+              {{ t('projects.testing.relaunchSafeMode') }}
+            </NButton>
+          </div>
         </div>
         <NDropdown
           trigger="click"
@@ -185,10 +217,16 @@ const metaOf = (s: TestSaveView): string =>
               {{ t('projects.testing.stop') }}
             </NButton>
           </template>
-          <NButton v-else size="small" :loading="busy === s.id" @click="emit('enter', s)">
-            <template #icon><Play :size="13" /></template>
-            {{ t('projects.testing.enter') }}
-          </NButton>
+          <template v-else>
+            <NButton size="small" :loading="busy === s.id" @click="emit('enter', s)">
+              <template #icon><Play :size="13" /></template>
+              {{ t('projects.testing.enter') }}
+            </NButton>
+            <NButton size="small" :loading="busy === s.id" @click="emit('enterSafe', s)">
+              <template #icon><ShieldCheck :size="13" /></template>
+              {{ t('projects.testing.safeLaunch') }}
+            </NButton>
+          </template>
         </div>
       </li>
     </ul>
@@ -272,6 +310,19 @@ const metaOf = (s: TestSaveView): string =>
 .save__error {
   color: var(--nw-warning);
   font-size: var(--nw-fs-sm);
+}
+
+.save__attribution {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nw-sp-1);
+  margin-top: 2px;
+}
+
+.save__attribution-label {
+  color: var(--nw-text-2);
+  font-size: var(--nw-fs-xs);
 }
 
 .save__actions {

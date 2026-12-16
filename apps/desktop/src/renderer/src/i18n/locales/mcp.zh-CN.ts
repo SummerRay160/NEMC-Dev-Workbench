@@ -154,7 +154,15 @@ export default {
     testing: '开发测试',
     platform: '开发者平台',
     data: '数据与收益',
-    docs: '开发文档'
+    docs: '开发文档',
+    plugins: '插件工具'
+  },
+  pluginsGroup: {
+    sourceBadge: '插件 · {name}',
+    genericBadge: '插件',
+    defaultDenyNote:
+      '插件扩展工具默认处于“停用”状态，且不会因全局“强制解禁权限”自动放行；仅在上方显式设为“允许”时才可免弹窗直接执行。',
+    empty: '当前没有已启用插件提供 MCP 工具'
   },
   risks: { read: '只读', local: '本机测试', write: '修改本地', platform: '写入平台' },
   permissions: { allow: '允许', ask: '询问', deny: '停用' },

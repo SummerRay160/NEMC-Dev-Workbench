@@ -6,7 +6,7 @@
     <!-- 渲染进程只加载本地打包资源；平台接口一律经主进程访问，因此 connect-src 不放行外部域名；图片只放行平台的 CDN 域名（活动头图、上传预览）。 -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.163.com https://*.127.net https://*.126.net https://*.netease.com https://avatars.githubusercontent.com; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.163.com https://*.127.net https://*.126.net https://*.netease.com https://avatars.githubusercontent.com nw-plugin-icon: nw-media:; media-src 'self' blob: nw-media:; font-src 'self' data:; connect-src 'self'; frame-src nw-plugin:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>NEMC Workbench</title>

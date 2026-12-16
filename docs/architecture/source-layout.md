@@ -22,6 +22,7 @@ NEMC_Dev_Workbench/
 │  └─ desktop/              Electron 应用（main / preload / renderer / shared / scripts）
 ├─ packages/
 │  ├─ shared/               结果模型、脱敏、纯 JSONC、CRC32 与版本比较。零运行时依赖
+│  ├─ plugin-contract/      插件系统零依赖共享契约：清单校验、12 态生命周期、RPC 信封与声明式 UI Schema
 │  ├─ nemc-api/             开发者平台客户端。不依赖 Electron、Node 文件系统与界面库
 │  ├─ workspace-core/       本地模组工程的纯逻辑：manifest、.mcwb、识别、模板、导入、打包
 │  ├─ mc-model-anim-engine/ 跨版本纯 TS 模型与动作核心引擎：场景 IR、能力档案、无 eval Molang、IK/物理端口与 Unbaking、多格式 Codec 与纯几何数据
@@ -48,12 +49,12 @@ shared/
 │  ├─ channels.ts      preload 的通道与事件白名单：合并各区的列表，编译期保证与契约表一致
 │  └─ areas/           一个区对应一个主进程模块：app、settings、session、marketing、listing、editor、shell、resources、
 │                      analytics、income、community、developer、incentive、devdocs、vcs、devpacks、projects、testing、
-│                      tools（mcdk、tracy 与 python-env）、review、storage、mcp、updater、studio-editor（含 studio-editor.model-anim.ts）、agent-chat；每个文件导出 XxxContract、XXX_CHANNELS（有事件时还有事件表）
-├─ dto/                跨进程传输的视图模型，按领域分文件；download.ts 为通用的下载进度；studio-editor 模型动作协同 DTO 拆分为
+│                      tools（mcdk、tracy 与 python-env）、review、storage、mcp、updater、studio-editor（含 studio-editor.model-anim.ts）、agent-chat、plugins；每个文件导出 XxxContract、XXX_CHANNELS（有事件时还有事件表）
+├─ dto/                跨进程传输的视图模型，按领域分文件；download.ts 为通用的下载进度；plugins.ts 为插件列表/市场/任务/面板视图；studio-editor 模型动作协同 DTO 拆分为
 │                      studio-editor.rig.ts、studio-editor.model-anim.ts、studio-editor.model-anim-shared.ts、studio-editor.model-anim-agent.ts 与 studio-editor.model-anim-ops.ts
 ├─ theme.ts            主题名（dark / light / moss）、跟随系统时的换算
 ├─ window-chrome.ts    标题栏高度与各主题的原生窗口配色，主进程与渲染进程共用
-├─ tool-routes.ts      独立工具窗口（日志、性能分析、编辑器）的路由，主进程开窗口与渲染进程注册页面共用
+├─ tool-routes.ts      独立工具窗口（日志、性能分析、编辑器、插件工具窗）的路由，主进程开窗口与渲染进程注册页面共用
 ├─ analytics-rules.ts  数据分析各页的指标与可选日期范围（与网页端一致），界面的日期选择与 MCP 数据工具的校验共用
 ├─ log-level.ts        日志行的级别判断（levelsOf 让 Traceback 的后续行随前一行算错误），主进程、日志窗口与 MCP 工具共用
 ├─ rich-link.ts        富文本链接允许的域名，主进程校验与界面编辑共用
@@ -86,10 +87,12 @@ main/
 │                          Python 环境的检测与模块安装
 ├─ bootstrap-mcp.ts        组合根的 MCP 部分：其他模块的路由（进程内调用）、本机监听、剪贴板与主窗口
 ├─ bootstrap-editor.ts     组合根的编辑器平台部分：多编辑器窗口池、UtilityProcess 渲染工作进程、文件监听与 studio-editor 模块
+├─ bootstrap-plugins.ts    组合根的插件系统部分：自定义协议桥、零 Cookie GitHub 分发、Sidecar、独立插件窗与 plugins 模块
 ├─ bootstrap-agent-chat.ts 组合根的编辑器 Agent 对话部分：把 ACP 子进程、MCP 凭据、项目目录与编辑器检查点注入 agent-chat 模块
 ├─ bootstrap-stdio.ts      以 --mcp-stdio 启动时的组合根：不开窗口、不占单实例锁，标准输入输出转发给正在运行的工作台
 ├─ workers/                独立工作线程 / UtilityProcess 入口（与主进程分离，不阻塞事件循环）
 │  ├─ editor-worker.ts         离线 JSON UI 渲染工作进程（调用 @etrnex-studio/jsonui-engine）
+│  ├─ plugin-host-worker.ts    插件 Tier 1 UtilityProcess Harness：加载外部插件模块并调度 JSON-RPC
 │  ├─ devpacks-worker.ts       开发包 `node:worker_threads` 工作线程入口：版本扫描、目录体积统计与消息分派
 │  └─ devpacks-worker-core.ts  开发包 Worker 核心：流式 MD5 校验、路径 containment 校验与跨版本单遍流式复用预检
 ├─ late-bound.ts           组合根里两个互相需要的模块（项目 ↔ 网页端）：先交出引用，创建完再填上
@@ -127,6 +130,10 @@ main/
 │  ├─ app-updater.ts           electron-updater 的适配：只在打包后的 Windows 版中创建，不自动下载，不校验安装程序签名
 │  ├─ acp-process.ts           ACP 子进程无 shell 启动器：环境变量过滤、PATH 绝对路径校验与 Windows 进程树清理
 │  ├─ editor-worker-host.ts    UtilityProcess 托管器：分派 JSON UI 离线渲染请求、超时重启、并发队列上限与崩溃自动拉起
+│  ├─ worker-env.ts            UtilityProcess 公共环境变量净化器（剥离 ELECTRON_* 与敏感凭据键），editor 与 plugin Worker 共用
+│  ├─ plugin-worker-host.ts / plugin-worker-rpc.ts  插件 Tier 1 UtilityProcess 池、并发与堆上限（--js-flags=--max-old-space-size）、空闲回收、熔断与双向 RPC
+│  ├─ plugin-net.ts / plugin-net-stream.ts  插件零 Cookie 会话请求器：net.request 手动重定向、Device Flow 主机白名单注入、401 匿名降级与跨源剥离 Authorization
+│  ├─ plugin-sidecar.ts        插件 Tier 2 Sidecar 托管器：基于 process-runner 无 shell 启动，停用/退出时整树终止（taskkill /T /F）
 │  ├─ file-watcher.ts          按目录引用计数的文件变更监听：防抖、自写忽略窗口与异常兜底
 │  ├─ html-preview-capture.ts  零脚本离屏 HTML 设计稿截图工厂：串行队列、离线无权限分区与全流程超时控制
 │  └─ app-info.ts / license-report.ts  应用与运行时版本；构建生成的许可清单
@@ -135,13 +142,15 @@ main/
 │  ├─ events.ts                createPublisher：主进程 → 渲染进程的事件
 │  └─ errors.ts                未预期异常 → internal
 ├─ windows/                窗口工厂与安全策略
-│  ├─ app-protocol.ts          渲染页的 app://renderer/ 协议：只读打包出的渲染目录
+│  ├─ app-protocol.ts          应用退出前统一单次注册特权协议（app、nw-plugin、nw-plugin-icon、nw-media）与 app://renderer/ 处理器
+│  ├─ plugin-protocol.ts       插件协议处理器：nw-plugin:// 沙箱静态资源与 CSP、nw-plugin-icon:// 光栅图标、nw-media:// 手动 206 Range 流
 │  ├─ main-window.ts           主窗口：自绘标题栏 + 原生窗口按钮覆盖层；渲染入口与可信页面判定
-│  ├─ tool-window.ts           独立工具窗口的共同部分；log-window.ts、perf-window.ts 由组合根各创建一次
+│  ├─ tool-window.ts           独立工具窗口的共同部分；log-window.ts、perf-window.ts、plugin-window.ts 由组合根创建
+│  ├─ plugin-window.ts         独立插件工具窗（#/tools/plugin/:pluginId/:viewId）工厂与跨窗刷新
 │  ├─ editor-windows.ts        多编辑器窗口池：按 windowId 建窗、定向推送事件、支持合页/分页与未保存关闭拦截
 │  ├─ window-theme.ts          原生窗口随主题换色；跟随系统时监听系统深浅色
-│  ├─ quit-guard.ts            退出应用前检查运行中的开发测试：主窗口可用时推送 app:quit-confirm 由应用内弹窗确认，不可用时退回系统对话框兜底
-│  ├─ security.ts              窗口共用的网页偏好、外链白名单、导航拦截、权限策略、打包后的菜单
+│  ├─ quit-guard.ts            退出应用前检查运行中的开发测试与插件长任务：主窗口可用时推送 app:quit-confirm 由应用内弹窗确认，不可用时退回系统对话框兜底
+│  ├─ security.ts              窗口共用的网页偏好、外链白名单、主帧与子帧（will-frame-navigate）导航拦截、权限策略、打包后的菜单
 │  └─ login-window.ts / login-navigation.ts  官方登录窗口（独立分区、无 preload）与它的导航白名单
 └─ modules/                业务模块，一个领域一个目录
    ├─ app/                     应用信息、许可清单、打开外链
@@ -166,7 +175,11 @@ main/
    ├─ review/                  模拟审查（[模拟审查](review.md)）：按推送的方式打包到临时目录、解压、调用 workspace-core 的检查、
    │                           运行随应用发布的 Python 启动脚本（resources/review/），保存上次结果；项目与 Python 环境经端口注入
    ├─ mcp/                     MCP 服务（[MCP 服务](mcp.md)）：设置与令牌、权限、调用确认与记录、启停监听；tools/ 为工具定义（按分组分为 projects/、studio-ui/、studio-anim/、testing/、platform/、data/），
-   │                           经进程内的 IPC 路由完成工作；agents/ 把服务写进各 Agent 的用户级配置并探测本机 CLI
+   │                           mcp.plugins.ts 为插件动态 MCP 工具适配器与隔离围栏；经进程内的 IPC 路由完成工作；agents/ 把服务写进各 Agent 的用户级配置并探测本机 CLI
+   ├─ plugins/                 插件系统（[插件系统](plugins.md)）：根目录为服务、核心上下文、IPC、端口与视图映射；
+   │                           lifecycle/（12 态状态机、兼容性、安装来源与安装/卸载/回滚用例）、storage/（路径解析、控制面状态、不可变版本目录、kv 存储与 shared/ 暂存防覆写）、
+   │                           runtime/（Worker 池管理、RPC 桥、节流任务中心、声明式面板桥与项目元素资产轻量扫描 `project-assets.ts`）、market/（静态市场索引、GitHub Releases 直连、本地压缩包/dev-dir 侧载与光栅图标缓存）、
+   │                           integrations/（TestingPluginsPort、McpPluginsPort 与 StudioEditorPluginsPort 适配层）
    ├─ agent-chat/              编辑器共用 ACP 对话：基于官方 SDK 管理每窗口热会话（按编辑域绑定 MCP 作用域并在切域时淘汰重建）、只读鉴权策略、消息脱敏、多窗历史互斥与定向流式推送
    ├─ studio-editor/           编辑器平台（[编辑器平台](studio-editor.md)）：windows/（多窗口合页分页与同项目约束）、sessions/（编辑会话、JSON UI 与草稿提案、检查点、源控件穿透、渲染进程双向 RPC 桥 `sessions/sessions.rpc.ts`，以及 `sessions.registry.ts` / `sessions.open.ts` / `sessions.draft.ts` / `sessions.node-preview.ts` / `sessions.agent.ts` / `sessions.source.ts` / `sessions.state.ts` / `sessions.records.ts` / `sessions.preview.ts` / `sessions.extras.ts`）、
    │                           anim-ops/（会话列举/检视/FBIK/物理/时间轴/骨架与离线动作批量编辑用例 `anim-ops.sessions.ts` / `anim-ops.inspect.ts` / `anim-ops.ik.ts` / `anim-ops.pose.ts` / `anim-ops.physics.ts` / `anim-ops.physics-tracks.ts` / `anim-ops.timeline.ts` / `anim-ops.timeline-events.ts` / `anim-ops.rig.ts` / `anim-ops.rig-props.ts` / `anim-ops.service.ts`）、audio/（项目音频扫描与导入 `audio.ops.ts` / `audio.defs.ts`）、model-anim/（路由与校验 `model-anim.ipc.ts` / `model-anim.schema.ts` / `model-anim.agent-schema.ts`，预览载体、贴图侧车、内置虚拟人偶会话 `model-anim.virtual.ts` 与挂载动画编排 `model-anim.context.ts` / `model-anim.diff.ts` / `model-anim.draft.ts` / `model-anim.load.ts` / `model-anim.preview-rig.ts` / `model-anim.save.ts` / `model-anim.scene.ts`）、rig-meta/（骨架装配元数据、弯折导出与战斗帧 `rig-meta.store.ts` / `rig-meta.bend-export.ts` / `rig-meta.combat.ts`）、textures/（解码纹理缓存与像素读写 `textures.ops.ts` / `textures.bind.ts` / `textures.model.ts`）、
@@ -238,28 +251,30 @@ renderer/src/
 │                         notice-actions.ts 为更新通知操作按钮渲染，use-account-menu.ts 为账号下拉，use-update-notice.ts 为应用更新弹窗触发与后台下载完成提醒，use-devpack-update-notice.ts 为开发包更新弹窗调度与后台下载完成提醒
 ├─ components/            在组件规范中登记过的共享组件
 │  ├─ base/               与业务无关：AppDialog、AsyncReveal、CardTitle、CollapsibleCard、EmptyState、FilterChip、HelpTip、
-│  │                      InfoRows + InfoRow、LoadingSkeleton、MarqueeText、OptionCard、PageHeader、StatCard、StatusDot、TranslationNotice、
-│  │                      TrendChart、icons/；chart-scale、format-bytes、table-width
-│  └─ domain/             业务组件：ImageField + ImageCropper、ItemThumb、McpApprovalDialog、PlaceholderButton + placeholder-media、
-│                         ProjectCover、SessionStateTag、UploadSlot、WeekCalendar、game-mockup/（游戏画面示意）、rich/（富文本）
+│  │                      InfoRows + InfoRow、LoadingSkeleton、LogTail、MarqueeText、OptionCard、PageHeader、StatCard、StatusDot、TranslationNotice、
+│  │                      TrendChart、icons/；chart-scale、format-bytes、table-width、use-virtual-grid
+│  └─ domain/             业务组件：ImageField + ImageCropper、ItemThumb、McpApprovalDialog、MediaPreview、PlaceholderButton + placeholder-media、
+│                         PluginAssetGrid、PluginIcon、PluginProjectCard、PluginProjectPicker、ProjectCover、SessionStateTag、TaskActivityPill、UploadSlot、WeekCalendar、game-mockup/（游戏画面示意）、rich/（富文本）
 ├─ features/              功能域，一个页面族一个目录：home、projects、listing（含编辑页与资源页）、feedback、messages、
-│  │                      marketing、analytics、income、incentive、rank、developer、devdocs、devpacks、mcp、logs（独立窗口）、
+│  │                      marketing、analytics、income、incentive、rank、developer、devdocs、devpacks、mcp、plugins、logs（独立窗口）、
 │  │                      studio-editor（独立编辑器窗口）、settings、login、accounts
 │  └─ <feature>/
 │     ├─ index.ts             对外出口：routes
 │     ├─ routes.ts
 │     ├─ <feature>-api.ts     本功能对主进程的调用
-│     ├─ views/               路由页面，只负责组合
-│     ├─ components/          仅本功能使用的组件；studio-editor/ 下按子域划分为 views/（EditorWindowView.vue、editor-window-tabs.ts、editor-window-rpc.ts）、agent/（AgentChatPanel.vue、adapter/、components/、markdown/、modals/、session/）与 editors/：jsonui/（canvas/ + math/、inspector/ + sections/、rendering/、tree/）与 model-anim/（components/ + {outliner,popovers,texture}/、composables/ + {ik,pointer,rig,session,timeline,viewport-eval,viewport-runtime}/、display/、gizmo/、inspector/、physics/ + sim/、rendering/ + {encoders,nodes,shaders}/、rig/、state-machine/、texture-inspector/、timeline/ + {dope-sheet,effects,graph}/、viewport/ + {ik,motion-trail}/、model-anim-agent-adapter.ts）
+│     ├─ views/               路由页面，只负责组合（plugins/ 下包含 PluginsView、PluginSidebarPageView、PluginToolWindowView）
+│     ├─ components/          仅本功能使用的组件；plugins/ 下包含 PluginCardItem、PluginDetailPanel、PluginDetailOverview、PluginInstallDialog、PluginMarketTab、PluginSourceTab；studio-editor/ 下按子域划分为 views/（EditorWindowView.vue、editor-window-tabs.ts、editor-window-rpc.ts）、components/（含 plugin-slots.ts、PluginEditorHost.vue、PluginDockTabs.vue）、agent/（AgentChatPanel.vue、adapter/、components/、markdown/、modals/、session/）与 editors/：jsonui/（canvas/ + math/、inspector/ + sections/、rendering/、tree/）与 model-anim/（components/ + {outliner,popovers,texture}/、composables/ + {ik,pointer,rig,session,timeline,viewport-eval,viewport-runtime}/、display/、gizmo/、inspector/、physics/ + sim/、rendering/ + {encoders,nodes,shaders}/、rig/、state-machine/、texture-inspector/、timeline/ + {dope-sheet,effects,graph}/、viewport/ + {ik,motion-trail}/、model-anim-agent-adapter.ts）
 │     ├─ composables/         use-*.ts：本功能的状态与逻辑
 │     └─ <feature>.store.ts   只有状态需要跨视图共享时才建
 ├─ domains/               跨功能共享的业务模块（ADR-0027）：出现第二个使用者的业务逻辑连同弹窗与主进程调用一起放这里
-│  └─ listing/            上架管理的主进程调用（listing-api）、文案格式化、价格规则；actions/ 为组件操作的显隐规则（row-actions）、
-│                         各动作的流程与弹窗（ListingDialogs、dialogs/）、行操作按钮 RowActions 与按 ID 读取上架行（use-component-rows）。
-│                         上架管理页与项目平台页共用
+│  ├─ listing/            上架管理的主进程调用（listing-api）、文案格式化、价格规则；actions/ 为组件操作的显隐规则（row-actions）、
+│  │                      各动作的流程与弹窗（ListingDialogs、dialogs/）、行操作按钮 RowActions 与按 ID 读取上架行（use-component-rows）。
+│  │                      上架管理页与项目平台页共用
+│  └─ plugins/            插件共享宿主（plugins-api.ts、use-plugin-view-panel.ts、PluginViewHost.vue、PluginAttributionBar.vue、DeclarativePluginView.vue、DeclarativeNodeView.vue、
+│                         DeclarativeFormNode.vue、DeclarativeProjectBridge.vue、PluginSandboxFrame.vue）；插件中心、独立侧栏视图、独立工具窗、项目详情插件标签页与 Studio 编辑器共用
 ├─ composables/           跨功能复用的组合式函数：use-request（请求、加载状态与失败提示；失败码查本地化说明）、use-confirm（二次确认）、use-placeholders（一键生成占位素材）、use-height-tween
 ├─ lib/                   无业务含义的纯函数：date-format（日期与时间的显示）、collapse-transition（折叠高度过渡钩子）
-├─ stores/                跨功能的全局状态：settings、session（账号、会话、登录进度）、badges（侧栏提醒）、devpacks（开发包概览、下载进度、更新弹窗与跳过版本、侧栏提示）、item-briefs（组件图标、类别与状态）、mcp-approvals（等待确认的 Agent 调用）、updater（应用内更新的状态）
+├─ stores/                跨功能的全局状态：settings、session（账号、会话、登录进度）、badges（侧栏提醒）、devpacks（开发包概览、下载进度、更新弹窗与跳过版本、侧栏提示）、plugins（已安装插件、侧栏页面投影 `sidebarPages`、活跃长任务与视图状态）、item-briefs（组件图标、类别与状态）、mcp-approvals（等待确认的 Agent 调用）、updater（应用内更新的状态）
 ├─ ipc/
 │  ├─ invoke.ts           类型化的 invoke；只有各功能的 *-api.ts 与 stores 可以导入
 │  └─ client.ts           类型化的 subscribe（主进程推送的事件）
@@ -393,6 +408,21 @@ src/
 
 仅依赖 `@workbench/shared` 与纯 TypeScript 标准库（ES2023），零 Electron、Vue、Naive UI、Pinia、Three.js、`@dimforge/rapier3d-compat` 与 Node 内置模块依赖（dependency-cruiser 的 `mc-model-anim-engine-boundary` 与 `mc-model-anim-engine-no-node`），主进程与渲染进程均可直接导入公开出口；Rapier3D WASM 适配器由桌面端 `renderer/src/features/studio-editor/editors/model-anim/physics/` 按 `PhysicsWorldPort` 隔离实现。
 
+### 4.6 `packages/plugin-contract`
+
+```text
+src/
+├─ index.ts                         唯一公开出口
+├─ dto.ts                           冻结跨端共享 DTO（ProjectSnapshot、TestInstanceInfo、TaskUpdate、PluginIconSpec 等）
+├─ lifecycle.ts                     12 态生命周期常量（PLUGIN_STATES）、三层运行时（PLUGIN_TIERS）与权限/信任等级枚举
+├─ manifest.ts / manifest-validate.ts / manifest-contributes-validate.ts  清单类型与零依赖运行时校验器（validatePluginManifest）
+├─ rpc.ts                           版本化 JSON-RPC v1 信封（PluginRpcRequest / Response / Event）与宿主回调能力集类型
+├─ ui-schema.ts / ui-schema-validate.ts  Declarative UI v1 有限节点联合类型与校验器（阻断 HTML/script 注入）
+└─ validate-helpers.ts              无外部依赖基础类型收窄辅助
+```
+
+零外部运行时依赖与零 `node:*` 导入（dependency-cruiser 的 `plugin-contract-is-leaf`），供主进程、UtilityProcess、渲染进程及外部插件工程共用。
+
 ## 5. `tools/`
 
 ```text
@@ -431,27 +461,28 @@ tools/
 
 由 `.dependency-cruiser.cjs` 在 `pnpm check` 中检查，违反即失败。
 
-| 来源                               | 允许导入                                                                                                                            | 禁止导入                                                                                                                                      |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared`（测试除外）      | 只有类型与同目录源码                                                                                                                | Node 内置模块、任何工作区包、任何第三方运行时包                                                                                               |
-| `packages/nemc-api`                | `shared`                                                                                                                            | `electron`、`node:fs`、`vue`、`naive-ui`、`pinia`、`workspace-core`、`apps/*`                                                                 |
-| `packages/workspace-core`          | `shared`                                                                                                                            | `electron`、`vue`、`naive-ui`、`pinia`、`nemc-api`、`apps/*`                                                                                  |
-| `packages/mc-model-anim-engine`    | `shared`                                                                                                                            | `electron`、`three`、`@types/three`、`@dimforge/rapier3d-compat`、`vue`、`naive-ui`、`pinia`、`apps/*`、其他工作区包、Node 内置模块（`core`） |
-| `packages/mcp-server`（测试除外）  | 只有 Node 内置模块与类型                                                                                                            | 任何工作区包、任何第三方运行时包                                                                                                              |
-| `nemc-api/src/testing`             | —                                                                                                                                   | 只能被 `*.test.ts` 引用                                                                                                                       |
-| `desktop/src/shared`               | `@workbench/shared`；`dto/` 可 `import type` `@workbench/nemc-api`                                                                  | `electron`、`vue`、`naive-ui`、`node:*`、其他工作区包、`main`/`preload`/`renderer`；`shared/ipc/` 不直接导入 `nemc-api`                       |
-| `desktop/src/main`                 | 包的公开出口、`src/shared`                                                                                                          | `src/renderer`、`src/preload`                                                                                                                 |
-| `main/infra`                       | Node 内置、包、`src/shared`                                                                                                         | `modules/`、`windows/`、`ipc/`、`bootstrap*`                                                                                                  |
-| `main/workers`                     | Node 内置、包、`src/shared`                                                                                                         | `electron`、`modules/`、`windows/`、`ipc/`、`bootstrap*`                                                                                      |
-| `main/modules/A`                   | 自身、`ipc/`、包；`infra/` 与 `windows/` 的类型，以及允许的纯函数/文件读写 infra                                                    | 其他模块；`electron`；`windows/`、`bootstrap*` 与有副作用 infra 的运行时导入                                                                  |
-| `desktop/src/preload`              | `electron`、`src/shared`、`@workbench/shared`                                                                                       | `node:*`、其他工作区包、`main` / `renderer`                                                                                                   |
-| `desktop/src/renderer`             | `vue`、`naive-ui`、`pinia`、`vue-i18n`、`three` 等界面/渲染库、`src/shared`、`@workbench/shared`、`@workbench/mc-model-anim-engine` | `electron`、`node:*`、除 `shared` 与 `mc-model-anim-engine` 外的其他工作区包、`main` / `preload`                                              |
-| `renderer/features/A`              | `components/`、`domains/`、`stores/`、`ipc/`、`i18n/`、`layouts/`、`theme/`                                                         | `features/B`                                                                                                                                  |
-| `renderer/domains/A`               | `components/`、`composables/`、`stores/`、`lib/`、`ipc/`（经 `*-api.ts`）、`i18n/`                                                  | `features/`、`domains/B`                                                                                                                      |
-| `renderer/components`              | `theme/`、`i18n/`、`src/shared` 的类型                                                                                              | `features/`、`domains/`、`stores/`、`ipc/`                                                                                                    |
-| `renderer` 共享层（`layouts/` 等） | `components/`、`domains/`、`stores/`、`ipc/`、`i18n/`、`theme/`、`lib/`                                                             | `features/`（路由汇总只在 `app/router.ts`）                                                                                                   |
-| `renderer` 中的其他文件            | `ipc/client.ts`（订阅事件）                                                                                                         | `ipc/invoke.ts`（只有 `*-api.ts` 与 `stores/` 可以导入）                                                                                      |
-| 所有代码                           | 包的公开出口与允许的子路径桶（`mc-model-anim-engine/src/*/index.ts`、`nemc-api/{demo,testing}`）                                    | `packages/x/src/...` 未声明深层路径；循环依赖；无法解析的导入（未声明的依赖）；孤立文件                                                       |
+| 来源                                   | 允许导入                                                                                                                                                          | 禁止导入                                                                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared`（测试除外）          | 只有类型与同目录源码                                                                                                                                              | Node 内置模块、任何工作区包、任何第三方运行时包                                                                                                     |
+| `packages/plugin-contract`（测试除外） | 只有类型与同目录源码                                                                                                                                              | Node 内置模块、任何工作区包、任何第三方运行时包（`plugin-contract-is-leaf`）                                                                        |
+| `packages/nemc-api`                    | `shared`                                                                                                                                                          | `electron`、`node:fs`、`vue`、`naive-ui`、`pinia`、`workspace-core`、`apps/*`                                                                       |
+| `packages/workspace-core`              | `shared`                                                                                                                                                          | `electron`、`vue`、`naive-ui`、`pinia`、`nemc-api`、`apps/*`                                                                                        |
+| `packages/mc-model-anim-engine`        | `shared`                                                                                                                                                          | `electron`、`three`、`@types/three`、`@dimforge/rapier3d-compat`、`vue`、`naive-ui`、`pinia`、`apps/*`、其他工作区包、Node 内置模块（`core`）       |
+| `packages/mcp-server`（测试除外）      | 只有 Node 内置模块与类型                                                                                                                                          | 任何工作区包、任何第三方运行时包                                                                                                                    |
+| `nemc-api/src/testing`                 | —                                                                                                                                                                 | 只能被 `*.test.ts` 引用                                                                                                                             |
+| `desktop/src/shared`                   | `@workbench/shared`、`@workbench/plugin-contract`；`dto/` 可 `import type` `@workbench/nemc-api`                                                                  | `electron`、`vue`、`naive-ui`、`node:*`、其他工作区包、`main`/`preload`/`renderer`；`shared/ipc/` 不直接导入 `nemc-api`（`desktop-shared-is-pure`） |
+| `desktop/src/main`                     | 包的公开出口、`src/shared`                                                                                                                                        | `src/renderer`、`src/preload`                                                                                                                       |
+| `main/infra`                           | Node 内置、包、`src/shared`                                                                                                                                       | `modules/`、`windows/`、`ipc/`、`bootstrap*`                                                                                                        |
+| `main/workers`                         | Node 内置、包、`src/shared`                                                                                                                                       | `electron`、`modules/`、`windows/`、`ipc/`、`bootstrap*`                                                                                            |
+| `main/modules/A`                       | 自身、`ipc/`、包；`infra/` 与 `windows/` 的类型，以及允许的纯函数/文件读写 infra                                                                                  | 其他模块；`electron`；`windows/`、`bootstrap*` 与有副作用 infra 的运行时导入                                                                        |
+| `desktop/src/preload`                  | `electron`、`src/shared`、`@workbench/shared`                                                                                                                     | `node:*`、其他工作区包、`main` / `renderer`                                                                                                         |
+| `desktop/src/renderer`                 | `vue`、`naive-ui`、`pinia`、`vue-i18n`、`three` 等界面/渲染库、`src/shared`、`@workbench/shared`、`@workbench/mc-model-anim-engine`、`@workbench/plugin-contract` | `electron`、`node:*`、除 `shared`、`mc-model-anim-engine` 与 `plugin-contract` 外的其他工作区包、`main` / `preload`（`renderer-boundary`）          |
+| `renderer/features/A`                  | `components/`、`domains/`、`stores/`、`ipc/`、`i18n/`、`layouts/`、`theme/`                                                                                       | `features/B`                                                                                                                                        |
+| `renderer/domains/A`                   | `components/`、`composables/`、`stores/`、`lib/`、`ipc/`（经 `*-api.ts`）、`i18n/`                                                                                | `features/`、`domains/B`                                                                                                                            |
+| `renderer/components`                  | `theme/`、`i18n/`、`src/shared` 的类型                                                                                                                            | `features/`、`domains/`、`stores/`、`ipc/`                                                                                                          |
+| `renderer` 共享层（`layouts/` 等）     | `components/`、`domains/`、`stores/`、`ipc/`、`i18n/`、`theme/`、`lib/`                                                                                           | `features/`（路由汇总只在 `app/router.ts`）                                                                                                         |
+| `renderer` 中的其他文件                | `ipc/client.ts`（订阅事件）                                                                                                                                       | `ipc/invoke.ts`（只有 `*-api.ts` 与 `stores/` 可以导入）                                                                                            |
+| 所有代码                               | 包的公开出口与允许的子路径桶（`mc-model-anim-engine/src/*/index.ts`、`nemc-api/{demo,testing}`）                                                                  | `packages/x/src/...` 未声明深层路径；循环依赖；无法解析的导入（未声明的依赖）；孤立文件                                                             |
 
 ## 8. 守护工具
 
@@ -530,5 +561,5 @@ flowchart LR
 - 实线表示经组合根注入后的调用关系。模块之间仍然不互相导入：`projects` 需要的 Git 能力与资源库路径、`testing` 需要的项目与开发包，都由组合根以端口对象的形式传入。
 - 推送时 webapp 模块需要项目的打包结果，由组合根把 `projects` 服务的 `packageForPush` 作为端口交给它（项目模块在之后创建，经 `late-bound.ts` 延后取用）；项目模块需要的组件资源包与图标同样经端口取自 webapp 模块。
 - 模拟审查需要的上传包由组合根把 `projects` 服务的 `packageForReview` 作为端口交给 review 模块；Python 解释器取自 `python-env` 服务的检测结果。
-- 本地资源相关的外部网络：GitHub 的登录与 API（经 `infra/web-api.ts` 按前缀放行）、GitHub 发布页的开发套件下载（按摘要校验）、平台 CDN 上的组件图标（`infra/image-fetch.ts`，只限平台图片域名）。都不带平台 Cookie。
+- 本地资源相关的外部网络：GitHub 的登录与 API（经 `infra/web-api.ts` 按前缀放行）、GitHub 发布页的开发套件下载（按摘要校验）、开发包公开通道元数据与官方静态 CDN（`infra/devpacks-cdn.ts`，按白名单前缀放行、拒绝重定向并校验流式 MD5）、平台 CDN 上的组件图标（`infra/image-fetch.ts`，只限平台图片域名）。都不带平台 Cookie。
 - 子进程一律经 `infra/process-runner.ts`：不经 shell、参数数组传递、超时、输出上限；子进程继承当前进程的环境变量（git、Python 等需要 `PATH`、`SystemRoot`），调用方只追加自己需要的变量（如 `GIT_CONFIG_*`、`PYLINTRC`）；启动失败也返回结果，不抛出。

@@ -24,15 +24,26 @@ export function exitReason(input: {
   readonly code: number | null
   readonly stopped: boolean
   readonly readyCount: number
+  readonly injectedPlugins?: readonly string[]
 }): SaveFailure | null {
   if (input.code === null || input.code === 0 || input.stopped || input.readyCount > 0) return null
   const exitCode = formatExitCode(input.code)
   const known = KNOWN[input.code >>> 0]
+  const injected =
+    input.injectedPlugins && input.injectedPlugins.length > 0
+      ? { injectedPlugins: [...input.injectedPlugins] }
+      : {}
   return known
     ? {
         code: known.code,
         message: `进入存档前退出：${exitCode}（${known.text}）`,
-        params: { exitCode }
+        params: { exitCode },
+        ...injected
       }
-    : { code: 'exit_code', message: `进入存档前退出：退出码 ${exitCode}`, params: { exitCode } }
+    : {
+        code: 'exit_code',
+        message: `进入存档前退出：退出码 ${exitCode}`,
+        params: { exitCode },
+        ...injected
+      }
 }

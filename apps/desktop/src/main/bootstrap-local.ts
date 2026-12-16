@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { isOk, mapOk, type Result } from '@workbench/shared'
 import { app, session } from 'electron'
 import { createDevTestModules } from './bootstrap-devtest'
+import { createPluginsBootstrap } from './bootstrap-plugins'
 import { TOOLKITS_DIR } from './bootstrap-toolkits'
 import { createDevPacksCdnClient } from './infra/devpacks-cdn'
 import { createDevPacksWorkerHost } from './infra/devpacks-worker-host'
@@ -31,6 +32,7 @@ import {
 import { createGitModule } from './modules/git'
 import { createGithubModule, GITHUB_PREFIXES } from './modules/github'
 import { createLibraryModule } from './modules/library'
+import { PLUGINS_DIR, type TestingPluginsPort } from './modules/plugins'
 import {
   createProjectsModule,
   emptyProjectIndex,
@@ -91,6 +93,8 @@ interface LocalPorts {
   readonly publish: Publish
   readonly platform: ProjectsDeps['platform']
   readonly chooseSave: ProjectsDeps['chooseSave']
+  readonly mcpPermissions?: () => Promise<Readonly<Record<string, 'allow' | 'ask' | 'deny'>>>
+  readonly onPluginsChanged?: () => void
 }
 
 function createProjects(
@@ -212,6 +216,7 @@ function createStorage(
   input: {
     libraryRoot: () => ReturnType<ReturnType<typeof createLibraryModule>['root']>
     testData: TestData
+    pluginsBusy: () => boolean
   }
 ) {
   return createStorageModule({
@@ -220,7 +225,8 @@ function createStorage(
     chooseDir: () => p.chooseDir('storageRoot'),
     openPath,
     testData: input.testData,
-    movable: [TESTING_DIR, TOOLKITS_DIR, REVIEW_DIR],
+    pluginsBusy: input.pluginsBusy,
+    movable: [TESTING_DIR, TOOLKITS_DIR, REVIEW_DIR, PLUGINS_DIR],
     toolkitsDir: TOOLKITS_DIR,
     appLogsDir: p.paths.logsDir,
     cacheDirs: async () => [p.paths.docsCacheDir],
@@ -265,46 +271,102 @@ function createReview(
   })
 }
 
-/** 本地资源：创建顺序即依赖顺序（资源库 → 项目、开发包 → 开发测试 → 模拟审查、存储总览），没有延后接上的引用。 */
-export function createLocalModules(logger: Logger, p: LocalPorts) {
-  const chooseDir: ChooseDir = (title) => p.dialogs.choosePath({ title, kind: 'directory' })
-  const { library, ports, storageRoot, testingControl, projects, devpacks } = createCoreLocal(
-    logger,
-    p,
-    chooseDir
-  )
-  const { mcdk, tracy, pythonEnv, testing } = createDevTestModules({
+function wireTestingAndPlugins(
+  logger: Logger,
+  p: LocalPorts,
+  core: ReturnType<typeof createCoreLocal>
+) {
+  const { storageRoot, testingControl, projects, devpacks } = core
+  const testingPlugins = lateBound<TestingPluginsPort>('开发测试插件端口')
+  const devTest = createDevTestModules({
     ...p,
     logger,
     openInEditor: p.editor.goto,
     storageRoot,
     projects: projects.service,
-    devpacks: devpacks.service
+    devpacks: devpacks.service,
+    plugins: {
+      getLaunchContributions: (ctx) => testingPlugins.get().getLaunchContributions(ctx),
+      notifyTestEnded: (event) => testingPlugins.get().notifyTestEnded(event),
+      notifyBeforeWriteBack: (ctx) => testingPlugins.get().notifyBeforeWriteBack(ctx)
+    }
   })
-  testingControl.set(testing.control)
+  testingControl.set(devTest.testing.control)
+  const pluginsBootstrap = createPluginsBootstrap({
+    entry: p.entry,
+    storageRoot,
+    userDataDir: p.paths.userDataDir,
+    dialogs: p.dialogs,
+    projects: () => projects.service,
+    testing: () => devTest.testing.control,
+    githubToken: () => p.vcs.github.service.token(),
+    mcdkVersion: async () => (await devTest.mcdk.service.status()).version,
+    devpackVersion: async () => (await devpacks.service.current())?.version ?? null,
+    mcpPermissions: p.mcpPermissions,
+    publish: p.publish,
+    onPluginsChanged: () => p.onPluginsChanged?.(),
+    logger
+  })
+  testingPlugins.set(pluginsBootstrap.plugins.testingPort)
+  return { ...devTest, pluginsBootstrap }
+}
+
+/** 本地资源：创建顺序即依赖顺序（资源库 → 项目、开发包 → 开发测试与插件 → 模拟审查、存储总览）。 */
+export function createLocalModules(logger: Logger, p: LocalPorts) {
+  const chooseDir: ChooseDir = (title) => p.dialogs.choosePath({ title, kind: 'directory' })
+  const core = createCoreLocal(logger, p, chooseDir)
+  const { library, ports, storageRoot, projects, devpacks } = core
+  const { mcdk, tracy, pythonEnv, testing, pluginsBootstrap } = wireTestingAndPlugins(
+    logger,
+    p,
+    core
+  )
   const review = createReview(logger, p, {
     projects: projects.service,
     tmpRoot: async () => mapOk(await library.service.paths(), (v) => v.tmp),
     storageRoot,
     python: pythonEnv.service
   })
-  const storage = createStorage(ports, { libraryRoot: library.root, testData: testing.testData })
-  const list = [library, projects, devpacks, mcdk, tracy, pythonEnv, testing, review, storage]
+  const storage = createStorage(ports, {
+    libraryRoot: library.root,
+    testData: testing.testData,
+    pluginsBusy: pluginsBootstrap.plugins.storageBusy
+  })
   return {
-    list,
+    list: [
+      library,
+      projects,
+      devpacks,
+      mcdk,
+      tracy,
+      pythonEnv,
+      testing,
+      review,
+      storage,
+      pluginsBootstrap.plugins
+    ],
     projects: projects.service,
     devpacks: devpacks.service,
     testingControl: testing.control,
-    /** 启动时清理上次中断留下的临时目录并延迟检查开发包更新。 */
+    pluginsQuit: pluginsBootstrap.plugins.quitPort,
+    mcpPlugins: pluginsBootstrap.plugins.mcpPort,
+    editorPlugins: pluginsBootstrap.plugins.editorPort,
+    registerPluginHandlers: pluginsBootstrap.registerHandlers,
+    isTrustedPluginOrigin: pluginsBootstrap.isTrustedPluginOrigin,
     start: () => {
       devpacks.service.startAutoCheck()
-      return Promise.all([review.service.sweep(), pythonEnv.service.sweep()])
+      return Promise.all([
+        review.service.sweep(),
+        pythonEnv.service.sweep(),
+        pluginsBootstrap.plugins.start()
+      ])
     },
-    /** 退出时取消开发包任务、释放工作线程并结束模拟审查与 pip 子进程。 */
-    stop: () => {
+    stop: async () => {
       devpacks.service.dispose()
       review.service.stopAll()
       pythonEnv.service.cancelInstall()
+      pluginsBootstrap.closeWindows()
+      await pluginsBootstrap.plugins.dispose()
     }
   }
 }

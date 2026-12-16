@@ -52,6 +52,9 @@ const testing: MessageSchema['projects']['testing'] = {
   saved: 'Test save updated',
   saveAndLaunch: 'Save and start',
   launch: 'Start test',
+  safeLaunch: 'Safe launch (no plugins)',
+  relaunchSafeMode: 'Relaunch in safe mode',
+  crashAttributionLabel: 'Loaded plugins:',
   launched: 'Started. Loading the world takes a moment.',
   savesTitle: 'Test saves',
   noSaves: 'No test saves yet. They appear here after the first test.',
@@ -90,6 +93,10 @@ const testing: MessageSchema['projects']['testing'] = {
   writeBackContent:
     'Replace the terrain data (db/) and level.dat of the project world with the world of "{name}". Packs, pack lists, levelname.txt and the world icon stay as they are. Consider committing the project first.',
   writeBackConfirm: 'Write back',
+  writeBackMutatingTitle: 'Confirm world write-back',
+  writeBackMutatingContent:
+    'Test save "{name}" used plugin packs that mutate world state during testing. Continuing will keep those runtime changes in the project world. Write back anyway?',
+  writeBackMutatingConfirm: 'Confirm write back',
   writtenBack: 'Written back to the project world',
   remove: 'Delete',
   removed: 'Test save deleted',

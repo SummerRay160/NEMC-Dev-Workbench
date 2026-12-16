@@ -8,6 +8,7 @@ import type { AppPaths } from './infra/paths'
 import { openPath } from './infra/shell-paths'
 import type { Publish } from './ipc/events'
 import type { SettingsService } from './modules/settings'
+import { windowStyleOf } from './modules/mcdk'
 import {
   createTestingModule,
   emptySavesFile,
@@ -44,6 +45,7 @@ interface DevTestPorts {
   readonly openInEditor: TestingDeps['openInEditor']
   readonly openTracy: TestingDeps['openTracy']
   readonly connectTracy: TestingDeps['connectTracy']
+  readonly plugins?: TestingDeps['plugins']
 }
 
 function createTesting(p: DevTestPorts) {
@@ -52,6 +54,7 @@ function createTesting(p: DevTestPorts) {
     platform: process.platform,
     gameData: gameDataDir(),
     mcdk: p.mcdk,
+    plugins: p.plugins,
     storage: {
       root: p.storageRoot,
       overrides: async () => (await p.settings.get()).projectStorage,
@@ -102,7 +105,8 @@ export function createDevTestModules(
     mcdk: {
       status: () => mcdk.service.status(),
       cli: () => mcdk.service.cli(),
-      launch: () => mcdk.options.launch()
+      launch: () => mcdk.options.launch(),
+      windowStyleOf
     },
     devpacks: { defaultVersion: () => p.devpacks.current(), command: p.devpacks.command },
     openTracy: (file) => tracy.service.open(file),

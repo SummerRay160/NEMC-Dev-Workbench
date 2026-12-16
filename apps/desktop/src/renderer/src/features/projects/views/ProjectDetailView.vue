@@ -5,12 +5,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NButton, NDropdown, NTab, NTabs, NTooltip } from 'naive-ui'
 import { ArrowLeft, Code2, Ellipsis, PencilRuler, Play } from 'lucide-vue-next'
+import type { PluginViewContribution, PluginTrustLevel } from '@workbench/plugin-contract'
+import type { PluginInstallSourceKind } from '../../../../../shared/dto/plugins'
 import type { ProjectDetail } from '../../../../../shared/dto/projects'
 import EmptyState from '../../../components/base/EmptyState.vue'
 import AsyncReveal from '../../../components/base/AsyncReveal.vue'
 import LoadingSkeleton from '../../../components/base/LoadingSkeleton.vue'
 import PageHeader from '../../../components/base/PageHeader.vue'
 import PageLayout from '../../../layouts/PageLayout.vue'
+import { usePluginsStore } from '../../../stores/plugins.store'
 import { useSessionStore } from '../../../stores/session.store'
 import BindPickerDialog from '../components/detail/BindPickerDialog.vue'
 import CommitDialog from '../components/detail/CommitDialog.vue'
@@ -20,6 +23,7 @@ import HealthAlert from '../components/detail/HealthAlert.vue'
 import InfoTab from '../components/detail/info/InfoTab.vue'
 import OverviewTab from '../components/detail/OverviewTab.vue'
 import PlatformTab from '../components/detail/platform/PlatformTab.vue'
+import ProjectPluginTab from '../components/detail/ProjectPluginTab.vue'
 import PublishGithubDialog from '../components/detail/PublishGithubDialog.vue'
 import ReviewTab from '../components/detail/review/ReviewTab.vue'
 import TestingTab from '../components/detail/testing/TestingTab.vue'
@@ -31,8 +35,18 @@ import { dangerOptions, exportFormatOf, exportOptions } from '../project-menu'
 import { projectsApi, type GithubRepoInput } from '../projects-api'
 
 type Dialog = 'commit' | 'publish' | 'bind' | 'delete'
-type Tab = 'overview' | 'info' | 'testing' | 'review' | 'platform'
-const TABS: readonly Tab[] = ['overview', 'info', 'testing', 'review', 'platform']
+type FixedTab = 'overview' | 'info' | 'testing' | 'review' | 'platform'
+type Tab = FixedTab | `plugin:${string}:${string}`
+const TABS: readonly FixedTab[] = ['overview', 'info', 'testing', 'review', 'platform']
+
+interface ProjectPluginTabItem {
+  readonly key: `plugin:${string}:${string}`
+  readonly pluginId: string
+  readonly pluginName: string
+  readonly trustLevel: PluginTrustLevel
+  readonly sourceKind: PluginInstallSourceKind
+  readonly view: PluginViewContribution
+}
 
 const { t } = useI18n()
 const route = useRoute()
@@ -44,11 +58,38 @@ const { data: project, loading, busy } = detail
 const actions = useProjectActions(detail.load)
 const { busyId } = actions
 const dialog = ref<Dialog | null>(null)
+const pluginsStore = usePluginsStore()
+pluginsStore.start()
+
+const pluginTabs = computed<readonly ProjectPluginTabItem[]>(() => {
+  const out: ProjectPluginTabItem[] = []
+  for (const summary of pluginsStore.enabledPlugins) {
+    const detail = pluginsStore.detailsById[summary.id]
+    if (!detail) continue
+    for (const view of detail.views) {
+      if (view.slot !== 'project-tab') continue
+      out.push({
+        key: `plugin:${summary.id}:${view.id}`,
+        pluginId: summary.id,
+        pluginName: detail.name,
+        trustLevel: detail.trustLevel,
+        sourceKind: detail.sourceKind,
+        view
+      })
+    }
+  }
+  return out
+})
 
 const tab = computed<Tab>(() => {
   const value = String(route.query['tab'] ?? '')
-  return TABS.includes(value as Tab) ? (value as Tab) : 'overview'
+  if (TABS.includes(value as FixedTab)) return value as FixedTab
+  if (pluginTabs.value.some((item) => item.key === value)) return value as Tab
+  return 'overview'
 })
+const activePluginTab = computed(
+  () => pluginTabs.value.find((item) => item.key === tab.value) ?? null
+)
 const healthy = computed(() => project.value?.health === 'ok')
 const boundIds = computed(() => project.value?.bindings.map((b) => b.componentId) ?? [])
 /** 子页面的操作成功后交回最新的详情。 */
@@ -195,6 +236,9 @@ onBeforeUnmount(
           <NTab v-for="name in TABS" :key="name" :name="name">
             {{ t(`projects.detail.tabs.${name}`) }}
           </NTab>
+          <NTab v-for="pt in pluginTabs" :key="pt.key" :name="pt.key">
+            {{ pt.view.title }}
+          </NTab>
         </NTabs>
         <OverviewTab
           v-if="tab === 'overview'"
@@ -227,12 +271,22 @@ onBeforeUnmount(
         />
         <ReviewTab v-else-if="tab === 'review'" :project="project" />
         <PlatformTab
-          v-else
+          v-else-if="tab === 'platform'"
           :project="project"
           :busy="busy === 'bind' || busy === 'unbind'"
           @bind="dialog = 'bind'"
           @unbind="unbind"
           @changed="setProject"
+        />
+        <ProjectPluginTab
+          v-else-if="activePluginTab"
+          :key="activePluginTab.key"
+          :project-id="project.id"
+          :plugin-id="activePluginTab.pluginId"
+          :view-id="activePluginTab.view.id"
+          :plugin-name="activePluginTab.pluginName"
+          :trust-level="activePluginTab.trustLevel"
+          :source-kind="activePluginTab.sourceKind"
         />
       </template>
     </AsyncReveal>

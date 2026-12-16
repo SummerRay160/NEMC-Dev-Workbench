@@ -322,5 +322,49 @@ export default {
   anim_missing_rig_bones: 'Animation clip references bones missing from the active model geometry',
   blockbench_missing: 'Blockbench was not found',
   blockbench_launch_failed: 'Blockbench cannot be launched',
-  blockbench_unsupported_file: 'This file type cannot be opened in Blockbench'
+  blockbench_unsupported_file: 'This file type cannot be opened in Blockbench',
+  // Plugins & testing integration
+  plugins_busy:
+    'Active plugin workers or install tasks are running; stop them before moving storage',
+  shared_tool_exists: 'The shared tool target version already exists and was kept unchanged',
+  mcdk_plugin_conflict: 'Multiple enabled plugins declare the same MCDK plugin ID: {id}',
+  plugin_mcdk_incompatible:
+    'Plugin is incompatible with the active MCDK or dev pack version: {reason}',
+  testing_write_back_mutating:
+    'This test save used a world-mutating plugin pack; confirm before writing back to the project',
+  plugin_not_found: 'Plugin not found: {pluginId}',
+  plugin_disabled: 'Plugin is disabled: {pluginId}',
+  plugin_incompatible: 'Plugin is incompatible with this workbench or platform',
+  plugin_invalid: 'Plugin manifest or archive validation failed: {reason}',
+  plugin_faulted:
+    'Plugin tripped circuit breaker or failed to activate; inspect logs, retry, or roll back',
+  plugin_dll_in_use:
+    'A native plugin DLL is in use by a running test instance; stop the test first',
+  plugin_no_previous_version: 'This plugin has no previous version to roll back to',
+  plugin_permission_denied: 'Plugin lacks required permission: {permission}',
+  plugin_view_not_found: 'Plugin view not found: {viewId}',
+  plugin_command_not_found: 'Plugin command not found: {commandId}',
+  plugin_task_not_found: 'Plugin task not found or already finished',
+  plugin_worker_timeout: 'Plugin worker activation or RPC timed out',
+  plugin_worker_crashed: 'Plugin worker exited unexpectedly',
+  plugin_worker_limit: 'Active plugin worker limit reached',
+  plugin_sidecar_denied: 'Requested sidecar executable is not declared in the plugin manifest',
+  plugin_github_release_not_found:
+    'No usable plugin release asset was found in the GitHub repository',
+  plugin_archive_invalid: 'Plugin archive structure is invalid or missing plugin.json',
+  plugin_mcp_tool_not_found: 'The requested plugin MCP tool was not found',
+  plugin_unsafe_path: 'The plugin path is invalid or outside the allowed directory',
+  plugin_dll_digest_mismatch: 'The native plugin DLL failed its SHA256 checksum',
+  plugin_market_entry_not_found: 'This plugin was not found in the plugin market catalog',
+  plugin_preview_expired: 'The install preview has expired; inspect the source again',
+  plugin_previous_version_missing:
+    'The previous plugin version directory is missing; cannot roll back',
+  plugin_market_unavailable: 'Unable to fetch or parse the plugin market catalog',
+  plugin_github_invalid_repo: 'Invalid GitHub repository or tag format; expected owner/repo',
+  plugin_release_digest_missing: 'The GitHub release is missing a SHA256 digest for verification',
+  plugin_release_not_found: 'No usable plugin package asset was found in the GitHub release',
+  plugin_archive_too_large: 'The plugin archive exceeds the 100 MB size limit',
+  plugin_manifest_invalid:
+    'Plugin manifest (plugin.json) or declarative view schema validation failed',
+  shared_tool_not_found: 'The requested shared tool or installer package was not found'
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 多编辑器独立窗口外壳：管理标签合页分页、编辑器域注册分发、未保存关闭弹窗与二级新建向导。 */
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { editorChatId } from '../../../../../shared/dto/agent-chat'
@@ -16,13 +16,13 @@ import {
   AgentChatPanel,
   createWindowAgentAdapter,
   createWorkspaceAgentAdapter,
-  type AgentChatPanelHandle,
-  type EditorAgentAdapter,
-  type EditorAgentAttachment
+  type EditorAgentAdapter
 } from '../agent'
 import type { AssetFilterCat } from '../components/asset-drawer-tree'
 import type { CreateAssetTemplateItem } from '../components/create-asset-templates'
-import type { EditorDomainId } from '../components/EditorDomainBar.vue'
+import EditorDomainBar, { type EditorDomainId } from '../components/EditorDomainBar.vue'
+import { type PluginEditorDomainKey } from '../components/plugin-slots'
+import PluginEditorHost from '../components/PluginEditorHost.vue'
 import EditorTabStrip from '../components/EditorTabStrip.vue'
 import StudioAssetDrawer from '../components/StudioAssetDrawer.vue'
 import StudioCloseConfirmDialog from '../components/StudioCloseConfirmDialog.vue'
@@ -38,14 +38,11 @@ import {
 import { studioEditorApi } from '../studio-editor-api'
 import {
   createWindowAssetOp,
-  DEFAULT_AGENT_WIDTH,
-  loadAgentWidth,
-  MAX_AGENT_WIDTH,
-  MIN_AGENT_WIDTH,
   provideWindowWebglHost,
   renderBackgroundModelAnimSnapshots,
-  saveAgentWidth
+  useWindowAgentPanelState
 } from './editor-window-tabs'
+import { provideWindowPluginSlots } from './editor-window-plugins'
 import { bindWindowRendererRpc, provideWindowRpcRegistry } from './editor-window-rpc'
 
 const route = useRoute()
@@ -57,10 +54,16 @@ const windowId = computed(() => String(route.query['window'] ?? ''))
 const state = shallowRef<EditorWindowState | null>(null)
 const creating = ref(false)
 const showCreateModal = ref(false)
-const agentOpen = ref(false)
-const agentMounted = ref(false)
-const agentWidth = ref(loadAgentWidth())
-const agentPanelRef = ref<AgentChatPanelHandle | null>(null)
+const {
+  agentOpen,
+  agentMounted,
+  agentWidth,
+  agentPanelRef,
+  toggleAgent,
+  onAgentResize,
+  resetAgentWidth,
+  handleSendToAgent
+} = useWindowAgentPanelState()
 const domainAdapter = shallowRef<EditorAgentAdapter | null>(null)
 const windowProjectId = computed(() => state.value?.projectId ?? null)
 const workspaceCategory = ref<AssetFilterCat>('all')
@@ -74,10 +77,17 @@ const activeRpcContext = provideWindowRpcRegistry()
 provide(STUDIO_PROJECT_FONTS_KEY, useProjectFonts(windowProjectId))
 provide(STUDIO_PROJECT_TEXTURES_KEY, useProjectTextures(windowProjectId))
 
-function toggleAgent(): void {
-  if (!agentOpen.value) agentMounted.value = true
-  agentOpen.value = !agentOpen.value
-}
+const activeTab = computed<EditorTabSummary | null>(() => {
+  const id = state.value?.activeTabId
+  return id ? (state.value?.tabs.find((tab) => tab.tabId === id) ?? null) : null
+})
+const activeFilePath = computed(() => activeTab.value?.filePath ?? null)
+const { activePluginDomainKey, pluginDomains, activePluginDomain } = provideWindowPluginSlots({
+  state,
+  projectId: windowProjectId,
+  activeFilePath,
+  onReloadState: () => void loadState()
+})
 
 function registerDomainAdapter(adapter: EditorAgentAdapter): void {
   domainAdapter.value = adapter
@@ -87,30 +97,11 @@ function unregisterDomainAdapter(adapter: EditorAgentAdapter): void {
   if (domainAdapter.value === adapter) domainAdapter.value = null
 }
 
-function onAgentResize(delta: number): void {
-  const upper = Math.min(
-    MAX_AGENT_WIDTH,
-    Math.max(MIN_AGENT_WIDTH, Math.floor(window.innerWidth * 0.62))
-  )
-  const next = Math.min(upper, Math.max(MIN_AGENT_WIDTH, agentWidth.value - delta))
-  agentWidth.value = next
-  saveAgentWidth(next)
-}
-
-function resetAgentWidth(): void {
-  agentWidth.value = DEFAULT_AGENT_WIDTH
-  saveAgentWidth(DEFAULT_AGENT_WIDTH)
-}
-
 const workspaceAdapter = createWorkspaceAgentAdapter({
   projectId: () => state.value?.projectId ?? null,
   projectFiles: () => state.value?.projectFiles ?? [],
   onOpenFile: (fp) => void openFile(fp),
   onRevealFile: (fp) => void revealFile(fp)
-})
-const activeTab = computed<EditorTabSummary | null>(() => {
-  const id = state.value?.activeTabId
-  return id ? (state.value?.tabs.find((tab) => tab.tabId === id) ?? null) : null
 })
 const activeDomain = computed<AgentChatDomain>(() => {
   const kind = activeTab.value?.kind
@@ -140,23 +131,6 @@ const activeAgentAdapter = createWindowAgentAdapter({
 })
 const chatSessionId = computed(() => editorChatId(windowId.value))
 
-let pendingAgentSend: { readonly att: EditorAgentAttachment; readonly draft?: string } | null = null
-watch(agentPanelRef, (panel) => {
-  if (!panel || !pendingAgentSend) return
-  const next = pendingAgentSend
-  pendingAgentSend = null
-  panel.receiveAttachment(next.att, next.draft)
-})
-
-function handleSendToAgent(attachment: EditorAgentAttachment, draft?: string): void {
-  if (!agentOpen.value) {
-    agentMounted.value = true
-    agentOpen.value = true
-  }
-  if (agentPanelRef.value) agentPanelRef.value.receiveAttachment(attachment, draft)
-  else pendingAgentSend = { att: attachment, draft }
-}
-
 const closePrompt = ref<{
   readonly show: boolean
   readonly dirtyCount: number
@@ -170,7 +144,6 @@ const closePrompt = ref<{
 const activeEditorComponent = computed(() =>
   activeTab.value ? resolveEditorComponent(activeTab.value.kind) : null
 )
-const activeFilePath = computed(() => activeTab.value?.filePath ?? null)
 const resolvedPackRoot = computed(
   () => state.value?.assets[0]?.packRoot ?? state.value?.defaultPackRoot ?? ''
 )
@@ -182,11 +155,17 @@ async function loadState(): Promise<void> {
 }
 
 async function activateTab(tabId: string | null): Promise<void> {
+  activePluginDomainKey.value = null
   const res = await run(() => studioEditorApi.activateTab(windowId.value, tabId))
   if (res) state.value = res
 }
 
 async function handleSwitchDomain(domain: EditorDomainId): Promise<void> {
+  if (domain.startsWith('plugin:')) {
+    activePluginDomainKey.value = domain as PluginEditorDomainKey
+    return
+  }
+  activePluginDomainKey.value = null
   const tabs = state.value?.tabs ?? []
   const remembered = lastTabByDomain.get(domain)
   const target =
@@ -224,6 +203,7 @@ async function mergeTab(tabId: string, toWindowId: string): Promise<void> {
 async function openFile(filePath: string, initialSelectedPath?: string): Promise<void> {
   const projectId = state.value?.projectId
   if (!projectId) return
+  activePluginDomainKey.value = null
   await run(() =>
     studioEditorApi.openFile({
       windowId: windowId.value,
@@ -320,9 +300,17 @@ onBeforeUnmount(() => unsubs.forEach((fn) => fn()))
 
     <div class="editor-shell__body">
       <div class="editor-shell__main">
+        <PluginEditorHost
+          v-if="activePluginDomain && state"
+          :domain="activePluginDomain"
+          :project-id="state.projectId"
+          :active-file-path="activeFilePath"
+          :plugin-domains="pluginDomains"
+          @switch-domain="handleSwitchDomain"
+        />
         <component
           :is="activeEditorComponent"
-          v-if="activeTab && activeEditorComponent && state"
+          v-else-if="activeTab && activeEditorComponent && state"
           :key="activeTab.tabId"
           :tab-id="activeTab.tabId"
           :project-id="state.projectId"
@@ -339,6 +327,16 @@ onBeforeUnmount(() => unsubs.forEach((fn) => fn()))
           @send-to-agent="handleSendToAgent"
         />
         <div v-else class="editor-shell__workspace">
+          <EditorDomainBar
+            v-if="pluginDomains.length > 0"
+            :active-domain="workspaceCategory === 'model_anim' ? 'model_anim' : 'jsonui'"
+            :show-left="false"
+            :show-bottom="false"
+            :show-right="false"
+            :show-dock-ops="false"
+            :plugin-domains="pluginDomains"
+            @update:active-domain="handleSwitchDomain"
+          />
           <StudioAssetDrawer
             workspace-mode
             :project-files="state?.projectFiles ?? []"

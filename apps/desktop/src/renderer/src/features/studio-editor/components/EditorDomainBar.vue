@@ -1,14 +1,35 @@
 <script setup lang="ts">
-/** 顶部编辑域切换条：按真实已实现的编辑域注册切换，右侧提供停靠区域显隐与重置布局。 */
-import type { Component } from 'vue'
+/** 顶部编辑域切换条：按真实已实现的编辑域与插件扩展域注册切换，右侧提供停靠区域显隐与重置布局。 */
+import { computed, inject, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NTooltip } from 'naive-ui'
-import { Box, LayoutGrid, PanelBottom, PanelLeft, PanelRight, RotateCcw } from 'lucide-vue-next'
+import {
+  Box,
+  Clapperboard,
+  Code2,
+  Film,
+  Layers,
+  LayoutGrid,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  Puzzle,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench
+} from 'lucide-vue-next'
+import type { StudioEditorPluginDomainSpec } from '../../../../../shared/dto/studio-editor'
+import {
+  pluginDomainKey,
+  STUDIO_PLUGIN_SLOTS_KEY,
+  type PluginEditorDomainKey
+} from './plugin-slots'
 
-export type EditorDomainId = 'jsonui' | 'model_anim'
+export type EditorDomainId = 'jsonui' | 'model_anim' | PluginEditorDomainKey
 
 interface DomainEntry {
-  readonly id: EditorDomainId
+  readonly id: 'jsonui' | 'model_anim'
   readonly labelKey: string
   readonly icon: Component
 }
@@ -18,12 +39,40 @@ const EDITOR_DOMAINS: readonly DomainEntry[] = [
   { id: 'model_anim', labelKey: 'studioEditor.domains.modelAnim', icon: Box }
 ]
 
-defineProps<{
-  readonly activeDomain: EditorDomainId
-  readonly showLeft: boolean
-  readonly showBottom: boolean
-  readonly showRight: boolean
-}>()
+const PLUGIN_ICON_MAP: Readonly<Record<string, Component>> = {
+  film: Film,
+  clapperboard: Clapperboard,
+  puzzle: Puzzle,
+  sparkles: Sparkles,
+  layers: Layers,
+  box: Box,
+  sliders: SlidersHorizontal,
+  wrench: Wrench,
+  code: Code2
+}
+
+const resolvePluginIcon = (iconName?: string): Component =>
+  (iconName ? PLUGIN_ICON_MAP[iconName.toLowerCase()] : undefined) ?? Puzzle
+
+const props = withDefaults(
+  defineProps<{
+    readonly activeDomain: EditorDomainId
+    readonly showLeft: boolean
+    readonly showBottom: boolean
+    readonly showRight: boolean
+    readonly pluginDomains?: readonly StudioEditorPluginDomainSpec[]
+    readonly showDockOps?: boolean
+  }>(),
+  {
+    pluginDomains: undefined,
+    showDockOps: true
+  }
+)
+
+const slotsCtx = inject(STUDIO_PLUGIN_SLOTS_KEY, null)
+const effectivePluginDomains = computed(
+  () => props.pluginDomains ?? slotsCtx?.pluginDomains.value ?? []
+)
 
 const emit = defineEmits<{
   'update:activeDomain': [domain: EditorDomainId]
@@ -48,9 +97,20 @@ const { t } = useI18n()
         <component :is="domain.icon" :size="13" />
         <span>{{ t(domain.labelKey) }}</span>
       </button>
+      <button
+        v-for="pd in effectivePluginDomains"
+        :key="pluginDomainKey(pd)"
+        type="button"
+        class="domain-btn"
+        :class="{ 'domain-btn--active': activeDomain === pluginDomainKey(pd) }"
+        @click="emit('update:activeDomain', pluginDomainKey(pd))"
+      >
+        <component :is="resolvePluginIcon(pd.iconName)" :size="13" />
+        <span>{{ pd.title }}</span>
+      </button>
     </div>
 
-    <div class="domain-bar__dock-ops">
+    <div v-if="showDockOps" class="domain-bar__dock-ops">
       <NTooltip placement="bottom">
         <template #trigger>
           <NButton
@@ -139,6 +199,8 @@ const { t } = useI18n()
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .domain-btn {

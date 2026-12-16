@@ -1,28 +1,10 @@
 /** MCDK 设置 → 写进 mcdev.json 的配置项，以及界面提交的设置里哪些字段生效。 */
-import type { McdkCorner, McdkOptions, McdkWindowStyle } from '../../../shared/dto/mcdk'
+import type { McdkOptions } from '../../../shared/dto/mcdk'
+import { windowStyleOf } from '../../../shared/mcdk-window-style'
 
-const CORNER: Readonly<Record<McdkCorner, number>> = {
-  topLeft: 1,
-  topRight: 2,
-  bottomLeft: 3,
-  bottomRight: 4
-}
+export { windowStyleOf }
 
 const keyText = (code: number | null): string => (code === null ? '' : String(code))
-
-function windowStyleOf(w: McdkWindowStyle) {
-  const color = w.titleBarColor
-  return {
-    always_on_top: w.alwaysOnTop,
-    hide_title_bar: w.hideTitleBar,
-    hide_taskbar_icon: w.hideTaskbarIcon,
-    title_bar_color: color ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) : null,
-    opacity: w.opacity,
-    fixed_size: w.size ? [w.size.width, w.size.height] : null,
-    fixed_position: w.position ? [w.position.x, w.position.y] : null,
-    lock_corner: w.corner ? CORNER[w.corner] : null
-  }
-}
 
 /** 插件与皮肤：没有设置时不写，由 MCDK 用默认行为。 */
 function extrasOf(o: McdkOptions) {

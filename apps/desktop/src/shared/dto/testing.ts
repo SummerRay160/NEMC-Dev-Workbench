@@ -61,6 +61,7 @@ interface TestFailureView {
   readonly code: string
   readonly message: string
   readonly params?: Readonly<Record<string, string | number>>
+  readonly injectedPlugins?: readonly string[]
 }
 
 /** 测试存档：一个 MCDK 会话，可以反复启动；隔离的存档可以同时运行。 */
@@ -105,6 +106,8 @@ export interface TestLaunchInput {
   readonly extraProjectIds: readonly string[]
   /** null 使用默认开发包。 */
   readonly devpackPath: string | null
+  /** 无插件安全启动：跳过插件附加包、MCDK DLL、窗口覆盖与生命周期钩子。 */
+  readonly safeMode?: boolean
 }
 
 /** scripts 脚本；resources 资源（重载存档，玩家重新进入）；其余按文件重载资源包里的着色器、材质与粒子。 */

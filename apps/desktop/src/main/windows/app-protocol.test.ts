@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const registerSchemesAsPrivileged = vi.fn()
 vi.mock('electron', () => ({ net: {}, protocol: { registerSchemesAsPrivileged } }))
-const { fileOf, registerAppScheme } = await import('./app-protocol')
+const { fileOf, registerAppSchemes } = await import('./app-protocol')
 
 describe('app 协议', () => {
   const dir = join(tmpdir(), 'app', 'out', 'renderer')
@@ -23,12 +23,24 @@ describe('app 协议', () => {
     expect(fileOf('file:///C:/app/out/renderer/index.html', dir)).toBeNull()
   })
 
-  it('registers app:// scheme with V8 codeCache enabled', () => {
-    registerAppScheme()
+  it('registers app:// and plugin schemes in a single privileged call', () => {
+    registerAppSchemes()
     expect(registerSchemesAsPrivileged).toHaveBeenCalledWith([
       {
         scheme: 'app',
         privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true }
+      },
+      {
+        scheme: 'nw-plugin',
+        privileges: { standard: true, secure: true, supportFetchAPI: true }
+      },
+      {
+        scheme: 'nw-plugin-icon',
+        privileges: { standard: true, secure: true }
+      },
+      {
+        scheme: 'nw-media',
+        privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
       }
     ])
   })

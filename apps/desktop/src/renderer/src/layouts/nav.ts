@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Package,
   Play,
+  Puzzle,
   Trophy
 } from 'lucide-vue-next'
 
@@ -68,7 +69,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: 'devdocs', label: 'nav.devdocs', icon: BookOpen },
       { name: 'devpacks', label: 'nav.devpacks', icon: Package },
-      { name: 'mcp', label: 'nav.mcp', icon: Bot }
+      { name: 'mcp', label: 'nav.mcp', icon: Bot },
+      { name: 'plugins', label: 'nav.plugins', icon: Puzzle }
     ]
   }
 ]
@@ -85,6 +87,15 @@ const NAV_PARENT: Readonly<Record<string, string>> = {
 /** 页面所属的侧栏入口：上架与资源管理的页面都以 listing 开头。 */
 export function navOwner(name: string): string {
   return name.startsWith('listing') ? 'listing' : (NAV_PARENT[name] ?? name)
+}
+
+/** 精确匹配插件自定义侧栏页面，避免高亮内置插件市场或其它插件条目。 */
+export function isSidebarPluginActive(
+  route: { readonly name?: unknown; readonly params?: Readonly<Record<string, unknown>> },
+  item: { readonly pluginId: string; readonly viewId: string }
+): boolean {
+  if (route.name !== 'pluginSidebarPage') return false
+  return route.params?.pluginId === item.pluginId && route.params?.viewId === item.viewId
 }
 
 // 网页端功能的入口：它们的子页面都绑定当前账号的数据

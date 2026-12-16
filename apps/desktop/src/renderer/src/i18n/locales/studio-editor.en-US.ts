@@ -268,7 +268,13 @@ const studioEditor: typeof zhCN = {
   },
   domains: {
     jsonui: 'JSON UI',
-    modelAnim: 'Model & Anim'
+    modelAnim: 'Model & Anim',
+    pluginContextProject: 'Project: {id}',
+    pluginContextFile: 'Active file: {path}',
+    pluginContextNone: 'No active file tab',
+    pluginUnavailableTitle: 'Plugin domain unavailable',
+    pluginUnavailableDesc:
+      'The plugin is disabled or its view is not ready. Check plugin status and try again.'
   },
   dock: {
     leftRegion: 'Left dock',

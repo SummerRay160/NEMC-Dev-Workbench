@@ -1,10 +1,72 @@
 /** 开发测试模块需要的外部能力；项目、开发包、MCDK 与存储位置由组合根经端口注入，模块之间不互相导入。 */
+import type { PluginWindowStyleOverride } from '@workbench/plugin-contract'
 import type { Result } from '@workbench/shared'
 import type { McdkStatus } from '../../../shared/dto/mcdk'
 import type { JsonStore } from '../../infra/json-store'
 import type { Logger } from '../../infra/logger'
 import type { Publish } from '../../ipc/events'
 import type { SavesFile } from './testing.schema'
+
+interface PluginLaunchContextInput {
+  readonly projectId: string
+  readonly saveId: string
+  readonly isolation: 'full' | 'worlds' | 'none'
+  readonly mcdkVersion?: string | null
+  readonly devpackVersion?: string | null
+  readonly safeMode?: boolean
+}
+
+export interface ContributedAuxPack {
+  readonly pluginId: string
+  readonly packId: string
+  readonly kind: 'behavior' | 'resource'
+  readonly path: string
+  readonly worldStateImpact: 'none' | 'ephemeral' | 'mutating'
+  readonly hotReload: boolean
+}
+
+export interface ContributedMcdkPlugin {
+  readonly pluginId: string
+  readonly mcdkId: string | null
+  readonly dllPath: string
+  readonly injectionMode: 'config' | 'env'
+  readonly priority: number
+  readonly defaultConfig: Readonly<Record<string, unknown>>
+}
+
+export interface PluginLaunchContributions {
+  readonly activePluginIds: readonly string[]
+  readonly packs: readonly ContributedAuxPack[]
+  readonly mcdkPlugins: readonly ContributedMcdkPlugin[]
+  readonly windowStyle: PluginWindowStyleOverride | null
+  readonly optionsTxt: Readonly<Record<string, string | number | boolean>>
+}
+
+interface PluginTestEndedInput {
+  readonly projectId: string
+  readonly saveId: string
+  readonly instanceId: string
+  readonly exitCode: number | null
+  readonly readyCount: number
+  readonly stopped: boolean
+}
+
+interface PluginWriteBackContextInput {
+  readonly projectId: string
+  readonly saveId: string
+  readonly usedPluginIds?: readonly string[]
+  readonly confirmMutating?: boolean
+}
+
+export interface TestingPluginsPort {
+  getLaunchContributions(ctx: PluginLaunchContextInput): Promise<Result<PluginLaunchContributions>>
+  notifyTestEnded(event: PluginTestEndedInput): Promise<void>
+  notifyBeforeWriteBack(
+    ctx: PluginWriteBackContextInput
+  ): Promise<
+    Result<{ readonly hasMutatingPlugin: boolean; readonly mutatingPluginIds: readonly string[] }>
+  >
+}
 
 export interface ProjectPacksPort {
   readonly id: string
@@ -44,6 +106,7 @@ export interface McdkCliPort {
     sets: readonly string[]
     hotReload: boolean
     background: boolean
+    env?: Readonly<Record<string, string>>
   }): Promise<Result<SessionPort>>
   ps(project: string): Promise<Result<SessionPort[]>>
   call(
@@ -72,7 +135,9 @@ export interface TestingDeps {
     cli(): Promise<Result<McdkCliPort>>
     /** MCDK 设置：写进存档配置的部分，以及是否打开自动热更新。 */
     launch(): Promise<{ config: Record<string, unknown>; hotReload: boolean; background: boolean }>
+    windowStyleOf?(style: PluginWindowStyleOverride): Record<string, unknown>
   }
+  readonly plugins?: TestingPluginsPort
   /** 存放测试数据的根目录（默认资源库）与单独指定了位置的项目。 */
   readonly storage: {
     root(): Promise<Result<string>>

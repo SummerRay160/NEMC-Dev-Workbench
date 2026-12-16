@@ -5,7 +5,9 @@ import type {
   EditorRendererRpcReply,
   EditorRendererRpcRequest,
   RenderContactSheetRpcResult,
-  SimulatePhysicsRpcResult
+  SimulatePhysicsRpcResult,
+  StudioEditorPluginDockSpec,
+  StudioEditorPluginDomainSpec
 } from '../../../shared/dto/studio-editor'
 import type { EditorWorkerHost } from '../../infra/editor-worker-host'
 import type { FileWatcherPort } from '../../infra/file-watcher'
@@ -99,6 +101,11 @@ export interface StudioEditorDeps {
     windowId?: string
   ) => Promise<Result<{ readonly name: string; readonly bytes: Uint8Array }>>
   readonly captureHtmlPreview?: (input: HtmlPreviewCaptureInput) => Promise<string | null>
+  /** 已启用插件向编辑器注入的自定义域与停靠面板槽位。 */
+  readonly pluginSlots?: () => {
+    readonly domains: readonly StudioEditorPluginDomainSpec[]
+    readonly dockPanels: readonly StudioEditorPluginDockSpec[]
+  }
   readonly onWindowClosed?: (windowId: string) => void
   readonly logger: Logger
 }

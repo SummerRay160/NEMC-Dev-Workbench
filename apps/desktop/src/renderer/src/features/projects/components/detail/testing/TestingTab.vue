@@ -128,6 +128,16 @@ async function handleLaunch(): Promise<void> {
   await testing.launch(form.value)
 }
 
+async function handleLaunchSafe(): Promise<void> {
+  if (editingSave.value) {
+    if (await testing.saveAndLaunchSafe(props.projectId, editingSave.value.id, form.value)) {
+      cancelEdit()
+    }
+    return
+  }
+  await testing.launchSafe(form.value)
+}
+
 async function remove(): Promise<void> {
   if (removing.value && (await testing.remove(removing.value))) removing.value = null
 }
@@ -189,6 +199,7 @@ onMounted(testing.load)
           :missing="missing"
           @save-only="void handleSaveOnly()"
           @launch="void handleLaunch()"
+          @launch-safe="void handleLaunchSafe()"
           @cancel-edit="cancelEdit"
         />
         <div class="column">
@@ -207,6 +218,7 @@ onMounted(testing.load)
             :edit-disabled="editDisabled"
             :editing-id="editingId"
             @enter="testing.enter"
+            @enter-safe="testing.enterSafe"
             @stop="testing.stop"
             @edit="startEdit"
             @reload="testing.reload"

@@ -37,7 +37,7 @@ export interface SavesService {
   /** suffix 为副本名称的后缀（界面按语言给出）。 */
   copy(saveId: string, suffix: string): Promise<Result<TestSaveView>>
   /** 把测试世界写回项目的世界目录（世界类项目）。 */
-  writeBack(saveId: string): Promise<Result<null>>
+  writeBack(saveId: string, confirmMutating?: boolean): Promise<Result<null>>
   /** 有测试正在运行（指定项目时只看这个项目）。 */
   busy(projectId?: string): boolean
 }
@@ -199,12 +199,18 @@ export function createSavesService(ctx: TestingCtx): SavesService {
           return isOk(copy) ? ok(await viewOf(ctx, paths, copy.value)) : copy
         }
       }),
-    writeBack: (saveId) =>
+    writeBack: (saveId, confirmMutating) =>
       whenStopped(ctx, locks, {
         saveId,
         act: async (save, { paths }) => {
           const project = await ctx.deps.projects.packsOf(save.projectId)
-          return isOk(project) ? writeBackWorld(paths, save, project.value) : project
+          return isOk(project)
+            ? writeBackWorld(paths, save, {
+                project: project.value,
+                plugins: ctx.deps.plugins,
+                confirmMutating
+              })
+            : project
         }
       }),
     busy: (projectId) => ctx.registry.hasLive(projectId)

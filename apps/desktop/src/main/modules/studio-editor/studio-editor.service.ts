@@ -376,6 +376,7 @@ export function createStudioEditorService(deps: StudioEditorDeps): StudioEditorS
     saveSession: (tabId) => saveSessionAndDetached(ctx, tabId),
     confirmCloseWindow: (input) =>
       confirmCloseWindowOp(ctx, input, (s) => saveSessionAndDetached(ctx, s.tabId)),
+    refreshPluginSlots: () => broadcastAllWindows(ctx),
     sendToWindow(windowId, channel, payload) {
       if (!ctx.windows.get(windowId)) return false
       return ctx.deps.windows.send(windowId, channel, payload) !== false

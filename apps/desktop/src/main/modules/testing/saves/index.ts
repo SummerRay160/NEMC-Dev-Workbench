@@ -2,4 +2,5 @@
 export { exitReason } from './saves.exit'
 export { removeSave, removeSaveFiles } from './saves.files'
 export { savesRoutes } from './saves.ipc'
+export { readRuntimePlugins, restoreOptionsTxt } from './saves.plugins'
 export { createSavesService } from './saves.service'

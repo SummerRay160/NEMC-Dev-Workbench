@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 工具与权限：按分组列出全部工具，每个工具一行三段开关；分组标题上的开关一次设置整组（不支持的工具跳过）。 */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Search } from 'lucide-vue-next'
 import { NAlert, NButton, NCard, NInput, NSwitch, NTag } from 'naive-ui'
@@ -13,7 +13,9 @@ import {
 } from '../../../../../shared/dto/mcp'
 import AsyncReveal from '../../../components/base/AsyncReveal.vue'
 import CardTitle from '../../../components/base/CardTitle.vue'
+import { pluginsApi } from '../../../domains/plugins'
 import { collapseTransition } from '../../../lib/collapse-transition'
+import { usePluginsStore } from '../../../stores/plugins.store'
 import { useMcpTools } from '../composables/use-mcp'
 import McpUnrestrictedDialog from './McpUnrestrictedDialog.vue'
 import PermissionSwitch from './PermissionSwitch.vue'
@@ -21,10 +23,55 @@ import PermissionSwitch from './PermissionSwitch.vue'
 const props = defineProps<{ unrestricted: boolean; busy: boolean }>()
 const emit = defineEmits<{ toggleUnrestricted: [value: boolean] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const mcp = useMcpTools()
+const pluginsStore = usePluginsStore()
+pluginsStore.start()
 const showConfirm = ref(false)
 const searchQuery = ref('')
+
+interface PluginToolMeta {
+  readonly pluginId: string
+  readonly pluginName: string
+  readonly title: string
+  readonly description: string
+}
+
+const pluginToolMetaByName = computed<ReadonlyMap<string, PluginToolMeta>>(() => {
+  const map = new Map<string, PluginToolMeta>()
+  for (const summary of pluginsStore.enabledPlugins) {
+    const detail = pluginsStore.detailsById[summary.id]
+    if (!detail) continue
+    for (const item of detail.mcpTools) {
+      map.set(item.toolName, {
+        pluginId: detail.id,
+        pluginName: detail.name,
+        title: item.title,
+        description: item.description
+      })
+    }
+  }
+  return map
+})
+
+function toolTitle(tool: McpToolView): string {
+  const key = `mcp.toolNames.${tool.name}.title`
+  if (te(key)) return t(key)
+  return pluginToolMetaByName.value.get(tool.name)?.title || tool.name
+}
+
+function toolDesc(tool: McpToolView): string {
+  const key = `mcp.toolNames.${tool.name}.desc`
+  if (te(key)) return t(key)
+  return pluginToolMetaByName.value.get(tool.name)?.description || ''
+}
+
+function pluginSourceLabel(tool: McpToolView): string {
+  const meta = pluginToolMetaByName.value.get(tool.name)
+  return meta
+    ? t('mcp.pluginsGroup.sourceBadge', { name: meta.pluginName })
+    : t('mcp.pluginsGroup.genericBadge')
+}
 /** 收起的分组；默认展开编辑器设计分组，其余收起以保持紧凑。 */
 const collapsed = reactive(
   new Set<McpToolGroup>(MCP_TOOL_GROUPS.filter((g) => g !== 'studio_ui' && g !== 'studio_anim'))
@@ -55,12 +102,14 @@ watch(
 const isSearching = computed(() => searchQuery.value.trim().length > 0)
 
 function matchesQuery(tool: McpToolView, groupName: string, q: string): boolean {
-  const title = t(`mcp.toolNames.${tool.name}.title`).toLowerCase()
-  const desc = t(`mcp.toolNames.${tool.name}.desc`).toLowerCase()
+  const title = toolTitle(tool).toLowerCase()
+  const desc = toolDesc(tool).toLowerCase()
+  const source = (pluginToolMetaByName.value.get(tool.name)?.pluginName ?? '').toLowerCase()
   return (
     tool.name.toLowerCase().includes(q) ||
     title.includes(q) ||
     desc.includes(q) ||
+    source.includes(q) ||
     groupName.includes(q)
   )
 }
@@ -101,6 +150,8 @@ function toggle(group: McpToolGroup): void {
   else collapsed.add(group)
 }
 
+const unsubPlugins = pluginsApi.onChanged(() => void mcp.load())
+onBeforeUnmount(unsubPlugins)
 onMounted(mcp.load)
 </script>
 
@@ -167,37 +218,59 @@ onMounted(mcp.load)
               <PermissionSwitch
                 :value="g.value"
                 :choices="['allow', 'ask', 'deny']"
+                :disabled="g.tools.length === 0"
                 @change="(p) => setGroup(g.tools, p)"
               />
             </header>
             <Transition name="nw-collapse" v-bind="collapseTransition">
-              <ul v-if="isExpanded(g.group)" class="tools">
-                <li
-                  v-for="(tool, i) in g.tools"
-                  :key="tool.name"
-                  class="tool nw-rise"
-                  :style="{ '--i': i }"
+              <div v-if="isExpanded(g.group)" class="group__body">
+                <NAlert
+                  v-if="g.group === 'plugins'"
+                  type="info"
+                  :bordered="false"
+                  class="plugins-note"
                 >
-                  <div class="tool__text">
-                    <div class="tool__title">
-                      <span>{{ t(`mcp.toolNames.${tool.name}.title`) }}</span>
-                      <NTag size="tiny" :bordered="false" :type="RISK_TONES[tool.risk]">
-                        {{ t(`mcp.risks.${tool.risk}`) }}
-                      </NTag>
+                  {{ t('mcp.pluginsGroup.defaultDenyNote') }}
+                </NAlert>
+                <div v-if="g.group === 'plugins' && g.tools.length === 0" class="empty-search">
+                  {{ t('mcp.pluginsGroup.empty') }}
+                </div>
+                <ul v-if="g.tools.length > 0" class="tools">
+                  <li
+                    v-for="(tool, i) in g.tools"
+                    :key="tool.name"
+                    class="tool nw-rise"
+                    :style="{ '--i': i }"
+                  >
+                    <div class="tool__text">
+                      <div class="tool__title">
+                        <span>{{ toolTitle(tool) }}</span>
+                        <NTag size="tiny" :bordered="false" :type="RISK_TONES[tool.risk]">
+                          {{ t(`mcp.risks.${tool.risk}`) }}
+                        </NTag>
+                        <NTag
+                          v-if="tool.group === 'plugins'"
+                          size="tiny"
+                          :bordered="false"
+                          type="info"
+                        >
+                          {{ pluginSourceLabel(tool) }}
+                        </NTag>
+                      </div>
+                      <div class="tool__meta">
+                        <code class="tool__name">{{ tool.name }}</code>
+                        <span v-if="toolDesc(tool)">{{ toolDesc(tool) }}</span>
+                      </div>
                     </div>
-                    <div class="tool__meta">
-                      <code class="tool__name">{{ tool.name }}</code>
-                      <span>{{ t(`mcp.toolNames.${tool.name}.desc`) }}</span>
-                    </div>
-                  </div>
-                  <PermissionSwitch
-                    :value="tool.permission"
-                    :choices="tool.choices"
-                    :locked-hint="t('mcp.tools.allowLocked')"
-                    @change="(p) => mcp.setPermission([tool.name], p)"
-                  />
-                </li>
-              </ul>
+                    <PermissionSwitch
+                      :value="tool.permission"
+                      :choices="tool.choices"
+                      :locked-hint="t('mcp.tools.allowLocked')"
+                      @change="(p) => mcp.setPermission([tool.name], p)"
+                    />
+                  </li>
+                </ul>
+              </div>
             </Transition>
           </section>
         </div>
@@ -310,6 +383,14 @@ onMounted(mcp.load)
   font-size: var(--nw-fs-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.group__body {
+  display: grid;
+}
+
+.plugins-note {
+  margin: 0 var(--nw-sp-3) var(--nw-sp-2);
 }
 
 .tools {

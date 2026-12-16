@@ -11,7 +11,7 @@ import { createMcp } from './bootstrap-mcp'
 import { createPlatformModules, createSession } from './bootstrap-platform'
 import { readAppInfo } from './infra/app-info'
 import { createAppUpdater, updaterUnsupported } from './infra/app-updater'
-import { createFileDialogs, createSavePathChooser } from './infra/file-dialogs'
+import { createFileDialogs, createSavePathChooser, type FileDialogs } from './infra/file-dialogs'
 import { createJsonStore } from './infra/json-store'
 import { loadLicenseReport } from './infra/license-report'
 import { createLogger, type Logger } from './infra/logger'
@@ -39,7 +39,7 @@ import {
   type SettingsService
 } from './modules/settings'
 import { createUpdaterModule } from './modules/updater'
-import { registerAppScheme, serveRenderer } from './windows/app-protocol'
+import { registerAppSchemes, serveRenderer } from './windows/app-protocol'
 import {
   bringToFront,
   createMainWindow,
@@ -48,7 +48,11 @@ import {
   type RendererEntry
 } from './windows/main-window'
 import { createQuitGuard } from './windows/quit-guard'
-import { installGlobalSecurity, openExternalSafely } from './windows/security'
+import {
+  installGlobalSecurity,
+  openExternalSafely,
+  registerTrustedPluginOriginCheck
+} from './windows/security'
 import { initWindowTheme, setWindowTheme } from './windows/window-theme'
 
 /** 与 electron-builder.yml 的 appId 一致：任务栏分组与通知按它识别应用。 */
@@ -143,6 +147,7 @@ function createBootstrapEditor(input: {
     projects: input.local.projects,
     currentDevPackPath: async () => (await input.local.devpacks.current())?.path ?? null,
     locale: input.locale,
+    pluginSlots: () => input.local.editorPlugins.listEditorSlots(),
     onWindowClosed: input.onWindowClosed,
     logger: input.logger
   })
@@ -162,23 +167,28 @@ function createChatPublisher(
   }
 }
 
-function createBootstrapMcpAndAgent(input: {
+interface CoreRoutesInput {
   readonly paths: AppPaths
   readonly logger: Logger
   readonly decideQuit: BootstrapUi['decideQuit']
-  readonly focusMain: () => void
-  readonly publish: Publish
-  readonly secrets: ReturnType<typeof createSecretStore>
   readonly settings: ReturnType<typeof createSettings>
   readonly vcs: ReturnType<typeof createVcsModules>
   readonly local: ReturnType<typeof createLocalModules>
   readonly studioEditor: ReturnType<typeof createStudioEditor>
-  readonly bindEditorClosed: (handler: (windowId: string) => void) => void
   readonly session: ReturnType<typeof createSession>
   readonly marketing: ReturnType<typeof createPlatformModules>['marketing']
   readonly webapp: ReturnType<typeof createPlatformModules>['webapp']
   readonly updater: ReturnType<typeof createUpdater>
-}) {
+}
+
+interface BootstrapMcpInput extends CoreRoutesInput {
+  readonly focusMain: () => void
+  readonly publish: Publish
+  readonly secrets: ReturnType<typeof createSecretStore>
+  readonly bindEditorClosed: (handler: (windowId: string) => void) => void
+}
+
+function createBootstrapMcpAndAgent(input: BootstrapMcpInput) {
   const routes = collectCoreRoutes(input)
   const mcp = createMcp({
     paths: input.paths,
@@ -187,7 +197,8 @@ function createBootstrapMcpAndAgent(input: {
     publish: input.publish,
     secrets: input.secrets,
     focusWindow: input.focusMain,
-    identity: input.session.activeIdentity
+    identity: input.session.activeIdentity,
+    plugins: input.local.mcpPlugins
   })
   const agentChat = createAgentChat({
     paths: input.paths,
@@ -199,13 +210,17 @@ function createBootstrapMcpAndAgent(input: {
     activeMcpToken: () => mcp.service.activeToken(),
     logger: input.logger
   })
-  input.bindEditorClosed((windowId) => {
-    void agentChat.service.reset(editorChatId(windowId))
-  })
+  input.bindEditorClosed((windowId) => void agentChat.service.reset(editorChatId(windowId)))
   return {
     routes: [...routes, ...mcp.routes, ...agentChat.routes],
     settings: input.settings.service,
     testingControl: input.local.testingControl,
+    pluginsQuit: input.local.pluginsQuit,
+    registerPluginHandlers: input.local.registerPluginHandlers,
+    isTrustedPluginOrigin: input.local.isTrustedPluginOrigin,
+    refreshMcpTools: () => mcp.service.refreshTools(),
+    mcpPermissions: (): Readonly<Record<string, 'allow' | 'ask' | 'deny'>> =>
+      Object.fromEntries(mcp.service.tools().map((t) => [t.name, t.permission])),
     publish: input.publish,
     start: () =>
       Promise.all([
@@ -214,28 +229,15 @@ function createBootstrapMcpAndAgent(input: {
         input.updater.service.start(),
         input.local.start()
       ]),
-    stop: () => {
+    stop: async () => {
       agentChat.dispose()
       input.studioEditor.dispose()
-      input.local.stop()
-      void mcp.stop()
+      await Promise.allSettled([input.local.stop(), mcp.stop()])
     }
   }
 }
 
-function collectCoreRoutes(input: {
-  readonly paths: AppPaths
-  readonly logger: Logger
-  readonly decideQuit: BootstrapUi['decideQuit']
-  readonly settings: ReturnType<typeof createSettings>
-  readonly vcs: ReturnType<typeof createVcsModules>
-  readonly local: ReturnType<typeof createLocalModules>
-  readonly studioEditor: ReturnType<typeof createStudioEditor>
-  readonly session: ReturnType<typeof createSession>
-  readonly marketing: ReturnType<typeof createPlatformModules>['marketing']
-  readonly webapp: ReturnType<typeof createPlatformModules>['webapp']
-  readonly updater: ReturnType<typeof createUpdater>
-}): AnyRoute[] {
+function collectCoreRoutes(input: CoreRoutesInput): AnyRoute[] {
   return [
     createApp(input.decideQuit),
     input.settings,
@@ -251,6 +253,54 @@ function collectCoreRoutes(input: {
   ].flatMap((m) => m.routes)
 }
 
+interface McpHooks {
+  readonly refresh: () => void
+  readonly permissions: () => Readonly<Record<string, 'allow' | 'ask' | 'deny'>>
+}
+
+function createLocalAndEditor(
+  input: {
+    readonly paths: AppPaths
+    readonly logger: Logger
+    readonly entry: RendererEntry
+    readonly settings: ReturnType<typeof createSettings>
+    readonly dialogs: FileDialogs
+    readonly vcs: ReturnType<typeof createVcsModules>
+    readonly session: ReturnType<typeof createSession>
+    readonly webapp: ReturnType<typeof createPlatformModules>['webapp']
+    readonly publish: Publish
+    readonly windows: () => BrowserWindow[]
+  },
+  mcpHooks: ReturnType<typeof lateBound<McpHooks>>
+) {
+  const locale = async () => (await input.settings.service.get()).locale
+  const editorRefresh = lateBound<() => Promise<void>>('编辑器插件槽位刷新')
+  const local = createLocalModules(input.logger, {
+    paths: input.paths,
+    entry: input.entry,
+    settings: input.settings.service,
+    dialogs: input.dialogs,
+    editor: createVsCodeLauncher(),
+    vcs: input.vcs,
+    identity: input.session.activeIdentity,
+    publish: input.publish,
+    platform: { download: input.webapp.downloadPackage, coverImage: input.webapp.coverImage },
+    chooseSave: createSavePathChooser(() => input.windows()[0], locale),
+    mcpPermissions: async () => mcpHooks.get().permissions(),
+    onPluginsChanged: () => (mcpHooks.get().refresh(), void editorRefresh.get()())
+  })
+  const editorClosed = lateBound<(windowId: string) => void>('编辑器窗口关闭回调')
+  const studioEditor = createBootstrapEditor({
+    entry: input.entry,
+    local,
+    locale,
+    onWindowClosed: (windowId) => editorClosed.get()(windowId),
+    logger: input.logger
+  })
+  editorRefresh.set(() => studioEditor.service.refreshPluginSlots())
+  return { local, studioEditor, bindEditorClosed: (h: (id: string) => void) => editorClosed.set(h) }
+}
+
 /** focusMain：把主窗口带到前台（没有时打开），MCP 调用或退出确认时使用。 */
 function createModules(paths: AppPaths, logger: Logger, ui: BootstrapUi) {
   const { entry } = ui
@@ -258,37 +308,21 @@ function createModules(paths: AppPaths, logger: Logger, ui: BootstrapUi) {
   const session = createSession(paths, logger, windows)
   const publish = createPublisher((channel) => targetsForChannel(entry, channel))
   const settings = createSettings(paths, logger, publish)
-  const locale = async () => (await settings.service.get()).locale
-  const dialogs = createFileDialogs(() => windows()[0], locale)
+  const dialogs = createFileDialogs(
+    () => windows()[0],
+    async () => (await settings.service.get()).locale
+  )
   const projects = lateBound<ProjectsService>('项目模块')
   const { marketing, webapp } = createPlatformModules(session, { dialogs, logger, projects })
   const secrets = createSecretStore({ file: paths.secretsFile, logger })
   const vcs = createVcsModules(paths, logger, { settings: settings.service, dialogs, secrets })
-  const platform = { download: webapp.downloadPackage, coverImage: webapp.coverImage }
-  const chooseSave = createSavePathChooser(() => windows()[0], locale)
-  const local = createLocalModules(logger, {
-    paths,
-    entry,
-    settings: settings.service,
-    dialogs,
-    editor: createVsCodeLauncher(),
-    vcs,
-    identity: session.activeIdentity,
-    publish,
-    platform,
-    chooseSave
-  })
+  const mcpHooks = lateBound<McpHooks>('MCP 工具桥接')
+  const { local, studioEditor, bindEditorClosed } = createLocalAndEditor(
+    { paths, logger, entry, settings, dialogs, vcs, session, webapp, publish, windows },
+    mcpHooks
+  )
   projects.set(local.projects)
-  const editorClosed = lateBound<(windowId: string) => void>('编辑器窗口关闭回调')
-  const studioEditor = createBootstrapEditor({
-    entry,
-    local,
-    locale,
-    onWindowClosed: (windowId) => editorClosed.get()(windowId),
-    logger
-  })
-  const updater = createUpdater(settings.service, logger, publish)
-  return createBootstrapMcpAndAgent({
+  const assembled = createBootstrapMcpAndAgent({
     paths,
     logger,
     decideQuit: ui.decideQuit,
@@ -299,12 +333,14 @@ function createModules(paths: AppPaths, logger: Logger, ui: BootstrapUi) {
     vcs,
     local,
     studioEditor,
-    bindEditorClosed: (handler) => editorClosed.set(handler),
+    bindEditorClosed,
     session,
     marketing,
     webapp,
-    updater
+    updater: createUpdater(settings.service, logger, publish)
   })
+  mcpHooks.set({ refresh: assembled.refreshMcpTools, permissions: assembled.mcpPermissions })
+  return assembled
 }
 
 function registerLifecycle(openWindow: () => BrowserWindow, focusMain: () => void): void {
@@ -330,7 +366,7 @@ function applyChromiumSwitches(): void {
 export async function bootstrap(): Promise<void> {
   if (!app.requestSingleInstanceLock()) return void app.quit()
   applyChromiumSwitches()
-  registerAppScheme()
+  registerAppSchemes()
   await app.whenReady()
   // 只有 Windows 版的 Electron 提供这个方法
   if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID)
@@ -362,9 +398,13 @@ export async function bootstrap(): Promise<void> {
     focusMain,
     decideQuit: (action) => quitTarget.get().decide(action)
   })
+  modules.registerPluginHandlers()
+  registerTrustedPluginOriginCheck(modules.isTrustedPluginOrigin)
   const quitGuard = createQuitGuard({
     runningCount: () => modules.testingControl.runningCount(),
     stopAll: () => modules.testingControl.stopAll(),
+    pluginTaskCount: () => modules.pluginsQuit.activeTaskCount(),
+    stopPlugins: () => modules.pluginsQuit.stopAllTasks(),
     locale: async () => (await modules.settings.get()).locale,
     mainWindow: () => main,
     focusMain,
@@ -379,11 +419,8 @@ export async function bootstrap(): Promise<void> {
 
   registerLifecycle(openWindow, focusMain)
   quitGuard.attachApp()
-  // 真正退出前结束子进程、停掉 MCP 监听并关闭主日志流
-  app.on('will-quit', () => {
-    modules.stop()
-    logger.close()
-  })
+  // 真正退出前结束子进程、停掉 MCP 监听并关闭主日志流（带超时保护避免挂死）
+  quitGuard.attachWillQuit(modules.stop, () => logger.close())
   openWindow()
   logger.info('app', `启动完成，版本 ${app.getVersion()}`)
   modules.start().catch((error: unknown) => logger.error('app', `启动检查失败：${String(error)}`))

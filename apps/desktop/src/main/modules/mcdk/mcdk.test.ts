@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ProcessResult, ProcessRunner } from '../../infra/process-runner'
 import { createMcdkCli, runMcdkCli, toolResult } from './mcdk.cli'
-import { acceptInput, configOf } from './mcdk.options.mapper'
+import { acceptInput, configOf, windowStyleOf } from './mcdk.options.mapper'
 import { defaultMcdkOptions, mcdkOptionsSchema } from './mcdk.options.schema'
 import { probeMcdk } from './mcdk.probe'
 import { pickAsset } from './mcdk.release'
@@ -124,6 +124,34 @@ describe('MCDK 命令行', () => {
     )
     expect(called).toMatchObject({ kind: 'ok', value: { ok: false, output: '{"failed":["a"]}' } })
   })
+
+  it('run 透传 env.MCDEV_PLUGINS 并保留原有进程环境变量与去重合并', async () => {
+    const prev = process.env['MCDEV_PLUGINS']
+    process.env['MCDEV_PLUGINS'] = 'D:\\existing.dll;D:\\pluginA.dll'
+    try {
+      let seenEnv: Readonly<Record<string, string>> | undefined
+      const run: ProcessRunner = async (_f, _a, opts) => {
+        seenEnv = opts?.env
+        return result({ stdout: JSON.stringify({ name: 's1', state: 'process_started' }) })
+      }
+      const cli = createMcdkCli('mcdk.exe', run)
+      const started = await cli.run({
+        project: 'P',
+        config: 'c.json',
+        lane: null,
+        sets: [],
+        hotReload: false,
+        background: false,
+        env: { MCDEV_PLUGINS: 'D:\\pluginA.dll;D:\\pluginB.dll', EXTRA_FLAG: '1' }
+      })
+      expect(started.kind).toBe('ok')
+      expect(seenEnv?.['MCDEV_PLUGINS']).toBe('D:\\existing.dll;D:\\pluginA.dll;D:\\pluginB.dll')
+      expect(seenEnv?.['EXTRA_FLAG']).toBe('1')
+    } finally {
+      if (prev === undefined) delete process.env['MCDEV_PLUGINS']
+      else process.env['MCDEV_PLUGINS'] = prev
+    }
+  })
 })
 
 describe('MCDK 设置', () => {
@@ -187,6 +215,22 @@ describe('MCDK 设置', () => {
     expect(next.plugins).toEqual([{ ...plugin, priority: 3 }])
     const cleared = acceptInput(stored, { ...stored, player: { ...stored.player, skin: null } })
     expect(cleared.player.skin).toBeNull()
+  })
+
+  it('windowStyleOf 仅映射插件声明的白名单字段，未声明字段保持 undefined', () => {
+    expect(
+      windowStyleOf({
+        alwaysOnTop: true,
+        titleBarColor: '#112233',
+        size: { width: 1280, height: 720 },
+        corner: 'topRight'
+      })
+    ).toEqual({
+      always_on_top: true,
+      title_bar_color: [17, 34, 51],
+      fixed_size: [1280, 720],
+      lock_corner: 2
+    })
   })
 })
 

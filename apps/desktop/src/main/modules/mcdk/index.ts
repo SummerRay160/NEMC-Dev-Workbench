@@ -5,6 +5,7 @@ import { createMcdkService, type McdkDeps } from './mcdk.service'
 
 export type { McdkDeps } from './mcdk.service'
 export type { McdkOptionsDeps } from './mcdk.options.service'
+export { windowStyleOf } from './mcdk.options.mapper'
 export { defaultMcdkOptions, mcdkOptionsSchema } from './mcdk.options.schema'
 
 export function createMcdkModule(deps: McdkDeps, optionDeps: McdkOptionsDeps) {

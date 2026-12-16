@@ -9,6 +9,7 @@ import type {
 } from '../../../../../../shared/dto/studio-editor'
 import type { EditorAgentAdapter, EditorAgentAttachment } from '../../agent'
 import EditorDomainBar, { type EditorDomainId } from '../../components/EditorDomainBar.vue'
+import { STUDIO_PLUGIN_SLOTS_KEY } from '../../components/plugin-slots'
 import { DockSplitter, useModelAnimDockLayout } from '../../dock'
 import ModelActionBar from './components/ModelActionBar.vue'
 import ModelAnimDockSlot from './components/ModelAnimDockSlot.vue'
@@ -62,6 +63,7 @@ const { t } = useI18n()
 const message = useMessage()
 
 const injectedHost = inject(STUDIO_WEBGL_HOST_KEY, null)
+const pluginSlots = inject(STUDIO_PLUGIN_SLOTS_KEY, null)
 const ownedHost = injectedHost ? null : createWebGLRendererHost()
 const webglHost = (injectedHost ?? ownedHost) as ExtendedWebGLRendererHost
 
@@ -241,6 +243,7 @@ onBeforeUnmount(() => {
       :show-left="dock.layout.value.showLeft"
       :show-bottom="dock.layout.value.showBottom"
       :show-right="dock.layout.value.showRight"
+      :plugin-domains="pluginSlots?.pluginDomains.value"
       @update:active-domain="(d) => d !== 'model_anim' && emit('switchDomain', d)"
       @toggle-region="dockSync.handleToggleRegion"
       @reset-layout="dockSync.handleResetLayout"

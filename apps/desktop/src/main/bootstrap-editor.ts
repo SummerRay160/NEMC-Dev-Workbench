@@ -9,7 +9,11 @@ import { createHtmlPreviewCapturer } from './infra/html-preview-capture'
 import type { Logger } from './infra/logger'
 import { openPath, revealPath } from './infra/shell-paths'
 import type { ProjectsService } from './modules/projects'
-import { createStudioEditorModule, type ProjectEditorTarget } from './modules/studio-editor'
+import {
+  createStudioEditorModule,
+  type ProjectEditorTarget,
+  type StudioEditorDeps
+} from './modules/studio-editor'
 import { createEditorWindows } from './windows/editor-windows'
 import type { RendererEntry } from './windows/main-window'
 
@@ -21,6 +25,7 @@ export interface StudioEditorBootstrapPorts {
   readonly projects: ProjectsService
   readonly currentDevPackPath: () => Promise<string | null>
   readonly locale: () => Promise<string>
+  readonly pluginSlots?: StudioEditorDeps['pluginSlots']
   readonly onWindowClosed?: (windowId: string) => void
   readonly logger: Logger
 }
@@ -71,6 +76,7 @@ export function createStudioEditor(p: StudioEditorBootstrapPorts) {
         maxBytes: MAX_PROJECT_AUDIO_BYTES
       }),
     captureHtmlPreview: createHtmlPreviewCapturer(),
+    pluginSlots: p.pluginSlots,
     onWindowClosed: p.onWindowClosed,
     logger: p.logger
   })

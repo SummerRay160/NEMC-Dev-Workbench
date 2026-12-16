@@ -55,17 +55,20 @@ const devpacks = useDevPacksStore()
 useUpdateNotice()
 useDevPackUpdateNotice()
 
-// 退出应用时仍有开发测试在运行：在主窗口弹出应用内确认框
+// 退出应用时仍有开发测试或插件长任务在运行：在主窗口弹出应用内确认框
 const quitRunning = ref(0)
+const quitPluginTasks = ref(0)
 const quitBusy = ref(false)
-const unsubQuit = subscribe('app:quit-confirm', ({ runningCount }) => {
+const unsubQuit = subscribe('app:quit-confirm', ({ runningCount, pluginTaskCount }) => {
   quitRunning.value = runningCount
+  quitPluginTasks.value = pluginTaskCount ?? 0
 })
 onBeforeUnmount(unsubQuit)
 async function decideQuit(action: QuitAction): Promise<void> {
   if (quitBusy.value) return
   if (action === 'cancel') {
     quitRunning.value = 0
+    quitPluginTasks.value = 0
     void appApi.decideQuit('cancel')
     return
   }
@@ -118,8 +121,9 @@ watch(
       @answer="answer"
     />
     <QuitConfirmDialog
-      :show="quitRunning > 0"
+      :show="quitRunning > 0 || quitPluginTasks > 0"
       :running-count="quitRunning"
+      :plugin-task-count="quitPluginTasks"
       :busy="quitBusy"
       @decide="decideQuit"
     />

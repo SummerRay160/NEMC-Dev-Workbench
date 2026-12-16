@@ -18,6 +18,8 @@ export interface StorageDeps extends RootDeps {
     cleanLogs(): Promise<void>
     busy(): boolean
   }
+  /** 插件运行状态（有活跃 Worker、Sidecar 或安装下载任务时为 true）。 */
+  readonly pluginsBusy?: () => boolean
   /** 根目录下随存储位置迁移的目录名（测试数据、开发套件）。 */
   readonly movable: readonly string[]
   /** 开发套件的目录名（统计占用用）。 */
@@ -48,6 +50,8 @@ const sumOf = async (paths: readonly string[]): Promise<number> =>
   (await Promise.all(paths.map(treeSize))).reduce((a, b) => a + b, 0)
 
 const TESTS_RUNNING = () => fail('invalid', '有测试正在运行，请先结束', { code: 'tests_running' })
+const PLUGINS_BUSY = () =>
+  fail('invalid', '有插件任务或工作进程正在运行，请先停止', { code: 'plugins_busy' })
 
 async function usageOf(deps: StorageDeps, root: string): Promise<StorageOverview['usage']> {
   const [tests, cache, chromium, appLogs, toolkits] = await Promise.all([
@@ -107,12 +111,13 @@ export function createStorageService(deps: StorageDeps): StorageService {
       root: root.value,
       custom,
       usage: await usageOf(deps, root.value),
-      busy: deps.testData.busy()
+      busy: deps.testData.busy() || Boolean(deps.pluginsBusy?.())
     })
   }
 
   async function moveTo(target: () => Promise<Result<string>>): Promise<Result<StorageOverview>> {
     if (deps.testData.busy()) return TESTS_RUNNING()
+    if (deps.pluginsBusy?.()) return PLUGINS_BUSY()
     const [from, to] = [await rootOf(), await target()]
     if (!isOk(from)) return from
     if (!isOk(to)) return to

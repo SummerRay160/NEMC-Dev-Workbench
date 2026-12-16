@@ -158,7 +158,15 @@ export default {
     testing: 'Dev testing',
     platform: 'Developer platform',
     data: 'Data and income',
-    docs: 'Developer docs'
+    docs: 'Developer docs',
+    plugins: 'Plugins'
+  },
+  pluginsGroup: {
+    sourceBadge: 'Plugin · {name}',
+    genericBadge: 'Plugin',
+    defaultDenyNote:
+      'Plugin tools default to "Off" and are never auto-promoted by global "Force unlock permissions". Only tools explicitly set to "Allow" run without confirmation.',
+    empty: 'No enabled plugins currently provide MCP tools'
   },
   risks: {
     read: 'Read only',

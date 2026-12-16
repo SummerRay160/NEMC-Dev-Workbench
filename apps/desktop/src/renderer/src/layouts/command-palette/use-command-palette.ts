@@ -7,6 +7,7 @@ import { isOk, type Result } from '@workbench/shared'
 import { useRequest } from '../../composables/use-request'
 import { useDevPacksStore } from '../../stores/devpacks.store'
 import { useItemBriefsStore } from '../../stores/item-briefs.store'
+import { usePluginsStore } from '../../stores/plugins.store'
 import { useSessionStore } from '../../stores/session.store'
 import { useSettingsStore } from '../../stores/settings.store'
 import { useUpdaterStore } from '../../stores/updater.store'
@@ -102,6 +103,7 @@ function useCommandActions(
   const settings = useSettingsStore()
   const session = useSessionStore()
   const devpacks = useDevPacksStore()
+  const plugins = usePluginsStore()
   const updater = useUpdaterStore()
 
   return computed(() =>
@@ -128,7 +130,10 @@ function useCommandActions(
       checkUpdate: async () => {
         await reportFailure(updater.check())
         message.info(t('palette.feedback.updateChecked'))
-      }
+      },
+      pluginCommands: plugins.commands,
+      runPluginCommand: (pluginId, commandId) =>
+        reportFailure(plugins.runCommand(pluginId, commandId))
     })
   )
 }
