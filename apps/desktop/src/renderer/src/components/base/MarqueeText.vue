@@ -1,7 +1,35 @@
+<script lang="ts">
+/** 全局两阶段 rAF 合批队列：多个 MarqueeText 同时挂载或缩放时合并为单次布局读取，避免强制同步回流。 */
+interface MarqueeBatchJob {
+  read: () => number
+  write: (next: number) => void
+}
+
+const pendingJobs = new Set<MarqueeBatchJob>()
+let batchRaf: number | null = null
+
+function flushMarqueeBatch(): void {
+  batchRaf = null
+  const jobs = [...pendingJobs]
+  pendingJobs.clear()
+  const values = jobs.map((job) => job.read())
+  for (let i = 0; i < jobs.length; i++) {
+    jobs[i]?.write(values[i] ?? 0)
+  }
+}
+
+function enqueueMarqueeJob(job: MarqueeBatchJob): void {
+  pendingJobs.add(job)
+  if (batchRaf === null) {
+    batchRaf = requestAnimationFrame(flushMarqueeBatch)
+  }
+}
+</script>
+
 <script setup lang="ts">
 /**
  * 单行文字：放得下时静止；放不下时停顿片刻后缓慢向左滚动，首尾相接循环，悬停时暂停。
- * 系统要求减少动态效果时不滚动，改为省略号。内容可以用默认插槽（例如哈希加说明）。
+ * 系统要求减少动态效果时不滚动，改为省略号。内容可以用默认插槽 (例如哈希加说明)。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -10,10 +38,11 @@ const props = withDefaults(defineProps<{ text?: string; title?: string }>(), {
   title: undefined
 })
 
-/** 每秒移动的像素、两份内容之间的间距与每圈开头的停顿。 */
+/** 每秒移动的像素、两份内容之间的间距、每圈开头的停顿与窗口缩放防抖。 */
 const SPEED = 26
 const GAP = 40
 const HOLD_MS = 1800
+const RESIZE_DEBOUNCE_MS = 140
 const reducedQuery =
   typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
 
@@ -21,15 +50,30 @@ const box = ref<HTMLElement | null>(null)
 const copy = ref<HTMLElement | null>(null)
 const track = ref<HTMLElement | null>(null)
 const distance = ref(0)
+const reduced = ref(reducedQuery?.matches ?? false)
 let observer: ResizeObserver | null = null
 let animation: Animation | null = null
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
 
-const moving = computed(() => distance.value > 0 && !(reducedQuery?.matches ?? false))
+const moving = computed(() => distance.value > 0 && !reduced.value)
 
-function measure(): void {
-  const width = copy.value?.scrollWidth ?? 0
-  const room = box.value?.clientWidth ?? 0
-  distance.value = room > 0 && width - room > 1 ? width + GAP : 0
+const job: MarqueeBatchJob = {
+  read() {
+    const width = copy.value?.scrollWidth ?? 0
+    const room = box.value?.clientWidth ?? 0
+    return room > 0 && width - room > 1 ? width + GAP : 0
+  },
+  write(next) {
+    if (distance.value !== next) distance.value = next
+  }
+}
+
+function scheduleMeasure(): void {
+  if (resizeTimer !== null) clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null
+    enqueueMarqueeJob(job)
+  }, RESIZE_DEBOUNCE_MS)
 }
 
 function restart(): void {
@@ -48,23 +92,30 @@ function restart(): void {
   )
 }
 
-watch(distance, () => void nextTick(restart))
+function onReducedChange(): void {
+  reduced.value = reducedQuery?.matches ?? false
+}
+
+watch([distance, moving], () => void nextTick(restart))
 watch(
   () => props.text,
-  () => void nextTick(measure)
+  () => void nextTick(() => enqueueMarqueeJob(job))
 )
 
 onMounted(() => {
-  observer = new ResizeObserver(measure)
-  if (box.value) observer.observe(box.value)
-  if (copy.value) observer.observe(copy.value)
-  reducedQuery?.addEventListener('change', restart)
-  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(scheduleMeasure)
+    if (box.value) observer.observe(box.value)
+  }
+  reducedQuery?.addEventListener('change', onReducedChange)
+  enqueueMarqueeJob(job)
 })
 
 onBeforeUnmount(() => {
+  if (resizeTimer !== null) clearTimeout(resizeTimer)
+  pendingJobs.delete(job)
   observer?.disconnect()
-  reducedQuery?.removeEventListener('change', restart)
+  reducedQuery?.removeEventListener('change', onReducedChange)
   animation?.cancel()
 })
 </script>

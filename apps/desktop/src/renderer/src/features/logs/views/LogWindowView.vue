@@ -222,15 +222,17 @@ onMounted(() => {
       <main v-else class="main main--empty">
         <p>{{ t('logs.pick') }}</p>
       </main>
-      <Transition name="nw-side" @after-leave="debug.afterLeave">
-        <DebugPanel
-          v-if="debug.open.value"
-          :debug="debug"
-          :source-id="source?.id ?? null"
-          :blocked="debugBlocked"
-          @close="debug.setOpen(false)"
-        />
-      </Transition>
+      <div v-if="debug.open.value || debug.reserved.value" class="body__debug">
+        <Transition name="nw-side" @after-leave="debug.afterLeave">
+          <DebugPanel
+            v-if="debug.open.value"
+            :debug="debug"
+            :source-id="source?.id ?? null"
+            :blocked="debugBlocked"
+            @close="debug.setOpen(false)"
+          />
+        </Transition>
+      </div>
     </div>
   </div>
 </template>
@@ -245,6 +247,7 @@ onMounted(() => {
 }
 
 .titlebar {
+  background: var(--nw-bg-base);
   border-bottom: 1px solid var(--nw-border);
   -webkit-app-region: drag;
   user-select: none;
@@ -254,7 +257,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-left: env(titlebar-area-x, 0px);
   width: env(titlebar-area-width, 100%);
+  max-width: calc(100% - env(titlebar-area-x, 0px));
   height: 100%;
   padding: 0 var(--nw-sp-2) 0 var(--nw-sp-4);
 }
@@ -310,21 +315,28 @@ onMounted(() => {
 }
 
 .body {
-  display: grid;
-  grid-template-columns: var(--nw-log-sider-w) minmax(0, 1fr);
+  display: flex;
   min-height: 0;
 }
 
-/* 调试面板的列：面板离场到窗口收回之间也保留，日志区域宽度不变 */
-.body.has-debug {
-  grid-template-columns: var(--nw-log-sider-w) minmax(0, 1fr) var(--nw-debug-panel-w);
+.body__side {
+  flex: none;
+  width: var(--nw-log-sider-w);
+  border-right: 1px solid var(--nw-border);
+  transition: width var(--nw-dur-sider) var(--nw-ease-sider);
 }
 
-.body__side {
-  border-right: 1px solid var(--nw-border);
+/* 调试面板的列：面板离场到窗口收回之间也保留，日志区域宽度不变 */
+.body__debug {
+  flex: none;
+  width: var(--nw-debug-panel-w);
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .main {
+  flex: 1 1 0;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-width: 0;

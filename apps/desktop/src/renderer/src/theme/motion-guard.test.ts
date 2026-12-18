@@ -45,4 +45,17 @@ describe('防截断动效静态守卫', () => {
     }
     expect(violations).toEqual([])
   })
+
+  it('不对含 1fr 的网格容器做 grid-template-columns 过渡 (窗口缩放会触发整页级联插值)', () => {
+    const violations: string[] = []
+    for (const [path, src] of Object.entries(vueSources)) {
+      const styleMatch = src.match(/<style[\s\S]*?<\/style>/g)
+      if (!styleMatch) continue
+      const styleText = styleMatch.join('\n')
+      if (/transition[^;]*\bgrid-template-columns\b/i.test(styleText)) {
+        violations.push(path)
+      }
+    }
+    expect(violations).toEqual([])
+  })
 })

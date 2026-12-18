@@ -99,22 +99,25 @@ watch(
 <template>
   <div class="shell" :class="{ 'is-collapsed': sider.collapsed.value }">
     <TitleBar class="shell__title" @open-palette="palette.open()" />
-    <SideNav class="shell__nav" :collapsed="sider.collapsed.value" @toggle="sider.toggle" />
-    <main class="shell__main">
-      <TranslationNotice
-        v-if="showNotice"
-        class="shell__notice"
-        closable
-        @close="dismissed = true"
-      />
-      <RouterView v-slot="{ Component, route }">
-        <Transition name="nw-page" mode="out-in">
-          <KeepAlive :include="KEEP_ALIVE">
-            <component :is="Component" :key="route.path" />
-          </KeepAlive>
-        </Transition>
-      </RouterView>
-    </main>
+    <div class="shell__body">
+      <SideNav class="shell__nav" :collapsed="sider.collapsed.value" @toggle="sider.toggle" />
+      <main class="shell__main">
+        <div class="nw-stage-backdrop" aria-hidden="true" />
+        <TranslationNotice
+          v-if="showNotice"
+          class="shell__notice"
+          closable
+          @close="dismissed = true"
+        />
+        <RouterView v-slot="{ Component, route }">
+          <Transition name="nw-page" mode="out-in">
+            <KeepAlive :include="KEEP_ALIVE">
+              <component :is="Component" :key="route.path" />
+            </KeepAlive>
+          </Transition>
+        </RouterView>
+      </main>
+    </div>
     <McpApprovalDialog
       :request="approvals.current"
       :queued="approvals.pending.length"
@@ -151,25 +154,46 @@ watch(
 <style scoped>
 .shell {
   height: 100vh;
-  display: grid;
-  grid-template-rows: var(--nw-titlebar-h) minmax(0, 1fr);
-  grid-template-columns: var(--nw-sider-w) minmax(0, 1fr);
-  transition: grid-template-columns var(--nw-dur) var(--nw-ease);
-}
-
-.shell.is-collapsed {
-  grid-template-columns: var(--nw-sider-collapsed-w) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .shell__title {
-  grid-column: 1 / -1;
+  flex: none;
+}
+
+.shell__body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* 仅过渡固定侧栏 width，避免 Grid 1fr 过渡在窗口缩放时触发整页级联插值 */
+.shell__nav {
+  flex: none;
+  width: var(--nw-sider-w);
+  transition: width var(--nw-dur-sider) var(--nw-ease-sider);
+}
+
+.shell.is-collapsed .shell__nav {
+  width: var(--nw-sider-collapsed-w);
 }
 
 .shell__main {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--nw-bg-panel);
+}
+
+.shell__main > :not(.nw-stage-backdrop) {
+  position: relative;
+  z-index: 1;
 }
 
 .shell__notice {
