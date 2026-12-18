@@ -1,16 +1,34 @@
 <script setup lang="ts">
-/** 详情页下半部分：详情介绍、更新纪要、图片集、轮播推广图与视频（只读）。 */
+/** 详情页下半部分：详情介绍 (富文本只读)、更新纪要、图片集、轮播推广图与视频。 */
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NCard } from 'naive-ui'
+import { NButton, NCard } from 'naive-ui'
 import type { ListingDetailView } from '../../../../../../shared/dto/listing'
+import RichView from '../../../../components/domain/rich/RichView.vue'
 
-defineProps<{ detail: ListingDetailView }>()
+const props = defineProps<{ detail: ListingDetailView }>()
 const { t } = useI18n()
+const paperMode = ref(false)
+
+const hasInfo = computed(() =>
+  Boolean(props.detail.info.trim() || /<img\b/i.test(props.detail.infoHtml))
+)
 </script>
 
 <template>
   <NCard :title="t('listing.detail.info')" size="small">
-    <p class="text">{{ detail.info || '-' }}</p>
+    <template v-if="hasInfo" #header-extra>
+      <NButton quaternary size="tiny" @click="paperMode = !paperMode">
+        {{ paperMode ? t('rich.themeTone') : t('rich.paperTone') }}
+      </NButton>
+    </template>
+    <RichView
+      v-if="hasInfo"
+      :html="detail.infoHtml"
+      :tone="paperMode ? 'paper' : 'app'"
+      :surface="paperMode"
+    />
+    <p v-else class="text text--muted">-</p>
   </NCard>
   <NCard :title="t('listing.detail.summary')" size="small">
     <p v-if="detail.updateSummary" class="text">{{ detail.updateSummary }}</p>

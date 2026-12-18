@@ -14,6 +14,7 @@ import { AlignClass } from 'quill/formats/align'
 import { ColorStyle } from 'quill/formats/color'
 import { BackgroundStyle } from 'quill/formats/background'
 import 'quill/dist/quill.core.css'
+import './rich-content.css'
 import { richLinkAllowed } from '../../../../../shared/rich-link'
 
 export type RichToolset = 'full' | 'guide'

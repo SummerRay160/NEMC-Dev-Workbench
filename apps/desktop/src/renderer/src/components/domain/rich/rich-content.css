@@ -1,0 +1,27 @@
+/* 富文本编辑与只读展示共用一套内容排版规则，确保查看、编辑与预览三处呈现完全一致。 */
+.nw-rich-content,
+.nw-rich-content.ql-container {
+  font-family: var(--nw-font);
+  font-size: var(--nw-fs);
+  line-height: 1.7;
+}
+
+.nw-rich-content .ql-editor {
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nw-rich-content .ql-editor a {
+  color: var(--rich-content-link);
+}
+
+.nw-rich-content .ql-editor img {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  max-height: 320px;
+  height: auto;
+  object-fit: contain;
+}

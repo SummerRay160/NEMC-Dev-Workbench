@@ -118,12 +118,13 @@ export interface UploadedAttachment {
   readonly previewUrl: string
 }
 
-/** 详情页：名称表已解析，HTML 转为纯文本，图片只保留允许显示的地址。 */
+/** 详情页：名称表已解析，同时提供清洗后的富文本 HTML 与纯文本摘要，图片只保留允许显示的地址。 */
 export type ListingDetailView = Omit<
   ListingDetail,
   'infoHtml' | 'proofImageUrl' | 'images' | 'bannerUrl' | 'videos'
 > & {
   readonly info: string
+  readonly infoHtml: string
   readonly proofImageUrl: string
   readonly images: readonly { readonly title: string; readonly url: string }[]
   readonly bannerUrl: string

@@ -85,7 +85,8 @@ describe('上架管理视图加工', () => {
             channelPrice: 0,
             channelPriceRank: -100
           },
-          infoHtml: '<p>介绍</p>',
+          infoHtml:
+            '<p><em>介绍</em></p><p><img src="https://g79.gdl.netease.com/a.png"></p><script>alert(1)</script>',
           proofImageUrl: 'http://example.com/a.png',
           bannerUrl: '',
           images: [
@@ -101,6 +102,9 @@ describe('上架管理视图加工', () => {
     expect(detail.names.bodyType).toBe('纤细（3像素手臂）')
     expect(detail.rank).toEqual({ index: 1, price: 60 })
     expect(detail.info).toBe('介绍')
+    expect(detail.infoHtml).toBe(
+      '<p><em>介绍</em></p><p><img src="https://g79.gdl.netease.com/a.png"></p>'
+    )
     expect(detail.proofImageUrl).toBe('')
     expect(detail.images.map((i) => i.title)).toEqual(['5'])
   })
