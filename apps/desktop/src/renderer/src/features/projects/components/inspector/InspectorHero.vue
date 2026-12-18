@@ -131,7 +131,8 @@ const looks = useAppearanceMenu(
 .hero__cover {
   --art-fade: transparent;
   aspect-ratio: 16 / 7;
-  border-radius: var(--nw-radius-md);
+  border: 1px solid var(--nw-border);
+  border-radius: var(--nw-radius-lg);
 }
 
 .hero__edit {

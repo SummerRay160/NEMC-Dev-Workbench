@@ -11,7 +11,7 @@ const BOM = String.fromCharCode(0xfeff)
 const LINE_STATUS_TEXT: Readonly<Record<BatchGiftLine['status'], string>> = {
   pending: '待处理',
   success: '成功',
-  alreadyOwned: '已拥有（跳过）',
+  alreadyOwned: '已拥有 (跳过)',
   uidNotFound: 'UID 不存在',
   failed: '失败',
   timeout: '发货结果未知',

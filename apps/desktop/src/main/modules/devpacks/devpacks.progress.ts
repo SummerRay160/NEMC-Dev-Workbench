@@ -1,6 +1,7 @@
 /** 开发包下载进度节流、瞬时速度平滑计算与错误态进度构造。 */
 import type { Failure } from '@workbench/shared'
 import type { DevPackDownloadProgress, DevPackDownloadStage } from '../../../shared/dto/devpacks'
+import type { CachedChannelVersion } from './devpacks.channels'
 
 const PROGRESS_THROTTLE_MS = 150
 
@@ -14,6 +15,32 @@ export interface ActiveDownloadJob {
 export interface SpeedTracker {
   recordActive(key: string, received: number): void
   finishFile(key: string, bytes: number): void
+}
+
+export function createJobRecord(input: {
+  readonly jobId: string
+  readonly targetDir: string
+  readonly remote: CachedChannelVersion
+  readonly abort: AbortController
+}): ActiveDownloadJob {
+  return {
+    jobId: input.jobId,
+    targetDir: input.targetDir,
+    abort: input.abort,
+    progress: {
+      version: input.remote.version,
+      track: input.remote.track,
+      targetDir: input.targetDir,
+      stage: 'manifest',
+      filesTotal: 0,
+      filesDone: 0,
+      reusedFiles: 0,
+      downloadedFiles: 0,
+      bytesTotal: input.remote.size,
+      bytesDone: 0,
+      speedBytesPerSec: 0
+    }
+  }
 }
 
 export function buildErrorProgress(

@@ -93,7 +93,7 @@ const categoryOptions = computed(() =>
 )
 const itemOptions = computed(() => {
   const list = f.items.value.map((i) => ({
-    label: i.rejectReason ? `${i.itemName}（${i.rejectReason}）` : i.itemName,
+    label: i.rejectReason ? `${i.itemName} (${i.rejectReason})` : i.itemName,
     value: i.itemId,
     disabled: Boolean(i.rejectReason)
   }))

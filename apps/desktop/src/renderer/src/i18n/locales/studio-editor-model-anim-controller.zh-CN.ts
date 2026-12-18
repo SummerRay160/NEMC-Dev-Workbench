@@ -15,7 +15,7 @@ export default {
     activeBadge: '运行中',
     noAnimRef: '无动画',
     stateName: '状态名称',
-    stateAnims: '绑定动画（逗号分隔）',
+    stateAnims: '绑定动画 (逗号分隔)',
     blendTransition: '混合时长 (s)',
     shortestPath: '最短路径 Slerp',
     setInitial: '设为初始',
@@ -126,6 +126,6 @@ export default {
     clipNamePlaceholder: '留空则自动按文件名生成',
     previewPath: '将创建：{path}',
     createSubmit: '创建并挂载',
-    controllerMountHint: '已切换至控制器联调（{name}）'
+    controllerMountHint: '已切换至控制器联调 ({name})'
   }
 }

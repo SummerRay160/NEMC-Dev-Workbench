@@ -170,16 +170,20 @@ function onMenu(key: string | number): void {
 }
 
 .row:hover {
-  background: var(--nw-bg-strong);
+  background: color-mix(in srgb, var(--nw-bg-strong) 48%, transparent);
 }
 
 .row.is-default {
+  background: color-mix(in srgb, var(--nw-primary-soft) 72%, transparent);
+  box-shadow: inset 2px 0 0 var(--nw-primary);
+}
+
+.row.is-default:hover {
   background: var(--nw-primary-soft);
-  box-shadow: inset 3px 0 0 var(--nw-primary);
 }
 
 .row.is-broken:not(.is-default) {
-  box-shadow: inset 3px 0 0 var(--nw-error);
+  box-shadow: inset 2px 0 0 var(--nw-error);
 }
 
 .row__version {

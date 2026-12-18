@@ -181,13 +181,13 @@ const income = {
       income: '近 {n} 个月收益',
       incentive: '激励金额合计'
     },
-    trend: '每月收益（元）',
+    trend: '每月收益 (元)',
     retry: '重新加载'
   },
   info: {
     title: '结算信息',
     diamonds: '本月消耗钻石总数：{n}',
-    income: '本月分成流水：{n}元（包括优惠津贴{m}元）',
+    income: '本月分成流水：{n}元 (包括优惠津贴{m}元)',
     tax: '提交税费：￥{n}',
     taxIncome: '本月税后流水：￥{n}',
     method: '发票提交方式：{m}',
@@ -200,7 +200,7 @@ const income = {
     submit: '确认提交',
     confirmTitle: '确认提交结算申请',
     confirmContent:
-      '将为 {month} {platform}向平台发起结算（打款）申请，金额以平台核算为准，提交后不能撤回。是否继续？',
+      '将为 {month} {platform}向平台发起结算 (打款) 申请，金额以平台核算为准，提交后不能撤回。是否继续？',
     submitted: '已成功提交结算请求，请耐心等待'
   },
   methods: {
@@ -212,7 +212,7 @@ const income = {
     title: '收益详情',
     developerShare: '开发者分成',
     allowance: '优惠津贴',
-    allowanceNote: '（已计入分成流水）',
+    allowanceNote: '(已计入分成流水)',
     tax: '税费',
     rate: '兑换比例',
     cash: '现金收益',

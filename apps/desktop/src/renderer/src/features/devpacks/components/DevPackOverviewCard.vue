@@ -67,7 +67,7 @@ function handleConfirmCleanup(): void {
 
 <template>
   <div class="sections">
-    <NCard size="small">
+    <NCard size="small" class="section-card">
       <template #header>
         <CardTitle
           :title="t('devpacks.overview.storageCardTitle')"
@@ -140,7 +140,7 @@ function handleConfirmCleanup(): void {
       </div>
     </NCard>
 
-    <NCard size="small" :title="t('devpacks.overview.defaultCardTitle')">
+    <NCard size="small" class="section-card" :title="t('devpacks.overview.defaultCardTitle')">
       <InfoRows>
         <InfoRow
           :label="t('devpacks.overview.defaultVersion')"
@@ -163,7 +163,7 @@ function handleConfirmCleanup(): void {
       </InfoRows>
     </NCard>
 
-    <NCard size="small" :title="t('devpacks.overview.sourcesCardTitle')">
+    <NCard size="small" class="section-card" :title="t('devpacks.overview.sourcesCardTitle')">
       <div class="sources">
         <div class="source-block">
           <div class="source-block__head">
@@ -244,6 +244,19 @@ function handleConfirmCleanup(): void {
   color: var(--nw-text-2);
 }
 
+.section-card {
+  overflow: hidden;
+}
+
+.section-card :deep(.n-card-header) {
+  padding: 12px var(--nw-sp-4);
+  border-bottom: 1px solid var(--nw-border);
+}
+
+.section-card :deep(.n-card-content) {
+  padding-top: var(--nw-sp-3);
+}
+
 .path-box {
   display: flex;
   align-items: center;
@@ -251,7 +264,7 @@ function handleConfirmCleanup(): void {
   padding: var(--nw-sp-2) var(--nw-sp-3);
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-sm);
-  background: var(--nw-bg-panel);
+  background: color-mix(in srgb, var(--nw-bg-panel) 52%, var(--nw-bg-raised));
 }
 
 .path-box__text {

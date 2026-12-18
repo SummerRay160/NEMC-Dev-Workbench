@@ -10,12 +10,15 @@ import {
   ensureManifestDirs,
   ensureSafeDownloadTarget,
   ensureSafeTargetFilePath,
+  removeCancelledTargetDir,
   selectDonorDirs,
+  targetDirExists,
   validateTargetLocation,
   writeAtomicManifest
 } from './devpacks.paths'
 import {
   buildErrorProgress,
+  createJobRecord,
   createSpeedTracker,
   createThrottledPublisher,
   emitImmediateProgress,
@@ -263,32 +266,6 @@ async function executeDownloadJob(
   return ok({ ...job.progress, stage: 'done', filesDone: entries.length, speedBytesPerSec: 0 })
 }
 
-function createJobRecord(input: {
-  readonly jobId: string
-  readonly targetDir: string
-  readonly remote: CachedChannelVersion
-  readonly abort: AbortController
-}): ActiveDownloadJob {
-  return {
-    jobId: input.jobId,
-    targetDir: input.targetDir,
-    abort: input.abort,
-    progress: {
-      version: input.remote.version,
-      track: input.remote.track,
-      targetDir: input.targetDir,
-      stage: 'manifest',
-      filesTotal: 0,
-      filesDone: 0,
-      reusedFiles: 0,
-      downloadedFiles: 0,
-      bytesTotal: input.remote.size,
-      bytesDone: 0,
-      speedBytesPerSec: 0
-    }
-  }
-}
-
 async function runValidatedJob(
   deps: DownloadManagerDeps,
   job: ActiveDownloadJob,
@@ -299,17 +276,29 @@ async function runValidatedJob(
   }
 ): Promise<Result<DevPackDownloadProgress>> {
   deps.publishDownload(job.progress)
+  const existedBefore = await targetDirExists(job.targetDir)
   try {
     const result = await executeDownloadJob(deps, job, { remote: input.remote, ctx: input.ctx })
-    input.clear()
     if (!isOk(result)) {
+      if (result.code === 'cancelled' && !existedBefore) {
+        await removeCancelledTargetDir({
+          downloadDir: input.ctx.downloadDir,
+          targetDir: job.targetDir,
+          norm: deps.norm,
+          onError: (e) => deps.logger.warn('devpacks', `清理已取消下载的临时目录失败：${e}`)
+        })
+      }
+      input.clear()
+      if (result.code === 'cancelled') await deps.onCancelled?.()
       deps.publishDownload(buildErrorProgress(job.progress, result))
       return result
     }
+    input.clear()
     deps.publishDownload(result.value)
+    const { reusedFiles, downloadedFiles } = result.value
     deps.logger.info(
       'devpacks',
-      `下载开发包 ${input.remote.version} 完成：复用 ${result.value.reusedFiles}，下载 ${result.value.downloadedFiles}`
+      `下载开发包 ${input.remote.version} 完成：复用 ${reusedFiles}，下载 ${downloadedFiles}`
     )
     await deps.onCompleted()
     return result

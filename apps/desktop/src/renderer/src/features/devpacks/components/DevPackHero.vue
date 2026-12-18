@@ -73,7 +73,7 @@ const heroStatusText = computed(() => {
 </script>
 
 <template>
-  <section class="hero nw-rise">
+  <section class="hero nw-grid-fade nw-rise">
     <div v-if="defaultRow" class="hero__spotlight">
       <div class="hero__eyebrow">
         <StatusDot :tone="heroDotTone" :pulse="Boolean(defaultRow.inUse)" />
@@ -89,7 +89,7 @@ const heroStatusText = computed(() => {
       </div>
       <div class="hero__primary">
         <div class="hero__version" :title="defaultRow.path">
-          <span class="hero__main">{{ heroParts.main }}</span>
+          <span class="hero__main nw-silk-text">{{ heroParts.main }}</span>
           <span v-if="heroParts.build" class="hero__build">{{ heroParts.build }}</span>
         </div>
         <NButton
@@ -168,11 +168,12 @@ const heroStatusText = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-4);
-  padding: var(--nw-sp-4) var(--nw-sp-5);
+  padding: var(--nw-sp-5);
   overflow: hidden;
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-lg);
-  background: linear-gradient(120deg, var(--nw-primary-soft), transparent 55%), var(--nw-bg-raised);
+  background:
+    radial-gradient(420px 180px at 0% 0%, var(--nw-aurora-1), transparent 72%), var(--nw-bg-raised);
 }
 .hero__spotlight {
   display: grid;
@@ -220,7 +221,6 @@ const heroStatusText = computed(() => {
   text-overflow: ellipsis;
   font-size: var(--nw-fs-display);
   font-weight: 700;
-  color: var(--nw-text);
 }
 .hero__build {
   flex: none;
@@ -233,7 +233,7 @@ const heroStatusText = computed(() => {
   padding: var(--nw-sp-1) var(--nw-sp-3);
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
+  background: color-mix(in srgb, var(--nw-bg-panel) 52%, var(--nw-bg-raised));
   font-size: var(--nw-fs-xs);
 }
 .hero__dir-label {
@@ -295,7 +295,7 @@ const heroStatusText = computed(() => {
   background: var(--nw-border-strong);
 }
 .hero__counter:hover {
-  background: var(--nw-bg-overlay);
+  background: color-mix(in srgb, var(--nw-bg-strong) 55%, transparent);
 }
 .hero__kpi-label {
   font-size: var(--nw-fs-xs);

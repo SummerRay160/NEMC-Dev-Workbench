@@ -12,7 +12,7 @@ export default {
   noSources: '还没有日志。启动开发测试后，此处将会捕获日志输出。',
   pick: '在左侧选择一个实例或历史日志',
   history: '历史日志',
-  dismiss: '从列表移除（日志文件保留）',
+  dismiss: '从列表移除 (日志文件保留)',
   states: {
     starting: '启动中',
     ready: '已进入存档',
@@ -20,10 +20,10 @@ export default {
     exited: '已结束',
     lost: '已断开'
   },
-  search: '查找（Enter 下一个，Shift+Enter 上一个）',
+  search: '查找 (Enter 下一个，Shift+Enter 上一个)',
   invalidRegex: '正则有误',
   tools: {
-    syntax: '语法着色（日志很多时可以关闭以减少开销）',
+    syntax: '语法着色 (日志很多时可以关闭以减少开销)',
     caseSensitive: '区分大小写',
     regex: '使用正则',
     prev: '上一个',
@@ -35,7 +35,7 @@ export default {
     copy: '复制显示的行',
     export: '导出日志文件',
     folder: '打开日志所在目录',
-    clear: '清空显示（不影响日志文件）'
+    clear: '清空显示 (不影响日志文件)'
   },
   openSource: '在 VS Code 中打开这一行',
   perf: {
@@ -45,12 +45,12 @@ export default {
     start: '开始采集',
     stop: '提前结束',
     intro:
-      'Native 性能分析负责采集游戏引擎各函数的 CPU 耗时（MCDK 自带的 Tracy 组件）。采集期间正常操作游戏，结束后查看热点、调用树与火焰图。采集数据保存在项目中。',
+      'Native 性能分析负责采集游戏引擎各函数的 CPU 耗时 (MCDK 自带的 Tracy 组件)。采集期间正常操作游戏，结束后查看热点、调用树与火焰图。采集数据保存在项目中。',
     unavailable: '这台机器上不能运行 Native 性能分析：{reason}',
     empty: '选择实例与采集时长后开始采集。',
-    historyOnly: '{name}（只能查看采集记录）',
+    historyOnly: '{name} (只能查看采集记录)',
     record: '采集记录',
-    partial: '{time}（不完整）',
+    partial: '{time} (不完整)',
     openTracy: '在 Tracy Profiler 中打开',
     loading: '正在读取结果…',
     search: '按函数名或源文件筛选',
@@ -123,7 +123,7 @@ export default {
     hint: 'Ctrl+Enter 执行',
     run: '执行',
     saveSnippet: '保存为快捷指令',
-    snippets: '快捷指令（{n}）',
+    snippets: '快捷指令 ({n})',
     noSnippets: '还没有快捷指令。写好代码后点“保存为快捷指令”，名称取代码的第一行。',
     removeSnippet: '删除',
     notReady: '实例进入存档后才能执行代码',
@@ -131,10 +131,10 @@ export default {
     noResults: '执行结果会显示在这里，最新的在最上面。',
     clear: '清空',
     duration: '{ms} 毫秒',
-    emptyOutput: '（没有返回值）'
+    emptyOutput: '(没有返回值)'
   },
   status: {
-    lines: '显示 {shown} 行（共 {total} 行）',
+    lines: '显示 {shown} 行 (共 {total} 行)',
     errors: '{n} 个错误',
     dropped: '更早的 {n} 行不在内存中，完整内容见日志文件'
   }

@@ -2,7 +2,7 @@
 /** 完整性校验：进行中显示进度与取消；结束后显示结果与不一致、缺失的文件。 */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NAlert, NButton, NCard, NProgress } from 'naive-ui'
+import { NAlert, NButton, NProgress } from 'naive-ui'
 import type { DevPackVerifyProgress, DevPackVerifyResult } from '../../../../../shared/dto/devpacks'
 
 // 与主进程每类最多列出的文件数一致
@@ -57,7 +57,7 @@ const truncated = computed(() => groups.value.some((g) => g.files.length >= LIST
 </script>
 
 <template>
-  <NCard v-if="progress" size="small">
+  <div v-if="progress" class="verify-card">
     <div class="verify">
       <div class="verify__line">
         <span>{{ t('devpacks.verify.running', { version }) }}</span>
@@ -66,11 +66,18 @@ const truncated = computed(() => groups.value.some((g) => g.files.length >= LIST
         </span>
       </div>
       <NProgress type="line" :percentage="percent" :show-indicator="false" processing />
-      <div>
+      <div class="verify__actions">
         <NButton size="small" @click="emit('cancel')">{{ t('devpacks.actions.cancel') }}</NButton>
       </div>
     </div>
-  </NCard>
+  </div>
+  <NAlert
+    v-else-if="outcome && !groups.length"
+    :type="outcome.type"
+    :title="outcome.title"
+    closable
+    @close="emit('dismiss')"
+  />
   <NAlert
     v-else-if="outcome"
     :type="outcome.type"
@@ -78,7 +85,7 @@ const truncated = computed(() => groups.value.some((g) => g.files.length >= LIST
     closable
     @close="emit('dismiss')"
   >
-    <div v-if="groups.length" class="verify">
+    <div class="verify">
       <section v-for="group in groups" :key="group.key">
         <div class="verify__label">{{ group.label }}</div>
         <ul class="verify__files">
@@ -91,20 +98,39 @@ const truncated = computed(() => groups.value.some((g) => g.files.length >= LIST
 </template>
 
 <style scoped>
+.verify-card {
+  padding: var(--nw-sp-3) var(--nw-sp-4);
+  border: 1px solid var(--nw-border);
+  border-radius: var(--nw-radius-md);
+  background: color-mix(in srgb, var(--nw-bg-panel) 55%, var(--nw-bg-raised));
+}
+
 .verify {
   display: grid;
-  gap: var(--nw-sp-2);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nw-sp-3);
+  min-width: 0;
+}
+
+.verify__actions {
+  display: flex;
+  align-items: center;
 }
 
 .verify__line {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-3);
+  min-width: 0;
   font-size: var(--nw-fs-sm);
 }
 
 .verify__count {
+  flex: none;
   font-family: var(--nw-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--nw-text-2);
 }
 

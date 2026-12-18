@@ -239,6 +239,9 @@ function buildDownloader(ctx: Ctx): DownloadManager {
       await refreshAndPublish(ctx)
       if ((await deps.settings.get()).devpacks.autoCleanup) await runCleanup(ctx)
     },
+    onCancelled: async () => {
+      await refreshAndPublish(ctx)
+    },
     logger: deps.logger
   })
 }

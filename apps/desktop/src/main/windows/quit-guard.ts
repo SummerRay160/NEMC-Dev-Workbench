@@ -58,7 +58,7 @@ function quitTextsZh(testCount: number, pluginCount: number): QuitTexts {
       title: '仍有开发测试与插件任务在运行',
       message: `当前有 ${testCount} 个开发测试与 ${pluginCount} 个插件任务正在运行。`,
       detail:
-        '可以先停止全部测试和插件任务再退出，也可以直接退出（游戏进程会继续运行，插件任务将被中断）。',
+        '可以先停止全部测试和插件任务再退出，也可以直接退出 (游戏进程会继续运行，插件任务将被中断)。',
       buttons: ['停止全部并退出', '直接退出', '取消']
     }
   }
@@ -66,7 +66,7 @@ function quitTextsZh(testCount: number, pluginCount: number): QuitTexts {
     return {
       title: '仍有插件任务在运行',
       message: `当前有 ${pluginCount} 个插件任务正在运行。`,
-      detail: '可以先停止插件任务再退出，也可以直接退出（正在执行的插件任务与附属进程将被中断）。',
+      detail: '可以先停止插件任务再退出，也可以直接退出 (正在执行的插件任务与附属进程将被中断)。',
       buttons: ['停止任务并退出', '直接退出', '取消']
     }
   }
@@ -74,7 +74,7 @@ function quitTextsZh(testCount: number, pluginCount: number): QuitTexts {
     title: '仍有开发测试在运行',
     message: `当前有 ${testCount} 个开发测试正在运行。`,
     detail:
-      '可以先停止测试再退出，也可以直接退出（游戏进程会继续运行，下次打开工作台时会自动接回）。',
+      '可以先停止测试再退出，也可以直接退出 (游戏进程会继续运行，下次打开工作台时会自动接回)。',
     buttons: ['停止测试并退出', '直接退出', '取消']
   }
 }

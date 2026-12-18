@@ -2,9 +2,9 @@
 /** 文档目录：按标题筛选，分组可折叠；当前页所在的分组自动展开。 */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NInput, NTree, type TreeOption } from 'naive-ui'
-import { Search } from 'lucide-vue-next'
+import { NTree, type TreeOption } from 'naive-ui'
 import type { DocTreeNode } from '../../../../../shared/dto/devdocs'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import { trailOf } from '../markdown/tree'
 
 const props = defineProps<{ tree: readonly DocTreeNode[]; current: string | null }>()
@@ -73,9 +73,7 @@ function select(keys: (string | number)[], selected: (TreeOption | null)[]): voi
 
 <template>
   <div class="tree">
-    <NInput v-model:value="pattern" size="small" clearable :placeholder="t('devdocs.filter')">
-      <template #prefix><Search :size="14" /></template>
-    </NInput>
+    <SearchInput v-model:value="pattern" size="small" :placeholder="t('devdocs.filter')" />
     <!-- 不用虚拟列表：标题过长时整棵树可以横向滚动（只在超出时出现滚动条）；
          折叠的分组不渲染子节点，篇数多时也不会卡。展开动画保持关闭，避免展开大分组时卡住 -->
     <div v-if="options.length" class="tree__scroll">

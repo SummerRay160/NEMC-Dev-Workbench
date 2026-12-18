@@ -13,9 +13,10 @@ interface ChromeColors {
 export const WINDOW_CHROME = {
   titleBarHeight: 40,
   colors: {
-    dark: { titleBarColor: '#1b1d21', symbolColor: '#d7dae0', backgroundColor: '#22252a' },
-    light: { titleBarColor: '#eceef1', symbolColor: '#1e2228', backgroundColor: '#f6f7f9' },
-    moss: { titleBarColor: '#1c211e', symbolColor: '#dcd6c4', backgroundColor: '#232925' }
+    dark: { titleBarColor: '#12141a', symbolColor: '#eceff4', backgroundColor: '#161920' },
+    slate: { titleBarColor: '#1b1e23', symbolColor: '#e3e7ee', backgroundColor: '#21252b' },
+    light: { titleBarColor: '#f3f5f8', symbolColor: '#11161f', backgroundColor: '#fafbfc' },
+    moss: { titleBarColor: '#131814', symbolColor: '#ece6d5', backgroundColor: '#181e19' }
   }
 } as const satisfies {
   titleBarHeight: number

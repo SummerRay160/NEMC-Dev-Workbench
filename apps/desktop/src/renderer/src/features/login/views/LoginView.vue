@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import { Copy, ExternalLink } from 'lucide-vue-next'
@@ -13,6 +13,9 @@ import { useLogin } from '../composables/use-login'
 const { t } = useI18n()
 // 官方登录更方便，排在前面并默认选中；Cookie 粘贴作为备选
 const method = ref<'cookie' | 'official'>('official')
+const panelTransition = computed(() =>
+  method.value === 'cookie' ? 'nw-step-next' : 'nw-step-prev'
+)
 const { demo } = useLogin()
 </script>
 
@@ -27,6 +30,8 @@ const { demo } = useLogin()
       </PageHeader>
       <div class="login__methods" role="radiogroup">
         <OptionCard
+          class="nw-rise"
+          style="--i: 0"
           :icon="ExternalLink"
           :title="t('login.methods.official.title')"
           :description="t('login.methods.official.desc')"
@@ -34,6 +39,8 @@ const { demo } = useLogin()
           @select="method = 'official'"
         />
         <OptionCard
+          class="nw-rise"
+          style="--i: 1"
           :icon="Copy"
           :title="t('login.methods.cookie.title')"
           :description="t('login.methods.cookie.desc')"
@@ -41,12 +48,16 @@ const { demo } = useLogin()
           @select="method = 'cookie'"
         />
       </div>
-      <p class="login__demo">
+      <p class="login__demo nw-rise" style="--i: 2">
         <span>{{ t('login.demo.hint') }}</span>
         <NButton text type="primary" @click="demo">{{ t('login.demo.action') }}</NButton>
       </p>
-      <OfficialLoginPanel v-if="method === 'official'" />
-      <CookieLoginPanel v-else />
+      <div class="login__panel nw-rise" style="--i: 3">
+        <Transition :name="panelTransition" mode="out-in">
+          <OfficialLoginPanel v-if="method === 'official'" key="official" />
+          <CookieLoginPanel v-else key="cookie" />
+        </Transition>
+      </div>
     </div>
   </PageLayout>
 </template>
@@ -70,5 +81,9 @@ const { demo } = useLogin()
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--nw-sp-3);
+}
+
+.login__panel {
+  min-width: 0;
 }
 </style>

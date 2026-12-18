@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 富文本编辑器：Quill 编辑区加网页端同款工具栏，编辑时为白底（与游戏内详情面板一致），其余时候与输入框同色。
- * 图片只能通过 uploadImage 上传后插入；字数与网页端一致（Quill 长度减 1），没有上限时只显示字数。
+ * 富文本编辑器：Quill 编辑区加网页端同款工具栏，默认跟随界面主题配色，可按需切至白底预览。
+ * 图片只能通过 uploadImage 上传后插入；字数与网页端一致 (Quill 长度减 1)，没有上限时只显示字数。
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMessage } from 'naive-ui'
+import { NButton, useMessage } from 'naive-ui'
 import { RICH_PAPER } from '../../../theme/tokens'
 import RichToolbar from './RichToolbar.vue'
 import { createRichQuill, type PasteNotice, type RichQuill, type RichToolset } from './rich-quill'
@@ -42,6 +42,7 @@ const length = ref(0)
 const images = ref(0)
 const formats = ref<Record<string, unknown>>({})
 const uploading = ref(false)
+const paperMode = ref(false)
 let emitted: string | null = null
 
 const canImage = computed(() => props.imageLimit === undefined || images.value < props.imageLimit)
@@ -140,7 +141,11 @@ async function insertImage(): Promise<void> {
 </script>
 
 <template>
-  <div class="rich" :class="{ 'is-invalid': invalid, 'is-compact': compact }" :style="paper">
+  <div
+    class="rich"
+    :class="{ 'is-invalid': invalid, 'is-compact': compact, 'is-paper': paperMode }"
+    :style="paper"
+  >
     <RichToolbar
       :toolset="toolset"
       :formats="formats"
@@ -153,11 +158,16 @@ async function insertImage(): Promise<void> {
       @image="insertImage"
       @preview="emit('preview')"
     >
-      <span class="rich__count" :class="{ 'is-over': limit !== undefined && length > limit }">
-        {{ countText }}
-      </span>
+      <div class="rich__meta">
+        <NButton size="tiny" quaternary @mousedown.prevent @click="paperMode = !paperMode">
+          {{ paperMode ? t('rich.themeTone') : t('rich.paperTone') }}
+        </NButton>
+        <span class="rich__count" :class="{ 'is-over': limit !== undefined && length > limit }">
+          {{ countText }}
+        </span>
+      </div>
     </RichToolbar>
-    <div ref="host" class="rich__paper" />
+    <div ref="host" class="rich__paper nw-rich-content" />
   </div>
 </template>
 
@@ -180,6 +190,12 @@ async function insertImage(): Promise<void> {
   border-color: var(--nw-error);
 }
 
+.rich__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nw-sp-2);
+}
+
 .rich__count {
   font-size: var(--nw-fs-xs);
   color: var(--nw-text-3);
@@ -190,24 +206,23 @@ async function insertImage(): Promise<void> {
   color: var(--nw-error);
 }
 
-/* 不在编辑时与输入框同色；获得焦点后换成白底深色字，与游戏内详情面板一致 */
+/* 默认跟随界面主题配色；按需切换白底预览时使用游戏内纸面配色 */
 .rich__paper {
   --ink: var(--rich-idle-ink);
   --hint: var(--rich-idle-placeholder);
-  --link: var(--rich-idle-link);
+  --rich-content-link: var(--rich-idle-link);
   min-height: 240px;
   background: var(--nw-bg-raised);
   color: var(--ink);
-  font-family: var(--nw-font);
   transition:
     background-color var(--nw-dur) var(--nw-ease),
     color var(--nw-dur) var(--nw-ease);
 }
 
-.rich:focus-within .rich__paper {
+.rich.is-paper .rich__paper {
   --ink: var(--rich-ink);
   --hint: var(--rich-placeholder);
-  --link: var(--rich-link);
+  --rich-content-link: var(--rich-link);
   background: var(--rich-paper);
 }
 
@@ -215,8 +230,6 @@ async function insertImage(): Promise<void> {
   min-height: 240px;
   max-height: 520px;
   padding: var(--nw-sp-3) var(--nw-sp-4);
-  font-size: var(--nw-fs);
-  line-height: 1.7;
 }
 
 .rich.is-compact .rich__paper,
@@ -230,14 +243,5 @@ async function insertImage(): Promise<void> {
   right: var(--nw-sp-4);
   color: var(--hint);
   font-style: normal;
-}
-
-.rich__paper :deep(.ql-editor a) {
-  color: var(--link);
-}
-
-.rich__paper :deep(.ql-editor img) {
-  max-width: 100%;
-  max-height: 320px;
 }
 </style>

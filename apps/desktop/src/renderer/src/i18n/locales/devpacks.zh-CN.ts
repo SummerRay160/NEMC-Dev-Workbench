@@ -4,17 +4,17 @@ export default {
     '开发包是测试用的开发版游戏客户端；支持从官方渠道直接下载与修复，也可只读兼容 MC Studio 已有版本。',
   hint: { none: '未安装', update: 'Update!', attention: '需处理' },
   tabs: {
-    local: '本机版本（{n}）',
+    local: '本机版本 ({n})',
     channels: '官方版本渠道',
     settings: '存储与启动设置'
   },
   hero: {
     defaultLabel: '默认开发包',
-    runningLabel: '默认 · 运行中',
+    runningLabel: '默认 (运行中)',
     attentionLabel: '默认版本需处理',
     emptyLabel: '尚未安装开发包',
     noDefaultLabel: '没有可用的完整版本',
-    readyHeading: '准备就绪，一键获取官方开发包',
+    readyHeading: '可直接下载官方开发包',
     emptyHeading: '未检测到本地开发包',
     launchAction: '启动开发包',
     kpi: {
@@ -41,7 +41,7 @@ export default {
     cancel: '取消',
     launch: '启动',
     more: '更多操作',
-    oneClickDownload: '一键下载最新版（{version}）',
+    oneClickDownload: '一键下载最新版 ({version})',
     download: '下载',
     downloadVersion: '下载 {version}',
     repair: '补全修复',
@@ -62,7 +62,7 @@ export default {
     sourcesCardTitle: '兼容目录来源',
     defaultVersion: '默认版本',
     auto: '自动',
-    autoDesc: '始终自动选择最新的完整版本（同版本优先工作台下载）',
+    autoDesc: '始终自动选择最新的完整版本 (同版本优先工作台下载)',
     noDefault: '没有可用的完整版本',
     downloadDir: '下载目录',
     downloadDirHint:
@@ -70,10 +70,10 @@ export default {
     downloadDirCustom: '自定义',
     downloadDirDefault: '默认',
     cleanup: '旧版本清理',
-    cleanupAutoSummary: '下载后自动清理（保留最新 {keepCount} 个完整版本）',
-    cleanupManualSummary: '未开启自动清理（可保留最新 {keepCount} 个完整版本）',
+    cleanupAutoSummary: '下载后自动清理 (保留最新 {keepCount} 个完整版本)',
+    cleanupManualSummary: '未开启自动清理 (可保留最新 {keepCount} 个完整版本)',
     cleanupEmptyTooltip:
-      '当前没有可清理的旧版本（仅清理工作台下载目录，且始终保留默认版本、运行中版本及最新 {keepCount} 个完整版本）',
+      '当前没有可清理的旧版本 (仅清理工作台下载目录，且始终保留默认版本、运行中版本及最新 {keepCount} 个完整版本)',
     mcstudio: 'MC Studio 目录',
     mcstudioReadonly: '只读',
     mcstudioMissing: '未检测到 MC Studio 的下载目录',
@@ -96,7 +96,7 @@ export default {
   size: { pending: '统计中…' },
   channels: {
     title: '官方版本渠道',
-    help: '版本清单来自公开 GitHub 镜像（channels.json，不可达时回退 latest.json），游戏文件直接从官方网易 CDN 下载并校验 MD5。',
+    help: '版本清单来自公开 GitHub 镜像 (channels.json，不可达时回退 latest.json)，游戏文件直接从官方网易 CDN 下载并校验 MD5。',
     stale: '离线缓存',
     justNow: '刚刚检查',
     minutesAgo: '{n} 分钟前检查',
@@ -112,7 +112,7 @@ export default {
     latestStable: '最新正式版',
     previousStable: '上一正式版',
     latestBeta: '官方推荐',
-    recommendedHint: '官方渠道指针当前指向该版本；列表中更高版本号为未设为推荐的构建实体',
+    recommendedHint: '官方当前推荐此版本；列表中更高的版本号尚未设为推荐',
     unavailableTag: '暂不可用',
     installed: '已安装',
     downloadingPercent: '下载中 {percent}%',
@@ -133,7 +133,7 @@ export default {
     doneTitle: '开发包 {version} 下载完成',
     doneSummary: '共 {filesTotal} 个文件，复用 {reusedFiles} 个，下载 {downloadedFiles} 个',
     cancelledTitle: '已取消下载 {version}',
-    cancelledDesc: '下载已取消，已完成的文件已保留在目标目录，再次下载同一版本可断点续传。',
+    cancelledDesc: '下载已取消，已清理未完成的临时文件。',
     errorTitle: '开发包 {version} 下载失败'
   },
   updateDialog: {
@@ -154,14 +154,14 @@ export default {
   updateNotice: {
     downloadedTitle: '开发包 {version} 下载完成',
     downloadedBody:
-      '共 {filesTotal} 个文件（复用 {reusedFiles} 个，下载 {downloadedFiles} 个），现可直接使用。',
+      '共 {filesTotal} 个文件 (复用 {reusedFiles} 个，下载 {downloadedFiles} 个)，现可直接使用。',
     goToDevpacks: '前往开发包',
     launchNow: '立即启动'
   },
   cleanupDialog: {
     title: '清理旧版本',
     summary:
-      '将从工作台下载目录永久删除以下 {count} 个旧版本，预计释放 {size}（默认版本、运行中版本与最新 {keepCount} 个完整版本不受影响）：',
+      '将从工作台下载目录永久删除以下 {count} 个旧版本，预计释放 {size} (默认版本、运行中版本与最新 {keepCount} 个完整版本不受影响)：',
     unknownSize: '未知大小',
     empty: '当前没有可清理的旧版本。'
   },
@@ -176,7 +176,7 @@ export default {
     blockedDownloading: '正在下载此版本，请先取消或等待完成'
   },
   list: {
-    title: '本机版本（{n}）',
+    title: '本机版本 ({n})',
     note: '此处可直接启动开发包客户端；若要装载组件，请在项目 › 开发测试中使用。'
   },
   launchArgs: {

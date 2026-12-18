@@ -100,7 +100,8 @@ function dispatchAction(key: string | number): void {
   <article
     class="card"
     :class="{
-      'is-active': Boolean(agent.cli?.marked),
+      'is-active nw-grad-frame nw-beam-top':
+        Boolean(agent.cli?.marked) || agent.status === 'installed',
       'is-outdated': agent.status === 'outdated'
     }"
   >
@@ -199,23 +200,25 @@ function dispatchAction(key: string | number): void {
   gap: var(--nw-sp-3);
   min-width: 0;
   padding: var(--nw-sp-4);
-  border: 1px solid var(--nw-border);
-  border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
-  transition: border-color var(--nw-dur) var(--nw-ease);
+  border-radius: var(--nw-radius-lg);
+  overflow: hidden;
+  transition:
+    border-color var(--nw-dur) var(--nw-ease),
+    background-color var(--nw-dur) var(--nw-ease);
 }
 
-.card:hover,
-.card:focus-within {
+.card:not(.nw-grad-frame) {
+  border: 1px solid var(--nw-border);
+  background: color-mix(in srgb, var(--nw-bg-strong) 26%, var(--nw-bg-raised));
+}
+
+.card:not(.nw-grad-frame):hover,
+.card:not(.nw-grad-frame):focus-within {
   border-color: var(--nw-border-strong);
 }
 
-.card.is-active {
-  border-color: color-mix(in srgb, var(--nw-primary) 42%, var(--nw-border));
-}
-
 .card.is-outdated {
-  border-color: color-mix(in srgb, var(--nw-warning) 32%, var(--nw-border));
+  border-color: color-mix(in srgb, var(--nw-warning) 36%, var(--nw-border));
 }
 
 .card__head {
@@ -286,10 +289,10 @@ function dispatchAction(key: string | number): void {
 .card__rows {
   display: grid;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--nw-border);
-  border-radius: var(--nw-radius-sm);
-  background: var(--nw-bg-base);
+  border-radius: var(--nw-radius-md);
+  background: var(--nw-bg-panel);
 }
 
 .card__row {
@@ -336,6 +339,8 @@ function dispatchAction(key: string | number): void {
   gap: var(--nw-sp-2);
   min-height: 28px;
   margin-top: auto;
+  padding-top: var(--nw-sp-2);
+  border-top: 1px solid var(--nw-border);
 }
 
 .card__state {

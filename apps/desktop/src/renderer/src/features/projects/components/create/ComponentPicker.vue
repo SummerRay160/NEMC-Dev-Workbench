@@ -2,8 +2,8 @@
 /** 从当前账号的上架列表中选择一个组件（按名称或 ID 搜索第一页）。 */
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput, NSpin } from 'naive-ui'
-import { Search } from 'lucide-vue-next'
+import { NButton, NSpin } from 'naive-ui'
+import SearchInput from '../../../../components/base/SearchInput.vue'
 import { useComponentPicker, type PickerItem } from '../../composables/use-component-picker'
 
 const emit = defineEmits<{ pick: [component: PickerItem] }>()
@@ -16,14 +16,11 @@ onMounted(picker.search)
 
 <template>
   <div class="picker">
-    <NInput
+    <SearchInput
       v-model:value="keyword"
-      clearable
       :placeholder="t('projects.detail.picker.search')"
       @keyup.enter="picker.search"
-    >
-      <template #prefix><Search :size="14" /></template>
-    </NInput>
+    />
     <NSpin :show="loading" size="small">
       <ul v-if="items.length" class="picker__list">
         <li v-for="item in items" :key="item.id">

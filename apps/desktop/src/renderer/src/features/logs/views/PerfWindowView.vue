@@ -105,7 +105,9 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 <template>
   <div class="window">
     <header class="titlebar">
-      <span class="titlebar__title">{{ t('logs.perf.title') }}</span>
+      <div class="titlebar__inner">
+        <span class="titlebar__title">{{ t('logs.perf.title') }}</span>
+      </div>
     </header>
     <main class="body">
       <div class="row">
@@ -190,11 +192,20 @@ onBeforeUnmount(() => offs.forEach((off) => off()))
 }
 
 .titlebar {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--nw-sp-4);
+  background: var(--nw-bg-base);
+  border-bottom: 1px solid var(--nw-border);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+.titlebar__inner {
+  display: flex;
+  align-items: center;
+  margin-left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 100%);
+  max-width: calc(100% - env(titlebar-area-x, 0px));
+  height: 100%;
+  padding: 0 var(--nw-sp-4);
 }
 
 .titlebar__title {

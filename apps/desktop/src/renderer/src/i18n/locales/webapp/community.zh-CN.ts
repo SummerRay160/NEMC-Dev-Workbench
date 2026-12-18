@@ -55,7 +55,7 @@ const community = {
       status: '回复状态'
     },
     conflictTypes: { '0': '界面元素遮挡', '1': '内容缺失', '2': '功能互相影响', '3': '其他' },
-    conflictLine: '{detail}（冲突类型：{types}；相关模组：{mods}）',
+    conflictLine: '{detail} (冲突类型：{types}；相关模组：{mods})',
     generateLog: '生成日志',
     downloadLog: '日志下载',
     logPacking: '日志正在打包中，请稍后尝试',
@@ -76,7 +76,7 @@ const community = {
       boring: '不好玩',
       difficulty: '模组游玩难度过高',
       performance: '我的设备未达到性能要求',
-      other: '其他（请填写给开发者的备注）'
+      other: '其他 (请填写给开发者的备注)'
     },
     exportAll: '导出所有筛选数据',
     empty: '暂无数据',

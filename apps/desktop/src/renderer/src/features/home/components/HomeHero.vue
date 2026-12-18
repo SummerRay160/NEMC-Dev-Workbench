@@ -28,12 +28,12 @@ const today = computed(() =>
 </script>
 
 <template>
-  <section class="hero nw-rise">
+  <section class="hero nw-grid-fade nw-rise">
     <div class="hero__who">
       <img v-if="account?.avatarUrl" :src="account.avatarUrl" alt="" class="hero__avatar" />
       <NAvatar v-else :size="56" class="hero__avatar">{{ account?.name.slice(0, 1) }}</NAvatar>
       <div class="hero__text">
-        <h1>{{ greeting }}</h1>
+        <h1 class="nw-silk-text">{{ greeting }}</h1>
         <div class="hero__meta">
           <span v-if="account?.developerLevel" class="hero__level">{{
             account.developerLevel
@@ -61,32 +61,18 @@ const today = computed(() =>
 
 <style scoped>
 .hero {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-5);
   padding: var(--nw-sp-5) var(--nw-sp-6);
-  overflow: hidden;
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-lg);
-  background: linear-gradient(120deg, var(--nw-primary-soft), transparent 55%), var(--nw-bg-raised);
-}
-
-/* 右上角淡淡的方块阵列，呼应方块世界 */
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 320px;
-  background-image:
-    linear-gradient(var(--nw-border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--nw-border) 1px, transparent 1px);
-  background-size: 20px 20px;
-  mask-image: linear-gradient(90deg, transparent, var(--nw-text) 70%);
-  opacity: 0.5;
-  pointer-events: none;
+  background:
+    radial-gradient(460px 180px at 0% 0%, var(--nw-aurora-1), transparent 72%),
+    radial-gradient(380px 180px at 100% 100%, var(--nw-aurora-2), transparent 74%),
+    var(--nw-bg-raised);
 }
 
 .hero__who {
@@ -172,7 +158,7 @@ const today = computed(() =>
 }
 
 .hero__counter:hover {
-  background: var(--nw-bg-overlay);
+  background: color-mix(in srgb, var(--nw-bg-strong) 55%, transparent);
 }
 
 .hero__counter b {

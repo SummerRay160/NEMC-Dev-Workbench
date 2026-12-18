@@ -47,6 +47,7 @@ export interface DownloadManagerDeps {
   readonly isVerifying: (path: string) => boolean
   readonly publishDownload: (progress: DevPackDownloadProgress) => void
   readonly onCompleted: () => Promise<void>
+  readonly onCancelled?: () => Promise<void>
   readonly logger: Logger
   readonly now?: () => number
 }

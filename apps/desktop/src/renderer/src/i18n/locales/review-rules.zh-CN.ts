@@ -34,7 +34,7 @@ export default {
     'json-encoding': 'JSON 文件不是 UTF-8 文本',
     'json-parse': {
       syntax: 'JSON 解析失败：{message}',
-      encoding: 'JSON 解析失败：文件不是 UTF-8 文本（可能是编辑器生成的二进制文件）'
+      encoding: 'JSON 解析失败：文件不是 UTF-8 文本 (可能是编辑器生成的二进制文件)'
     },
     'json-nonstandard': {
       bom: 'JSON 文件开头有 BOM：游戏能读取，机审按严格的 JSON 解析可能判为无效',

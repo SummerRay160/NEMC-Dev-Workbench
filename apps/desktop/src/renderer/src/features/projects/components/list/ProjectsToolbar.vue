@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /** 项目页工具栏：第一行搜索与带计数的筛选标签；第二行分组、视图、高亮关联项目与关系图例。 */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NInput, NSwitch, NTab, NTabs, NTooltip } from 'naive-ui'
-import { LayoutGrid, List, Network, Search } from 'lucide-vue-next'
+import { NSwitch, NTab, NTabs, NTooltip } from 'naive-ui'
+import { LayoutGrid, List, Network } from 'lucide-vue-next'
 import FilterChip from '../../../../components/base/FilterChip.vue'
+import SearchInput from '../../../../components/base/SearchInput.vue'
 import { PROJECT_FILTERS, type ProjectFilter, type ProjectGrouping } from '../../project-filters'
 
 export type ProjectView = 'grid' | 'list' | 'graph'
@@ -25,18 +27,23 @@ const VIEWS = [
 
 /** “需处理”只在有异常项目时出现。 */
 const shown = (f: ProjectFilter): boolean => f !== 'attention' || props.counts.attention > 0
+
+const searchHints = computed(() => [
+  t('projects.toolbar.searchHints.name'),
+  t('projects.toolbar.searchHints.category'),
+  t('projects.toolbar.searchHints.path'),
+  t('projects.toolbar.searchHints.component')
+])
 </script>
 
 <template>
-  <div class="toolbar">
-    <NInput
+  <div v-nw-reflow class="toolbar">
+    <SearchInput
       v-model:value="keyword"
       class="toolbar__search"
-      clearable
       :placeholder="t('projects.toolbar.search')"
-    >
-      <template #prefix><Search :size="14" /></template>
-    </NInput>
+      :placeholders="searchHints"
+    />
     <template v-for="f in PROJECT_FILTERS" :key="f">
       <FilterChip
         v-if="shown(f)"
@@ -47,7 +54,7 @@ const shown = (f: ProjectFilter): boolean => f !== 'attention' || props.counts.a
       />
     </template>
   </div>
-  <div class="toolbar">
+  <div v-nw-reflow class="toolbar">
     <span class="toolbar__label">{{ t('projects.toolbar.group') }}</span>
     <NTabs v-model:value="grouping" type="segment" size="small" class="toolbar__segment">
       <NTab v-for="g in GROUPINGS" :key="g" :name="g">{{ t(`projects.groupBy.${g}`) }}</NTab>

@@ -61,7 +61,7 @@ function infoOf(id: string) {
       :collapsed="isCollapsed(group.key)"
       @toggle="emit('toggle', group.key)"
     >
-      <div class="grid">
+      <div v-nw-reflow class="grid">
         <CreateCard v-if="g === 0" class="nw-rise" @open="emit('create')" />
         <ProjectGridCard
           v-for="(project, i) in group.items"

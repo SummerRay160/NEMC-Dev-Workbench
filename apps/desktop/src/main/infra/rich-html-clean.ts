@@ -1,3 +1,4 @@
+import { safeImageUrl } from './image-url'
 import { checkAttr, TAGS } from './rich-html'
 
 // 宽松地切出标签（属性值可带引号）与注释；清洗结果只由下面重新拼出的标签与转义后的文字组成
@@ -28,9 +29,10 @@ const esc = (text: string): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 
-// 清洗时只放行 https 与位图 data:image，阻止 http 与 svg data URL
-const check = checkAttr((src) =>
-  /^(https:|data:image\/(?:png|jpeg|jpg|webp|gif);base64,)/i.test(src)
+const DATA_BITMAP_IMAGE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i
+// 清洗时只放行平台 CDN 的 https 图片与位图 data:image，阻止外站域名、http 与 svg data URL
+const check = checkAttr(
+  (src) => DATA_BITMAP_IMAGE.test(src) || (/^https:/i.test(src) && safeImageUrl(src) === src)
 )
 
 function cleanValue(tag: string, name: string, value: string): string | null {

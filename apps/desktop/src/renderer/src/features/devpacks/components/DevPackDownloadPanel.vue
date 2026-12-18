@@ -89,7 +89,7 @@ const errorDetail = computed(() => {
 </script>
 
 <template>
-  <NCard v-if="active" size="small">
+  <NCard v-if="active" size="small" class="dl-card">
     <div class="dl">
       <div class="dl__head">
         <div class="dl__title">
@@ -180,6 +180,10 @@ const errorDetail = computed(() => {
 </template>
 
 <style scoped>
+.dl-card {
+  overflow: hidden;
+}
+
 .dl {
   display: grid;
   gap: var(--nw-sp-2);

@@ -85,7 +85,7 @@ const actionLabel = (match: LocalMatch): string =>
 </script>
 
 <template>
-  <NCard size="small">
+  <NCard size="small" class="channels-card">
     <NAlert v-if="!channels" type="default" :show-icon="false">
       <div class="channels__unavailable">
         <span>{{ t('devpacks.channels.unavailable') }}</span>
@@ -108,7 +108,7 @@ const actionLabel = (match: LocalMatch): string =>
           <HelpTip :text="t('devpacks.channels.help')" />
         </div>
       </div>
-      <div v-if="featured && currentTrack" class="featured" :class="`is-${track}`">
+      <div v-if="featured && currentTrack" class="featured nw-grid-fade" :class="`is-${track}`">
         <div class="featured__left">
           <div class="featured__top">
             <NTooltip>
@@ -234,6 +234,9 @@ const actionLabel = (match: LocalMatch): string =>
 </template>
 
 <style scoped>
+.channels-card {
+  overflow: hidden;
+}
 .channels {
   display: grid;
   gap: var(--nw-sp-3);
@@ -276,10 +279,14 @@ const actionLabel = (match: LocalMatch): string =>
   border-radius: var(--nw-radius-md);
 }
 .featured.is-stable {
-  background: linear-gradient(120deg, var(--nw-gold-soft), transparent 60%), var(--nw-bg-panel);
+  background:
+    radial-gradient(360px 140px at 0% 0%, var(--nw-gold-soft), transparent 72%),
+    color-mix(in srgb, var(--nw-bg-strong) 26%, var(--nw-bg-raised));
 }
 .featured.is-beta {
-  background: linear-gradient(120deg, var(--nw-info-soft), transparent 60%), var(--nw-bg-panel);
+  background:
+    radial-gradient(360px 140px at 0% 0%, var(--nw-info-soft), transparent 72%),
+    color-mix(in srgb, var(--nw-bg-strong) 26%, var(--nw-bg-raised));
 }
 .featured__left {
   display: grid;
@@ -321,7 +328,7 @@ const actionLabel = (match: LocalMatch): string =>
   overflow: hidden;
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
+  background: var(--nw-bg-raised);
 }
 .ch-row {
   display: grid;
@@ -329,22 +336,28 @@ const actionLabel = (match: LocalMatch): string =>
   align-items: center;
   gap: var(--nw-sp-3);
   min-width: 0;
-  padding: var(--nw-sp-2) var(--nw-sp-4);
-  transition: background-color var(--nw-dur) var(--nw-ease);
+  padding: 10px var(--nw-sp-4);
+  transition: background-color var(--nw-dur-fast) var(--nw-ease);
 }
 .ch-row + .ch-row {
   border-top: 1px solid var(--nw-border);
 }
 .ch-row:hover {
-  background: var(--nw-bg-strong);
+  background: color-mix(in srgb, var(--nw-bg-strong) 48%, transparent);
 }
 .ch-row.is-recommended.is-stable {
+  background: color-mix(in srgb, var(--nw-gold-soft) 72%, transparent);
+  box-shadow: inset 2px 0 0 var(--nw-gold);
+}
+.ch-row.is-recommended.is-stable:hover {
   background: var(--nw-gold-soft);
-  box-shadow: inset 3px 0 0 var(--nw-gold);
 }
 .ch-row.is-recommended.is-beta {
+  background: color-mix(in srgb, var(--nw-info-soft) 72%, transparent);
+  box-shadow: inset 2px 0 0 var(--nw-info);
+}
+.ch-row.is-recommended.is-beta:hover {
   background: var(--nw-info-soft);
-  box-shadow: inset 3px 0 0 var(--nw-info);
 }
 .ch-row__main {
   font-size: var(--nw-fs-md);

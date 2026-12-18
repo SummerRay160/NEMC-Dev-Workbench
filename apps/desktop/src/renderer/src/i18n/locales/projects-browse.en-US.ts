@@ -2,6 +2,12 @@
 export default {
   toolbar: {
     search: 'Search name, category, path or component ID',
+    searchHints: {
+      name: 'Search project name…',
+      category: 'Search category or tag…',
+      path: 'Search local path…',
+      component: 'Search linked component ID…'
+    },
     group: 'Group',
     view: 'View',
     highlight: 'Highlight related'

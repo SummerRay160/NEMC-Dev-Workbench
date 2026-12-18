@@ -22,13 +22,13 @@ export default {
     version: '版本',
     versionHint: '所有包 modules 中与原版本相同的版本都会被同步修改。',
     versionPlaceholder: '例如 1.2.0',
-    mixed: '各包的版本不一致（{versions}），保存版本后统一。',
+    mixed: '各包的版本不一致 ({versions})，保存版本后统一。',
     name: '包名称',
     description: '包描述',
     minEngine: '最低引擎版本',
     minEnginePlaceholder: '例如 1.20.0；留空不改',
     rescan: '重新识别包',
-    rescanHint: '登记后增删了包（例如加入第二个行为包）时使用：按目录内容更新项目的包列表。',
+    rescanHint: '登记后增删了包 (例如加入第二个行为包) 时使用：按目录内容更新项目的包列表。',
     rescanned: '已重新识别包',
     add: '添加包',
     addTitle: '添加包',
@@ -50,7 +50,7 @@ export default {
     listsSynced: '已同步包列表',
     uuid: {
       random: '随机',
-      hint: '为这个包生成新的 UUID（header 与各模块）',
+      hint: '为这个包生成新的 UUID (header 与各模块)',
       unsaved: '先保存或撤销包的修改',
       title: '重新生成 UUID',
       lead: '把“{name}”的 header 与 {n} 个模块的 UUID 换成新的随机值。',
@@ -68,13 +68,13 @@ export default {
   },
   world: {
     title: '世界',
-    help: '改动写入世界目录的 level.dat（同时写 level.dat_old）与 levelname.txt；写入前备份到 .mcwb/backup/。',
+    help: '改动写入世界目录的 level.dat (同时写 level.dat_old) 与 levelname.txt；写入前备份到 .mcwb/backup/。',
     edit: '编辑世界',
-    missing: '项目里还没有世界（项目根目录或 world/ 下的 level.dat 与 db/），不能打包上传。',
+    missing: '项目里还没有世界 (项目根目录或 world/ 下的 level.dat 与 db/)，不能打包上传。',
     create: '创建世界',
     createTitle: '创建世界',
     createLead:
-      '在项目根目录生成世界（level.dat、level.dat_old、levelname.txt 与空的 db/），世界名称取项目名称，并写入两个包列表。',
+      '在项目根目录生成世界 (level.dat、level.dat_old、levelname.txt 与空的 db/)，世界名称取项目名称，并写入两个包列表。',
     moves: '要移动的包',
     move: '{from}/ → {to}/',
     noMoves: '包已经在 behavior_packs/、resource_packs/ 里，不需要移动。',
@@ -97,7 +97,7 @@ export default {
     seedInvalid: '种子是整数，可带负号，最多 20 位数字。',
     shapeLocked: '世界已经在游戏里进入过，种子与世界类型不能再改。',
     cheats: '作弊',
-    cheatsOn: '允许作弊（可以使用命令）',
+    cheatsOn: '允许作弊 (可以使用命令)',
     rules: '常用游戏规则',
     ruleNames: {
       keepinventory: '保留物品栏',
@@ -118,7 +118,7 @@ export default {
     lastPlayed: '上次游玩',
     neverPlayed: '还没有游玩过',
     icon: '世界图标',
-    iconYes: '有（world_icon.jpeg）',
+    iconYes: '有 (world_icon.jpeg)',
     iconNo: '没有',
     iconFile: '选择图片…',
     iconCover: '使用项目封面',
@@ -141,7 +141,7 @@ export default {
     cover: '封面',
     background: '背景',
     covers: {
-      auto: '默认（包图标或预设渐变）',
+      auto: '默认 (包图标或预设渐变)',
       pack: '包图标',
       image: '图片',
       gradient: '预设渐变'
@@ -158,11 +158,11 @@ export default {
     urlHint: 'https 或 ssh 地址，不能带密码或令牌。',
     placeholder: '{https} 或 {ssh}',
     remove: '移除远程',
-    removeConfirm: '从仓库中移除 origin（{url}）。远程上的仓库不受影响。',
+    removeConfirm: '从仓库中移除 origin ({url})。远程上的仓库不受影响。',
     saved: '已设置远程地址',
     removed: '已移除远程',
     notRepo: '项目还不是 Git 仓库。初始化后可以设置远程地址。',
     init: '初始化 Git 仓库',
-    nested: '项目位于上层仓库（{root}）中，远程在那个仓库里设置。'
+    nested: '项目位于上层仓库 ({root}) 中，远程在那个仓库里设置。'
   }
 }

@@ -30,7 +30,7 @@ const editor = {
       done: '完成',
       failed: '失败'
     },
-    incomplete: '信息不完整（{section}）：{detail}',
+    incomplete: '信息不完整 ({section})：{detail}',
     discount: '组件正在参加折扣活动的审核，保存会把它从活动中撤下，请在编辑页确认后保存',
     queueDeclined: '没有确认机审排队，未保存',
     testDeclined: '已保存；没有确认机审排队，未提交自测',
@@ -74,7 +74,7 @@ const editor = {
     price: '资源定价',
     detail: 'PE详情信息',
     guide: '上传模组攻略',
-    guideCount: '上传模组攻略（{count}/5）',
+    guideCount: '上传模组攻略 ({count}/5)',
     summary: 'PE更新纪要',
     online: 'PE上架设置',
     resource: '上传PE资源管理',
@@ -214,7 +214,7 @@ const editor = {
     inCollection: '是否加入合集',
     collection: '加入合集',
     collectionPlaceholder: '此处输入合集名称',
-    officialItem: '是否为第一方模组（限制加入购物车）',
+    officialItem: '是否为第一方模组 (限制加入购物车)',
     officialItemNote: '开启后 AddOn 的次类别(新)与推荐标签不再必填',
     original: '是否原创作品',
     proof: '证明截图',
@@ -225,7 +225,7 @@ const editor = {
     tags: '模组标签',
     tagsPlaceholder: '搜索标签/输入自定义标签',
     tagsTip:
-      '最多 5 个，每个不超过 12 个字符（汉字算 2 个）。可以从标签库选择，也可以输入自定义标签。',
+      '最多 5 个，每个不超过 12 个字符 (汉字算 2 个)。可以从标签库选择，也可以输入自定义标签。',
     tagsMax: '标签数量不能超过5个',
     tagsLength: '标签不超过12个字符',
     prerequisite: '前置模组',
@@ -236,7 +236,7 @@ const editor = {
     activityPlaceholder: '用于填写参与官方活动需上传介绍与说明，此处内容不会在游戏端出现',
     syncPc: '是否同步生成PC模组',
     syncPcNote:
-      '同步生成的电脑版模组信息（是否含有地图、PC 标签、PC 详情与图片等）请到开发者平台网页端填写；已清空资源管理中的主类别与次类别，请重新选择。'
+      '同步生成的电脑版模组信息 (是否含有地图、PC 标签、PC 详情与图片等) 请到开发者平台网页端填写；已清空资源管理中的主类别与次类别，请重新选择。'
   },
   price: {
     prerequisite: '前置模组强制免费，无需设置定价。',
@@ -310,7 +310,7 @@ const editor = {
     removed: '攻略已删除'
   },
   summary: {
-    placeholder: '简要说明本次更新内容（不能包含空格与换行）'
+    placeholder: '简要说明本次更新内容 (不能包含空格与换行)'
   },
   online: {
     weakOffline: '是否弱下架',

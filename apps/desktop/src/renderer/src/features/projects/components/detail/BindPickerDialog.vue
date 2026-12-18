@@ -2,10 +2,10 @@
 /** 关联平台组件：搜索当前账号的上架列表，选择一个组件；已关联与类别和项目类型不一致的组件不可选。 */
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput, NRadio, NRadioGroup, NSpin, NTag } from 'naive-ui'
-import { Search } from 'lucide-vue-next'
+import { NButton, NRadio, NRadioGroup, NSpin, NTag } from 'naive-ui'
 import type { ProjectType } from '@workbench/shared'
 import AppDialog from '../../../../components/base/AppDialog.vue'
+import SearchInput from '../../../../components/base/SearchInput.vue'
 import { categoryMismatch } from '../../composables/eligibility'
 import { useComponentPicker } from '../../composables/use-component-picker'
 import { categoryKey } from '../../labels'
@@ -45,15 +45,12 @@ function submit(): void {
     @close="emit('close')"
   >
     <div class="picker">
-      <NInput
+      <SearchInput
         v-model:value="keyword"
-        clearable
         :placeholder="t('projects.detail.picker.search')"
         @keyup.enter="search"
         @clear="search"
-      >
-        <template #prefix><Search :size="14" /></template>
-      </NInput>
+      />
       <NSpin :show="loading" size="small">
         <NRadioGroup v-if="items.length" v-model:value="picked" class="picker__list">
           <NRadio

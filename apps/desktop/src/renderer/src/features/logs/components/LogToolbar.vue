@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 日志工具栏：查找（文本或正则、区分大小写、上下跳转）、只看错误、只显示命中行、跟随滚动、字号与导出。 */
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput, NSelect, NTooltip } from 'naive-ui'
+import { NButton, NSelect, NTooltip } from 'naive-ui'
 import {
   ArrowDown,
   ArrowUp,
@@ -15,9 +15,9 @@ import {
   Palette,
   Pause,
   Play,
-  Regex,
-  Search
+  Regex
 } from 'lucide-vue-next'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import type { LogQuery, ViewOptions } from '../log-filter'
 
 defineProps<{
@@ -75,17 +75,15 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <div class="toolbar">
-    <NInput
+    <SearchInput
       :value="query.text"
       size="small"
-      clearable
       class="search"
       :status="invalid ? 'error' : undefined"
       :placeholder="t('logs.search')"
       @update:value="(v: string) => (query = { ...query, text: v })"
       @keydown="onKey"
     >
-      <template #prefix><Search :size="14" /></template>
       <template #suffix>
         <span class="count">
           {{
@@ -93,7 +91,7 @@ function onKey(event: KeyboardEvent): void {
           }}
         </span>
       </template>
-    </NInput>
+    </SearchInput>
     <div class="group">
       <NTooltip v-for="b in QUERY_TOGGLES" :key="b.key">
         <template #trigger>

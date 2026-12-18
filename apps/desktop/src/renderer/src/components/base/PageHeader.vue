@@ -44,6 +44,8 @@ defineProps<{
   margin: 2px 0;
   font-size: var(--nw-fs-xl);
   font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 
 .page-header__meta {

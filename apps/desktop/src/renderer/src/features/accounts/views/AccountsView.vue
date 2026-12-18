@@ -42,21 +42,28 @@ const addAccount = (): void => void router.push({ name: 'login' })
           </NButton>
         </template>
       </PageHeader>
-      <NCard v-if="session.accounts.length" class="accounts__table" content-style="padding: 0">
-        <NDataTable
-          :columns="columns"
-          :scroll-x="tableScrollX(columns)"
-          :data="[...session.accounts]"
-          :row-key="(a) => a.id"
-        />
-      </NCard>
-      <NCard v-else>
-        <EmptyState :title="t('accounts.empty.title')" :description="t('accounts.empty.desc')">
-          <template #action>
-            <NButton type="primary" @click="addAccount">{{ t('accounts.add') }}</NButton>
-          </template>
-        </EmptyState>
-      </NCard>
+      <Transition name="nw-fade" mode="out-in">
+        <NCard
+          v-if="session.accounts.length"
+          key="list"
+          class="accounts__table nw-rise"
+          content-style="padding: 0"
+        >
+          <NDataTable
+            :columns="columns"
+            :scroll-x="tableScrollX(columns)"
+            :data="[...session.accounts]"
+            :row-key="(a) => a.id"
+          />
+        </NCard>
+        <NCard v-else key="empty" class="nw-rise">
+          <EmptyState :title="t('accounts.empty.title')" :description="t('accounts.empty.desc')">
+            <template #action>
+              <NButton type="primary" @click="addAccount">{{ t('accounts.add') }}</NButton>
+            </template>
+          </EmptyState>
+        </NCard>
+      </Transition>
     </div>
     <AccountInfoModal :account="actions.viewing.value" @close="actions.viewing.value = null" />
     <RenameAccountModal

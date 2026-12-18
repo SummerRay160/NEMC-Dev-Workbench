@@ -9,7 +9,7 @@ const ZH = {
   storageRoot: '选择测试数据的位置',
   devpackDownloadDir: '选择开发包下载目录',
   mcdkSkin: '选择皮肤贴图',
-  mcdkPluginDir: '选择插件目录（含 plugin.json）',
+  mcdkPluginDir: '选择插件目录 (含 plugin.json)',
   mcdkPluginFile: '选择插件动态库',
   exportLog: '导出日志',
   importArchive: '选择要导入的压缩包',
@@ -30,8 +30,8 @@ const ZH = {
   attachmentImage: '选择附件图片',
   proofImage: '选择证明截图',
   illustration: '选择插图',
-  externalPreviewModel: '选择只读预览模型（.geo.json / .bbmodel）',
-  importProjectAudio: '选择要导入的音频文件（.ogg / .wav / .mp3）',
+  externalPreviewModel: '选择只读预览模型 (.geo.json / .bbmodel)',
+  importProjectAudio: '选择要导入的音频文件 (.ogg / .wav / .mp3)',
   pluginArchive: '选择插件压缩包',
   pluginDevDir: '选择插件开发目录'
 } as const

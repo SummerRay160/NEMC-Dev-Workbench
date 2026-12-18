@@ -3,12 +3,13 @@
 import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { NAlert, NButton, NCard, NInput, NSelect, NTab, NTabs } from 'naive-ui'
-import { ListChecks, Plus, RefreshCw, Search } from 'lucide-vue-next'
+import { NAlert, NButton, NCard, NSelect, NTab, NTabs } from 'naive-ui'
+import { ListChecks, Plus, RefreshCw } from 'lucide-vue-next'
 import { isOk } from '@workbench/shared'
 import type { ListingCounts, MaintainItem } from '../../../../../shared/dto/listing'
 import EmptyState from '../../../components/base/EmptyState.vue'
 import PageHeader from '../../../components/base/PageHeader.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import { useLoader } from '../../../composables/use-request'
 import PageLayout from '../../../layouts/PageLayout.vue'
 import { useItemBriefsStore } from '../../../stores/item-briefs.store'
@@ -246,16 +247,13 @@ watch(accountKey, (key) => {
             </NTab>
           </NTabs>
           <span class="toolbar__grow" />
-          <NInput
+          <SearchInput
             v-model:value="query.filters.keyword"
             class="toolbar__search"
-            clearable
             :placeholder="t('listing.filters.keyword')"
             @keydown.enter="query.search"
             @clear="query.search"
-          >
-            <template #prefix><Search :size="14" /></template>
-          </NInput>
+          />
           <NSelect
             :value="query.filters.statuses"
             class="toolbar__status"

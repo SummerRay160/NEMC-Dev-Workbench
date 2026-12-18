@@ -3,7 +3,7 @@ export default {
   title: 'MCDK 设置',
   desc: '每次启动测试时写进存档的配置，修改在下次启动时生效。世界类型、种子与规则在新建测试存档时设置；多开模式下包的链接方式与 MCP 服务由 MCDK 决定，不在这里。',
   reset: '恢复默认',
-  resetConfirm: '把所有 MCDK 设置恢复为默认值（插件声明与皮肤也会清除）？',
+  resetConfirm: '把所有 MCDK 设置恢复为默认值 (插件声明与皮肤也会清除)？',
   resetDone: '已恢复默认',
   sections: {
     launch: '启动与日志',
@@ -20,14 +20,14 @@ export default {
     autoJoin: { label: '自动进入存档', hint: '关闭后停在游戏主界面，需要手动进入' },
     background: {
       label: '后台模式',
-      hint: '游戏窗口不抢前台：启动与进出存档时自己跳到前台会被放回后面（你正在操作键鼠时不干预）；悬浮置顶不生效'
+      hint: '游戏窗口不抢前台：启动与进出存档时自己跳到前台会被放回后面 (你正在操作键鼠时不干预)；悬浮置顶不生效'
     },
     debugMod: {
       label: '附加调试模组',
       hint: '提供游戏内快捷键热更新，并给 Python 输出加上 [Python] 前缀'
     },
     logProtocol: { label: '日志获取方式', hint: 'Safaia 协议为实验性功能' },
-    logProtocols: { stdio: '管道（默认）', safaia: 'Safaia 协议（实验性）' },
+    logProtocols: { stdio: '管道 (默认)', safaia: 'Safaia 协议 (实验性)' },
     hotReload: {
       mods: {
         label: '模组脚本',
@@ -48,7 +48,7 @@ export default {
     keyNote: '快捷键由调试模组提供，关闭调试模组后不起作用。',
     keyCapture: '按下一个键',
     keyUnbound: '未绑定',
-    keyValue: '{name}（{code}）',
+    keyValue: '{name} ({code})',
     keyClear: '清除',
     playerName: { label: '玩家名称', hint: '游戏里显示的名称' },
     skin: { label: '皮肤', hint: 'png 贴图；不选时使用默认皮肤' },
@@ -95,7 +95,7 @@ export default {
     pluginIdHint: '选填；填写后与插件自报的 id 比对，不符时拒绝加载',
     priority: '加载顺序',
     priorityHint: '小的先加载',
-    pluginConfig: '插件配置（JSON）',
+    pluginConfig: '插件配置 (JSON)',
     pluginConfigInvalid: '必须是 JSON 对象',
     removePlugin: '移除'
   }

@@ -66,6 +66,12 @@ const enUS: MessageSchema = {
   },
   shell: {
     search: 'Search projects, components or commands…',
+    searchHints: {
+      project: 'Search local projects…',
+      component: 'Search platform components…',
+      command: 'Type > for commands…',
+      doc: 'Type ? for developer docs…'
+    },
     searchShortcut: 'Ctrl K',
     collapseNav: 'Collapse sidebar',
     expandNav: 'Expand sidebar',
@@ -322,6 +328,8 @@ const enUS: MessageSchema = {
     image: 'Insert image',
     imageLimit: 'Up to {limit} images',
     preview: 'Preview',
+    paperTone: 'Light paper',
+    themeTone: 'Match theme',
     count: '{length}/{limit}',
     length: '{length}',
     pasteDropped: {

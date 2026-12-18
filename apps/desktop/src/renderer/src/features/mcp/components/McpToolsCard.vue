@@ -2,8 +2,8 @@
 /** 工具与权限：按分组列出全部工具，每个工具一行三段开关；分组标题上的开关一次设置整组（不支持的工具跳过）。 */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRight, Search } from 'lucide-vue-next'
-import { NAlert, NButton, NCard, NInput, NSwitch, NTag } from 'naive-ui'
+import { ChevronRight } from 'lucide-vue-next'
+import { NAlert, NButton, NCard, NSwitch, NTag } from 'naive-ui'
 import {
   MCP_TOOL_GROUPS,
   type McpPermission,
@@ -13,10 +13,12 @@ import {
 } from '../../../../../shared/dto/mcp'
 import AsyncReveal from '../../../components/base/AsyncReveal.vue'
 import CardTitle from '../../../components/base/CardTitle.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import { pluginsApi } from '../../../domains/plugins'
 import { collapseTransition } from '../../../lib/collapse-transition'
 import { usePluginsStore } from '../../../stores/plugins.store'
 import { useMcpTools } from '../composables/use-mcp'
+import { buildMcpToolGroups, collectPluginToolMeta } from './mcp-tools-groups'
 import McpUnrestrictedDialog from './McpUnrestrictedDialog.vue'
 import PermissionSwitch from './PermissionSwitch.vue'
 
@@ -24,35 +26,20 @@ const props = defineProps<{ unrestricted: boolean; busy: boolean }>()
 const emit = defineEmits<{ toggleUnrestricted: [value: boolean] }>()
 
 const { t, te } = useI18n()
+const searchHints = computed(() => [
+  t('mcp.tools.searchHints.name'),
+  t('mcp.tools.searchHints.desc'),
+  t('mcp.tools.searchHints.group')
+])
 const mcp = useMcpTools()
 const pluginsStore = usePluginsStore()
 pluginsStore.start()
 const showConfirm = ref(false)
 const searchQuery = ref('')
 
-interface PluginToolMeta {
-  readonly pluginId: string
-  readonly pluginName: string
-  readonly title: string
-  readonly description: string
-}
-
-const pluginToolMetaByName = computed<ReadonlyMap<string, PluginToolMeta>>(() => {
-  const map = new Map<string, PluginToolMeta>()
-  for (const summary of pluginsStore.enabledPlugins) {
-    const detail = pluginsStore.detailsById[summary.id]
-    if (!detail) continue
-    for (const item of detail.mcpTools) {
-      map.set(item.toolName, {
-        pluginId: detail.id,
-        pluginName: detail.name,
-        title: item.title,
-        description: item.description
-      })
-    }
-  }
-  return map
-})
+const pluginToolMetaByName = computed(() =>
+  collectPluginToolMeta(pluginsStore.enabledPlugins, pluginsStore.detailsById)
+)
 
 function toolTitle(tool: McpToolView): string {
   const key = `mcp.toolNames.${tool.name}.title`
@@ -99,40 +86,16 @@ watch(
 
 const isSearching = computed(() => searchQuery.value.trim().length > 0)
 
-function matchesQuery(tool: McpToolView, groupName: string, q: string): boolean {
-  const title = toolTitle(tool).toLowerCase()
-  const desc = toolDesc(tool).toLowerCase()
-  const source = (pluginToolMetaByName.value.get(tool.name)?.pluginName ?? '').toLowerCase()
-  return (
-    tool.name.toLowerCase().includes(q) ||
-    title.includes(q) ||
-    desc.includes(q) ||
-    source.includes(q) ||
-    groupName.includes(q)
-  )
-}
-
-const groups = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  return MCP_TOOL_GROUPS.map((group) => {
-    const groupName = t(`mcp.groups.${group}`).toLowerCase()
-    const allInGroup = (mcp.tools.value ?? []).filter((tool) => tool.group === group)
-    const tools = q ? allInGroup.filter((tool) => matchesQuery(tool, groupName, q)) : allInGroup
-    const count = (p: McpPermission) => tools.filter((tool) => tool.permission === p).length
-    const first = tools[0]?.permission ?? null
-    return {
-      group,
-      tools,
-      counts: {
-        total: tools.length,
-        allow: count('allow'),
-        ask: count('ask'),
-        deny: count('deny')
-      },
-      value: tools.length > 0 && tools.every((tool) => tool.permission === first) ? first : null
-    }
-  }).filter((g) => !q || g.tools.length > 0)
-})
+const groups = computed(() =>
+  buildMcpToolGroups({
+    allTools: mcp.tools.value ?? [],
+    query: searchQuery.value,
+    groupLabel: (group) => t(`mcp.groups.${group}`),
+    toolTitle,
+    toolDesc,
+    pluginMeta: pluginToolMetaByName.value
+  })
+)
 
 function isExpanded(group: McpToolGroup): boolean {
   return isSearching.value || !collapsed.has(group)
@@ -184,19 +147,22 @@ onMounted(mcp.load)
         <NAlert v-if="props.unrestricted" type="warning" :bordered="false">
           {{ t('mcp.unrestricted.banner') }}
         </NAlert>
-        <NInput
+        <SearchInput
           v-model:value="searchQuery"
           size="small"
-          clearable
           :placeholder="t('mcp.tools.searchPlaceholder')"
-        >
-          <template #prefix><Search :size="14" /></template>
-        </NInput>
+          :placeholders="searchHints"
+        />
         <div v-if="groups.length === 0 && isSearching" class="empty-search">
           {{ t('mcp.tools.searchEmpty') }}
         </div>
         <div class="groups">
-          <section v-for="g in groups" :key="g.group" class="group">
+          <section
+            v-for="g in groups"
+            :key="g.group"
+            class="group"
+            :class="{ 'is-open': isExpanded(g.group) }"
+          >
             <header class="group__head">
               <button
                 type="button"
@@ -294,14 +260,14 @@ onMounted(mcp.load)
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-3);
-  padding: var(--nw-sp-2) var(--nw-sp-3);
+  padding: var(--nw-sp-3) var(--nw-sp-4);
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
+  background: color-mix(in srgb, var(--nw-bg-strong) 24%, var(--nw-bg-raised));
 }
 
 .unrestricted.is-active {
-  border-color: var(--nw-error);
+  border-color: color-mix(in srgb, var(--nw-error) 55%, var(--nw-border));
 }
 
 .unrestricted__text {
@@ -324,7 +290,7 @@ onMounted(mcp.load)
 
 .groups {
   display: grid;
-  gap: var(--nw-sp-2);
+  gap: 10px;
 }
 
 .empty-search {
@@ -337,7 +303,16 @@ onMounted(mcp.load)
 .group {
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
+  background: color-mix(in srgb, var(--nw-bg-strong) 24%, var(--nw-bg-raised));
+  overflow: hidden;
+  transition:
+    border-color var(--nw-dur) var(--nw-ease),
+    background-color var(--nw-dur) var(--nw-ease);
+}
+
+.group.is-open {
+  border-color: var(--nw-border-strong);
+  background: var(--nw-bg-raised);
 }
 
 .group__head {
@@ -345,10 +320,16 @@ onMounted(mcp.load)
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-3);
-  padding: var(--nw-sp-2) var(--nw-sp-3);
+  padding: 10px var(--nw-sp-4);
+  transition: background-color var(--nw-dur-fast) var(--nw-ease);
+}
+
+.group__head:hover {
+  background: color-mix(in srgb, var(--nw-bg-strong) 46%, transparent);
 }
 
 .group__toggle {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--nw-sp-2);
@@ -358,17 +339,21 @@ onMounted(mcp.load)
   background: transparent;
   color: var(--nw-text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
 .group__chevron {
   flex: none;
   color: var(--nw-text-3);
-  transition: transform var(--nw-dur) var(--nw-ease);
+  transition:
+    transform var(--nw-dur) var(--nw-ease),
+    color var(--nw-dur-fast) var(--nw-ease);
 }
 
 .group__chevron.is-open {
   transform: rotate(90deg);
+  color: var(--nw-text);
 }
 
 .group__name {
@@ -385,16 +370,17 @@ onMounted(mcp.load)
 
 .group__body {
   display: grid;
+  border-top: 1px solid var(--nw-border);
 }
 
 .plugins-note {
-  margin: 0 var(--nw-sp-3) var(--nw-sp-2);
+  margin: var(--nw-sp-3) var(--nw-sp-4) 0;
 }
 
 .tools {
   display: grid;
   margin: 0;
-  padding: 0 var(--nw-sp-3) var(--nw-sp-2);
+  padding: var(--nw-sp-1) var(--nw-sp-4) var(--nw-sp-3);
   list-style: none;
 }
 
@@ -403,8 +389,12 @@ onMounted(mcp.load)
   align-items: center;
   justify-content: space-between;
   gap: var(--nw-sp-3);
-  padding: var(--nw-sp-2) 0 var(--nw-sp-2) var(--nw-sp-6);
+  padding: 10px 0 10px var(--nw-sp-6);
   border-top: 1px solid var(--nw-border);
+}
+
+.tool:first-child {
+  border-top: 0;
 }
 
 .tool__text {

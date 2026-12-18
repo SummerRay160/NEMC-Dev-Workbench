@@ -3,7 +3,7 @@ import type { LicenseEntry, LicenseReport } from '../../shared/dto/app'
 
 /** Chromium 的许可随 Electron 发行，文件很大，不嵌入清单，只给出位置。 */
 const CHROMIUM_ENTRY: LicenseEntry = {
-  name: 'Chromium（随 Electron 分发）',
+  name: 'Chromium (随 Electron 分发)',
   version: '',
   license: 'BSD-3-Clause 等',
   text: 'Chromium 及其第三方组件的许可见应用安装目录中的 LICENSES.chromium.html。'

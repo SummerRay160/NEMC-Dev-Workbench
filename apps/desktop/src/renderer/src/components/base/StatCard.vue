@@ -32,7 +32,7 @@ const path = computed(() => {
 </script>
 
 <template>
-  <div class="stat nw-pressable">
+  <div class="stat nw-grad-frame nw-beam-top nw-pressable">
     <div class="stat__label">
       <span class="stat__name">
         <component
@@ -46,7 +46,7 @@ const path = computed(() => {
       </span>
       <span v-if="hint">{{ hint }}</span>
     </div>
-    <div class="stat__value">{{ value }}</div>
+    <div class="stat__value nw-silk-text">{{ value }}</div>
     <div v-if="delta" class="stat__delta" :class="{ 'is-down': down }">{{ delta }}</div>
     <svg
       v-if="path"
@@ -63,11 +63,10 @@ const path = computed(() => {
 <style scoped>
 .stat {
   display: grid;
-  gap: 2px;
-  padding: var(--nw-sp-3) var(--nw-sp-4);
-  border: 1px solid var(--nw-border);
+  gap: 4px;
+  padding: 14px var(--nw-sp-4);
   border-radius: var(--nw-radius-lg);
-  background: var(--nw-bg-raised);
+  overflow: hidden;
 }
 
 .stat__label {

@@ -3,6 +3,7 @@ import { fail, isOk, ok, type Result } from '@workbench/shared'
 import type { ListingDetailView, UploadedAttachment } from '../../../../shared/dto/listing'
 import { htmlToText } from '../../../infra/html-text'
 import { safeImageUrl } from '../../../infra/image-url'
+import { cleanRichHtml } from '../../../infra/rich-html-clean'
 import type { WebappContext } from '../webapp.context'
 
 const EMPTY_CONSTS: ListingConsts = {
@@ -52,10 +53,12 @@ function toView(
   extra: Pick<ListingDetailView, 'account' | 'priceRankSwitch' | 'rank'>
 ): ListingDetailView {
   const { infoHtml, proofImageUrl, bannerUrl, videos, ...rest } = detail
+  const cleanedInfoHtml = cleanRichHtml(infoHtml)
   return {
     ...rest,
     ...extra,
-    info: htmlToText(infoHtml),
+    info: htmlToText(cleanedInfoHtml),
+    infoHtml: cleanedInfoHtml,
     proofImageUrl: safeImageUrl(proofImageUrl),
     bannerUrl: safeImageUrl(bannerUrl),
     images: images(detail, consts),

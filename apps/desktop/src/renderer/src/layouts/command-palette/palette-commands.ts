@@ -60,6 +60,12 @@ const THEME_SPECS: readonly {
     keywords: ['dark', '深色', '暗色']
   },
   {
+    value: 'slate',
+    labelKey: 'settings.theme.slate',
+    icon: Moon,
+    keywords: ['slate', 'gray', '石墨灰', '偏灰', '深灰']
+  },
+  {
     value: 'light',
     labelKey: 'settings.theme.light',
     icon: Sun,

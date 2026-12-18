@@ -246,7 +246,7 @@ describe('devpacks.download', () => {
     })
   })
 
-  it('下载失败推送 errorCode/errorMessage/errorParams；取消后保留 patch.json 使半成品可被识别为 incomplete', async () => {
+  it('下载失败推送 errorCode/errorMessage/errorParams；取消全新下载清理残余目录，取消修补则保留既有目录', async () => {
     const dlDir = join(root, 'devpacks')
     const patchText = JSON.stringify({ md5: { 'a.bin': md5Hex('a') } })
     const norm = (p: string) => normalizePath(p, process.platform)
@@ -311,6 +311,7 @@ describe('devpacks.download', () => {
           })
       )
     }
+    const onCancelled = vi.fn(async () => undefined)
     const mgr = createDownloadManager({
       platform: 'win32',
       cdn: slowCdn,
@@ -335,12 +336,22 @@ describe('devpacks.download', () => {
       isVerifying: () => false,
       publishDownload: (p) => cancelEvents.push(p),
       onCompleted: async () => undefined,
+      onCancelled,
       logger
     })
     mgrRef.current = mgr
     const cancelRes = await mgr.start({ version: '3.10.0.3', track: 'stable' })
     expect(cancelRes).toMatchObject({ code: 'cancelled' })
     expect(cancelEvents.at(-1)).toMatchObject({ stage: 'cancelled', errorCode: 'cancelled' })
-    expect(await readFile(join(dlDir, '3.10.0.3', 'patch.json'), 'utf8')).toBe(patchText)
+    await expect(stat(join(dlDir, '3.10.0.3'))).rejects.toThrow()
+    expect(onCancelled).toHaveBeenCalledOnce()
+
+    // 若目标目录在下载前已存在（补全修复场景），取消时不删除原有目录
+    const existingDir = join(dlDir, '3.10.0.3')
+    await mkdir(existingDir, { recursive: true })
+    await writeFile(join(existingDir, 'keep.txt'), 'existing')
+    const repairCancelRes = await mgr.start({ version: '3.10.0.3', track: 'stable' })
+    expect(repairCancelRes).toMatchObject({ code: 'cancelled' })
+    expect(await readFile(join(existingDir, 'keep.txt'), 'utf8')).toBe('existing')
   })
 })

@@ -4,9 +4,9 @@ export default {
     placeholder: '在本页中查找',
     position: '{n} / {total}',
     none: '无结果',
-    previous: '上一个（Shift+Enter）',
-    next: '下一个（Enter）',
-    close: '关闭（Esc）'
+    previous: '上一个 (Shift+Enter)',
+    next: '下一个 (Enter)',
+    close: '关闭 (Esc)'
   },
   sections: { mcguide: '开发指南', mcdocs: 'API 文档', mconline: '教学课程' },
   filter: '按标题筛选',
@@ -15,7 +15,7 @@ export default {
   fullText: {
     option: '搜索全文：{keyword}',
     title: '全文搜索：“{keyword}”',
-    help: '经官网的搜索接口查找正文：不区分大小写，按整体匹配（空格也算在内）。点击片段打开这一页，并用页内查找定位到这一处',
+    help: '经官网的搜索接口查找正文：不区分大小写，按整体匹配 (空格也算在内)。点击片段打开这一页，并用页内查找定位到这一处',
     summary: '{section} · {count} 页',
     count: '{n} 处',
     official: '在官网查看',
@@ -41,7 +41,7 @@ export default {
   },
   welcome: {
     title: '点击左侧栏章节查看文档',
-    description: '{section} · 共 {count} 篇',
+    description: '{section}，共 {count} 篇',
     tipFilter: '左侧目录可按标题筛选，分组可以折叠',
     tipSearch: '右上角搜索：下拉列出匹配的页面与小节标题，回车搜索全文',
     tipFavorite: '常看文档可用“收藏本页”，从顶部的“收藏”快速打开',

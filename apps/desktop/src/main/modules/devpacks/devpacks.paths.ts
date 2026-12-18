@@ -1,5 +1,5 @@
 /** 开发包下载目录的安全边界校验、原子清单写入与只读复用源排序。 */
-import { lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { fail, ok, type Result } from '@workbench/shared'
 import {
@@ -218,4 +218,35 @@ export function selectDonorDirs(input: {
     return newestFirst(a.version, b.version)
   })
   return candidates.map((v) => v.path)
+}
+
+/** 判断版本目标目录在下载开始前是否已存在，用于区分全新下载与补全修复。 */
+export const targetDirExists = (dir: string): Promise<boolean> =>
+  stat(dir).then(
+    () => true,
+    () => false
+  )
+
+/** 取消全新下载后安全清理未完成的版本目录，不主动建目录，拒绝符号链接与目录越界。 */
+export async function removeCancelledTargetDir(input: {
+  readonly downloadDir: string
+  readonly targetDir: string
+  readonly norm: (path: string) => string
+  readonly onError: (reason: string) => void
+}): Promise<void> {
+  try {
+    const info = await lstat(input.targetDir).catch(() => null)
+    if (!info || info.isSymbolicLink() || !info.isDirectory()) return
+    const [realRoot, realTarget] = await Promise.all([
+      realpath(input.downloadDir).catch(() => null),
+      realpath(input.targetDir).catch(() => null)
+    ])
+    if (!realRoot || !realTarget) return
+    const rootNorm = input.norm(realRoot)
+    const targetNorm = input.norm(realTarget)
+    if (rootNorm === targetNorm || !isInside(targetNorm, rootNorm)) return
+    await rm(input.targetDir, { recursive: true, force: true })
+  } catch (error) {
+    input.onError(String(error))
+  }
 }

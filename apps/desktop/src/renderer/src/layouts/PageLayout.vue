@@ -1,26 +1,24 @@
 <script setup lang="ts">
 /**
- * 页面容器：主区独立滚动；aside 插槽为右侧检查器（滑入滑出，收起后才收回位置）；wide 时不限最大宽度。
- * fill 时内容区占满可视高度、主区不滚动，由页面自己决定哪一块滚动（例如编辑页只滚动表单）。
+ * 页面容器：主区独立滚动；aside 插槽为右侧检查器 (列宽同步过渡，主区平滑让位)；wide 时不限最大宽度。
+ * fill 时内容区占满可视高度、主区不滚动，由页面自己决定哪一块滚动 (例如编辑页只滚动表单)。
  */
-import { ref } from 'vue'
-
 defineProps<{ fill?: boolean; wide?: boolean }>()
-/** 检查器离场期间仍保留它的列。 */
-const leaving = ref(false)
 </script>
 
 <template>
   <div
     class="page-layout"
-    :class="{ 'has-aside': $slots.aside || leaving, 'is-fill': fill, 'is-wide': wide }"
+    :class="{ 'has-aside': Boolean($slots.aside), 'is-fill': fill, 'is-wide': wide }"
   >
     <section class="page-layout__main">
       <div class="page-layout__inner"><slot /></div>
     </section>
-    <Transition name="nw-side" @before-leave="leaving = true" @after-leave="leaving = false">
-      <aside v-if="$slots.aside" class="page-layout__aside"><slot name="aside" /></aside>
-    </Transition>
+    <div class="page-layout__aside-track" :aria-hidden="!$slots.aside">
+      <Transition name="nw-aside-fade">
+        <aside v-if="$slots.aside" class="page-layout__aside"><slot name="aside" /></aside>
+      </Transition>
+    </div>
   </div>
 </template>
 
@@ -28,15 +26,12 @@ const leaving = ref(false)
 .page-layout {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.page-layout.has-aside {
-  grid-template-columns: minmax(0, 1fr) var(--nw-inspector-w);
+  display: flex;
 }
 
 .page-layout__main {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: var(--nw-sp-5) var(--nw-sp-6) 96px;
@@ -69,10 +64,35 @@ const leaving = ref(false)
   min-width: 0;
 }
 
+/* 仅对右侧检查器轨道过渡 width，窗口缩放时主区 1:1 响应零延迟 */
+.page-layout__aside-track {
+  flex: none;
+  width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: width var(--nw-dur-sider) var(--nw-ease-sider);
+}
+
+.page-layout.has-aside .page-layout__aside-track {
+  width: var(--nw-inspector-w);
+}
+
 .page-layout__aside {
+  width: var(--nw-inspector-w);
+  height: 100%;
   min-height: 0;
   overflow-y: auto;
   background: var(--nw-bg-base);
   border-left: 1px solid var(--nw-border);
+}
+
+.nw-aside-fade-enter-active,
+.nw-aside-fade-leave-active {
+  transition: opacity var(--nw-dur-sider) var(--nw-ease-sider);
+}
+
+.nw-aside-fade-enter-from,
+.nw-aside-fade-leave-to {
+  opacity: 0;
 }
 </style>
