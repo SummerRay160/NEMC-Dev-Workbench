@@ -16,19 +16,19 @@ export default {
     tokenHint: '令牌只保存在本机，只写进 Agent 的配置文件或经“复制连接配置”交出，界面上不显示。',
     copy: '复制连接配置',
     copyAs: {
-      http: 'HTTP（大多数 Agent）',
-      stdio: 'stdio（只支持本地命令的 Agent）'
+      http: 'HTTP (大多数 Agent)',
+      stdio: 'stdio (只支持本地命令的 Agent)'
     },
-    copied: '连接配置（含令牌）已复制到剪贴板',
+    copied: '连接配置 (含令牌) 已复制到剪贴板',
     rotate: '更换令牌',
     rotateConfirm: '更换后旧令牌立即失效，已连接的 Agent 会断开，已写入的 Agent 配置需要重新写入。',
     rotated: '已更换令牌',
     exposureMode: '工具暴露模式',
     exposureModeHint:
-      '精简路由默认仅直出少量核心入口与检索/调用元工具，可防止 CLI 工具数量超限截断；全量直出适合原生支持大量工具懒加载的宿主。编辑器内会话始终按当前编辑域精准直出。',
+      '精简模式只暴露少量常用工具和检索入口，避免超出 CLI 的工具数量上限；全量模式会列出全部工具，适合支持按需加载的客户端。编辑器内始终只加载当前编辑类型对应的工具。',
     exposureModes: {
-      compact: '精简路由（推荐）',
-      full: '全量直出'
+      compact: '精简模式 (推荐)',
+      full: '全量模式'
     },
     exposureModeSaved: '已更新工具暴露模式，已连接的 Agent 会同步刷新工具列表',
     clients: '连接过的 Agent',
@@ -40,8 +40,8 @@ export default {
   },
   calls: {
     title: '最近的调用',
-    help: '本次运行中 Agent 的工具调用（最多 50 条）',
-    summary: '{n} 次 · 最近：{tool}（{time}）',
+    help: '本次运行中 Agent 的工具调用 (最多 50 条)',
+    summary: '{n} 次 · 最近：{tool} ({time})',
     empty: '还没有调用。',
     ms: '{ms} ms',
     outcomes: {
@@ -57,8 +57,8 @@ export default {
   },
   agents: {
     title: 'Agent 与 CLI 接入',
-    help: '把本机 MCP 服务地址与令牌写入各 Agent 配置，并可一键标记支持本机 CLI 的工具（如 Claude Code、Codex、Gemini CLI、Antigravity CLI 等）供编辑器内对话直接选用。\n只支持 stdio 的 Agent 会经工作台自带桥接转发；其他客户端可复制连接配置手动添加。',
-    summary: '已写入 {installed} · 检测到 {detected} / {total}',
+    help: '把本机 MCP 服务地址与令牌写入各 Agent 配置，并可一键标记支持本机 CLI 的工具 (如 Claude Code、Codex、Gemini CLI、Antigravity CLI 等) 供编辑器内对话直接选用。\n只支持 stdio 的 Agent 会经工作台自带桥接转发；其他客户端可复制连接配置手动添加。',
+    summary: '已写入 {installed}，检测到 {detected} / {total}',
     markedCliCount: '已标记 {n} 个 CLI',
     outdatedCount: '{n} 个待更新',
     status: { installed: '已写入', outdated: '待更新', absent: '未写入' },
@@ -90,9 +90,9 @@ export default {
     },
     sections: {
       cliTitle: '本机 CLI 工具',
-      cliDesc: '启用后可在编辑器内直接发起 ACP 协同对话',
+      cliDesc: '启用后可在编辑器内直接使用 Agent 对话',
       mcpTitle: 'IDE 与桌面端宿主',
-      mcpDesc: '通过 MCP 接入工作台能力'
+      mcpDesc: '通过 MCP 连接本机工作台'
     },
     menu: {
       probeCli: '检测 CLI 版本',
@@ -118,17 +118,22 @@ export default {
     help: '允许：直接执行；询问：每次在工作台弹窗确认；停用：Agent 看不到这个工具。平台写入与高风险受限工具默认只能询问或停用，开启“强制解禁权限”后可解锁全部限制。\n修改立即生效，已连接的 Agent 会收到工具列表的变化。',
     reset: '恢复默认',
     resetConfirm: '把全部工具的权限恢复为默认值。',
-    summary: '{total} 个工具 · 允许 {allow} · 询问 {ask} · 停用 {deny}',
+    summary: '共 {total} 个工具：允许 {allow} / 询问 {ask} / 停用 {deny}',
     mixed: '各不相同',
     allowLocked: '高风险受限工具默认不能直接执行，开启“强制解禁权限”后可解锁',
     expand: '展开',
     collapse: '收起',
-    searchPlaceholder: '搜索工具名称或说明（如 studio_ui）…',
+    searchPlaceholder: '搜索工具名称或说明 (如 studio_ui)…',
+    searchHints: {
+      name: '搜索工具名称 (如 studio_ui)…',
+      desc: '搜索工具说明…',
+      group: '搜索所属分组…'
+    },
     searchEmpty: '没有匹配的工具'
   },
   unrestricted: {
     title: '强制解禁权限',
-    desc: '解除所有受限工具的权限锁定，并且不再弹出主界面确认框（所有未停用工具直接执行）。',
+    desc: '解除所有受限工具的权限锁定，并且不再弹出主界面确认框 (所有未停用工具直接执行)。',
     activeTag: '已解禁',
     banner:
       '强制解禁权限已开启：所有高风险工具的“允许”选项均已解锁，且调用未停用工具时不再弹出主界面确认框。请确认你完全信任当前连接的 Agent，所有操作风险由你自行承担。',
@@ -137,20 +142,20 @@ export default {
     alertBody:
       '开启后工作台将关闭所有 MCP 调用的二次保护，由此造成的全部后果与风险由用户自行承担。',
     pointUnlock:
-      '解除所有受限工具（平台发布/提审/上架/推广、MCDK CLI 透传、删除项目与 Git 推送等）的“允许”锁定。',
+      '解除所有受限工具 (平台发布/提审/上架/推广、MCDK CLI 透传、删除项目与 Git 推送等) 的“允许”锁定。',
     pointNoPopup: '主界面不再弹出任何 MCP 调用确认框，所有未停用的工具均会被 Agent 直接执行。',
     pointUserRisk:
       '账号安全、线上组件状态、推广提交及本地文件修改风险均由用户自行承担，随时可在此关闭恢复保护。',
     confirm: '我已知晓风险并强制解禁',
-    confirmLocked: '请阅读风险提示（{seconds}s）',
+    confirmLocked: '请阅读风险提示 ({seconds}s)',
     enabledToast: '已开启强制解禁权限',
     disabledToast: '已关闭强制解禁权限，受限工具已恢复保护'
   },
   groups: {
     workbench: '工作台',
     projects: '项目',
-    studio_ui: '编辑器 · UI 设计',
-    studio_anim: '编辑器 · 模型动画',
+    studio_ui: '编辑器 - UI 设计',
+    studio_anim: '编辑器 - 模型动画',
     testing: '开发测试',
     platform: '开发者平台',
     data: '数据与收益',
@@ -158,10 +163,10 @@ export default {
     plugins: '插件工具'
   },
   pluginsGroup: {
-    sourceBadge: '插件 · {name}',
+    sourceBadge: '插件 - {name}',
     genericBadge: '插件',
     defaultDenyNote:
-      '插件扩展工具默认处于“停用”状态，且不会因全局“强制解禁权限”自动启用；需先在上方设为“允许”或“询问”（开启“强制解禁权限”时，“询问”也会免弹窗直接执行）。',
+      '插件扩展工具默认处于“停用”状态，且不会因全局“强制解禁权限”自动启用；需先在上方设为“允许”或“询问”(开启“强制解禁权限”时，“询问”也会免弹窗直接执行)。',
     empty: '当前没有已启用插件提供 MCP 工具'
   },
   risks: { read: '只读', local: '本机测试', write: '修改本地', platform: '写入平台' },
@@ -206,7 +211,7 @@ export default {
     mutation: '修改内容',
     target: '目标对象',
     clipName: '动画片段',
-    timeSec: '时间点（秒）',
+    timeSec: '时间点 (秒)',
     targetPlatform: '目标平台',
     confirmSave: '确认写入',
     mode: '模式',

@@ -43,7 +43,7 @@ function columns(disabled: boolean): DataTableColumns<PlayPlanCandidate> {
       title: t('listing.columns.name'),
       key: 'name',
       minWidth: 200,
-      render: (r) => `${r.name}（${r.id}）`
+      render: (r) => `${r.name} (${r.id})`
     },
     {
       title: t('listing.columns.type'),

@@ -36,6 +36,13 @@ describe('界面文本', () => {
       expect(text, key).not.toMatch(/[@|]/)
   })
 
+  it('中文文本不使用全角中文括号', () => {
+    const bad = leaves(zhCN)
+      .filter(([, text]) => /[（）]/.test(text))
+      .map(([key, text]) => `${key}: ${text}`)
+    expect(bad).toEqual([])
+  })
+
   it('每个英文文件的首行都标注机器翻译、未经人工复审', () => {
     const files = Object.entries(enSources)
     expect(files.length).toBeGreaterThan(20)

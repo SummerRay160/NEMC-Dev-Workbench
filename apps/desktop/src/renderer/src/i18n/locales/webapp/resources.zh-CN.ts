@@ -35,7 +35,7 @@ const resources = {
     reviewSubmitted: '该项目已提交审核',
     repeatReview: '确认再次提交审核吗？',
     queueTitle: '提审排队提示',
-    queueFallback: '当前提审排队较长（{n} 个），是否继续提审？',
+    queueFallback: '当前提审排队较长 ({n} 个)，是否继续提审？',
     saved: '保存成功',
     done: '操作成功',
     webOnly: '请在网页端操作'
@@ -119,7 +119,7 @@ const resources = {
       titleEdit: '编辑整合包',
       toUnion: '转为合作整合包',
       toUnionConfirm: '转为合作性整合包后将无法再转换为普通整合包，确认吗？',
-      guide: '整合包详情请参考说明→ 整合包说明（开发者文档“课程11.1-整合包概览”）'
+      guide: '整合包详情请参考说明→ 整合包说明 (开发者文档“课程11.1-整合包概览”)'
     },
     union: {
       steps: { s0: '添加模组', s1: '添加锁定', s2: '全员确认', s3: '最终确认', s4: '提交审核' },
@@ -215,12 +215,12 @@ const resources = {
     info: { title: '详情信息', required: '请填写详情信息', placeholder: '请输入整合包的详情信息' },
     summary: { title: '更新纪要', empty: '暂无更新纪要' },
     images: {
-      title: '编辑图片（可直接点击图片替换）',
+      title: '编辑图片 (可直接点击图片替换)',
       required: '请按照提供的尺寸上传所有图片，谢谢！',
       none: '平台没有返回图片槽位'
     },
     video: {
-      title: '上传视频（可直接点击视频替换）',
+      title: '上传视频 (可直接点击视频替换)',
       video: '视频',
       cover: '封面',
       needCover: '上传视频必须上传封面图',
@@ -379,7 +379,7 @@ const resources = {
       dyeingPlaceholder: '请输入十六进制颜色码',
       info: '详情信息',
       infoPlaceholder: '请输入套装的详情信息',
-      images: '编辑图片（可直接点击图片替换）',
+      images: '编辑图片 (可直接点击图片替换)',
       created: '创建成功',
       required: {
         name: '请输入名称',

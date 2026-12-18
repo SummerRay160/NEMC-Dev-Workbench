@@ -25,7 +25,7 @@ export function useGoodsLabels() {
 
   function chargeType(code: string): string {
     const key = CHARGE_KEYS[code]
-    return key ? `${code}（${t(`resources.lobby.chargeTypes.${key}`)}）` : code
+    return key ? `${code} (${t(`resources.lobby.chargeTypes.${key}`)})` : code
   }
 
   const groupName = (groups: readonly GoodsGroup[], id: string): string =>

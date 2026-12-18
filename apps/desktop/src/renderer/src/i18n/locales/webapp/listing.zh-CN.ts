@@ -3,7 +3,7 @@ import detail from './listing-detail.zh-CN'
 import dialogs from './listing-dialogs.zh-CN'
 
 const listing = {
-  meta: '手机版组件 · 共 {n} 个',
+  meta: '手机版组件，共 {n} 个',
   publish: '发布新资源',
   refresh: '刷新',
   playPlan: '批量加入畅玩计划',
@@ -46,7 +46,7 @@ const listing = {
     selfTestPreparing: '系统处理中',
     onlinePreparing: '系统处理中',
     unknown: '未知状态',
-    syncSuffix: '（双端同步）'
+    syncSuffix: '(双端同步)'
   },
   columns: {
     name: '资源名称',

@@ -236,6 +236,7 @@ export default {
   theme: {
     label: 'Theme',
     dark: 'Dark',
+    slate: 'Slate',
     light: 'Light',
     moss: 'Moss',
     system: 'Match system'

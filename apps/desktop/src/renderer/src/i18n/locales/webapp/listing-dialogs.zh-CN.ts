@@ -179,7 +179,7 @@ const dialogs = {
     updatedAt: '* 上次改动日期：{time}',
     needItems: '请选择模组',
     needMonths: '请选择加入期限',
-    confirm: '确认将 {n} 个模组加入模组畅玩计划（{months}）吗？加入后在期限内不能退出。',
+    confirm: '确认将 {n} 个模组加入模组畅玩计划 ({months}) 吗？加入后在期限内不能退出。',
     done: '批量加入成功',
     monthOptions: { m6: '六个月', m12: '一年', m36: '三年', m0: '永久' }
   },

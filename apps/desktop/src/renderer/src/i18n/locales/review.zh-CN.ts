@@ -2,7 +2,7 @@
 export default {
   run: {
     title: '模拟审查',
-    help: '在本地按推断的机审流程检查推送时会上传的包：先按推送的方式打包，再逐阶段检查。\n结果只是本地检查的发现，不代表能通过机审；每条注明出处（官方文档的错误码或 Python 模块白名单）。',
+    help: '在本地按推断的机审流程检查推送时会上传的包：先按推送的方式打包，再逐阶段检查。\n结果只是本地检查的发现，不代表能通过机审；每条注明出处 (官方文档的错误码或 Python 模块白名单)。',
     content: '打包内容',
     world: '世界“{name}”',
     worldUnnamed: '世界',
@@ -46,7 +46,7 @@ export default {
     recognizedWorld: '世界',
     recognizedNone: '没有识别出包或世界',
     archive: '压缩包',
-    archiveValue: '{files} 个文件 · {size} · 用时 {seconds} 秒',
+    archiveValue: '{files} 个文件，{size}，用时 {seconds} 秒',
     scripts: '脚本检查',
     show: '显示',
     all: '全部 {n}',
@@ -67,21 +67,21 @@ export default {
   },
   python: {
     ran: 'Python {python} · pylint {pylint} · mc-netease-sdk {sdk} · {files} 个 .py 文件',
-    partial: '{reason}：只检查了语法、名字、导入与禁用调用（{files} 个 .py 文件）',
+    partial: '{reason}：只检查了语法、名字、导入与禁用调用 ({files} 个 .py 文件)',
     skipped: '{reason}：跳过了脚本检查',
     reasons: {
       no_python: '没有可用的 Python 2.7',
       no_pylint: '没有 pylint',
       no_sdk: '没有 mc-netease-sdk',
       no_scripts: '包里没有 .py 文件',
-      lint_failed: 'pylint 运行出错（详情见日志）',
+      lint_failed: 'pylint 运行出错 (详情见日志)',
       timeout: '脚本检查超过 10 分钟',
-      failed: '启动脚本没能完成（详情见日志）',
+      failed: '启动脚本没能完成 (详情见日志)',
       unknown: '原因未知'
     }
   },
   report: {
-    title: '模拟审查 · {name} · {time}',
+    title: '模拟审查 - {name} ({time})',
     note: '本地检查的结果，不代表能通过机审'
   }
 }

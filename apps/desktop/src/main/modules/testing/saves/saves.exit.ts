@@ -36,7 +36,7 @@ export function exitReason(input: {
   return known
     ? {
         code: known.code,
-        message: `进入存档前退出：${exitCode}（${known.text}）`,
+        message: `进入存档前退出：${exitCode} (${known.text})`,
         params: { exitCode },
         ...injected
       }

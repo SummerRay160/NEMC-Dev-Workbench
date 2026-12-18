@@ -69,7 +69,7 @@ export default {
   list: {
     count: '{n} 个项目',
     createTitle: '新建或导入',
-    createDesc: '基岩版组件 · 文件夹 · MC Studio · GitHub',
+    createDesc: '基岩版组件、本地文件夹、MC Studio 或 GitHub',
     emptyTitle: '还没有项目',
     emptyDesc: '新建一个基岩版组件，或者登记已有的文件夹、导入 MC Studio 作品。',
     loadFailed: '无法读取项目列表',
@@ -202,7 +202,7 @@ export default {
       location: '位置',
       url: '仓库地址',
       git: 'Git',
-      inLibrary: '资源库（目录名由项目名生成）',
+      inLibrary: '资源库 (目录名由项目名生成)',
       gitInit: '初始化本地仓库',
       gitKeep: '保留现有仓库',
       gitNone: '不初始化',
@@ -230,7 +230,7 @@ export default {
       remoteRepo: '来自远程仓库',
       repoFiles: '仓库中的文件',
       packLists: '包列表',
-      db: '世界数据（空）',
+      db: '世界数据 (空)',
       worldData: '世界数据',
       level: '世界设置'
     }
@@ -244,7 +244,7 @@ export default {
     rescan: '重新扫描',
     notFoundTitle: '没有找到 MC Studio 的下载目录',
     notFoundDesc:
-      'MC Studio 只有 Windows 版。如果装在其他位置，请手动选择它的下载目录（其中有 work 文件夹）。',
+      'MC Studio 只有 Windows 版。如果装在其他位置，请手动选择它的下载目录 (其中有 work 文件夹)。',
     chooseDir: '选择目录…',
     emptyTitle: '这个目录中没有作品',
     groups: {
@@ -259,7 +259,7 @@ export default {
     initGit: '初始化 Git 仓库',
     gitKept: '所选作品都已有 Git 仓库，导入时保留原仓库',
     gitPartlyKept: '其中 {n} 个作品已有 Git 仓库，保留原仓库；开关只对其余作品生效',
-    import: '导入所选（{n}）',
+    import: '导入所选 ({n})',
     updated: '修改于 {time}',
     warnings: {
       unsaved: '官方编辑器中有未保存的改动',

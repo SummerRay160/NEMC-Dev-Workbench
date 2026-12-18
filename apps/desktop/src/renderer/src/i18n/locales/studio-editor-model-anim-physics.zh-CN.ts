@@ -50,8 +50,8 @@ export default {
     angularDamping: '角阻尼',
     posTolerance: '位置抽稀容差',
     rotTolerance: '旋转抽稀容差',
-    bakeRigidBtn: '烘焙刚体轨迹（可撤销）',
-    springSectionTitle: '次级弹簧（披风 / 发饰 / 挂件）',
+    bakeRigidBtn: '烘焙刚体轨迹 (可撤销)',
+    springSectionTitle: '次级弹簧 (披风 / 发饰 / 挂件)',
     springGhostPreview: '弹簧虚影预览',
     springChain: '骨骼链',
     noSpringChains: '当前模型暂无可用从属骨骼链',
@@ -61,7 +61,7 @@ export default {
     springMaxAngle: '最大摆角 (°)',
     springWindLabel: '风场 X/Y/Z',
     springTolerance: '抽稀容差 (°)',
-    bakeSpringBtn: '烘焙次级弹簧（可撤销）',
+    bakeSpringBtn: '烘焙次级弹簧 (可撤销)',
     aimHint: '可在 3D 视口直接拖拽橙色落点球或蓝色弧顶菱形调节弹道'
   }
 }

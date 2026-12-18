@@ -15,7 +15,7 @@ const home = {
   next: '下一张',
   open: '打开',
   noBanner: '暂无活动',
-  dataTitle: '最新数据（截止昨日）',
+  dataTitle: '最新数据 (截止昨日)',
   dataMore: '数据分析',
   stats: {
     monthDiamond: '本月钻石收益',

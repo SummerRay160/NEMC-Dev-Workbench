@@ -127,6 +127,11 @@ export default {
     expand: 'Expand',
     collapse: 'Collapse',
     searchPlaceholder: 'Search tools by name or description (e.g. studio_ui)…',
+    searchHints: {
+      name: 'Search tool name (e.g. studio_ui)…',
+      desc: 'Search tool description…',
+      group: 'Search tool group…'
+    },
     searchEmpty: 'No matching tools'
   },
   unrestricted: {
@@ -153,8 +158,8 @@ export default {
   groups: {
     workbench: 'Workbench',
     projects: 'Projects',
-    studio_ui: 'Editor · UI Design',
-    studio_anim: 'Editor · Model & Anim',
+    studio_ui: 'Editor - UI Design',
+    studio_anim: 'Editor - Model & Anim',
     testing: 'Dev testing',
     platform: 'Developer platform',
     data: 'Data and income',
@@ -162,7 +167,7 @@ export default {
     plugins: 'Plugins'
   },
   pluginsGroup: {
-    sourceBadge: 'Plugin · {name}',
+    sourceBadge: 'Plugin - {name}',
     genericBadge: 'Plugin',
     defaultDenyNote:
       'Plugin tools default to "Off" and are never auto-enabled by global "Force unlock permissions". Set a tool to "Allow" or "Ask" above (when "Force unlock permissions" is enabled, "Ask" also runs without a confirmation popup).',

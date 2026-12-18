@@ -14,25 +14,25 @@ export default {
   },
   mcdk: {
     title: 'MCDK',
-    help: '开发测试由 MCDK 驱动（启动开发包、多开、日志与重载），是必需的组件。工作台会自动扫描查找。\n从上游发布页下载，并按发布页给出的 SHA256 校验。',
+    help: '开发测试由 MCDK 驱动 (启动开发包、多开、日志与重载)，是必需的组件。工作台会自动扫描查找。\n从上游发布页下载，并按发布页给出的 SHA256 校验。',
     states: {
       found: '可用',
-      unknown: '可用（版本未知）',
+      unknown: '可用 (版本未知)',
       outdated: '版本过低',
       invalid: '路径不可用',
       missing: '未找到'
     },
     missingHint: '没有找到 MCDK。可以下载最新版，或手动指定已有的 mcdk.exe。',
     outdatedHint:
-      '需要 {minimum} 或更高版本才能用于开发测试（同目录下应有多开组件 mcdev-lane-shim.dll）。',
-    searching: '正在查找 MCDK（首次需要扫描常见位置，可能要几秒）…',
+      '需要 {minimum} 或更高版本才能用于开发测试 (同目录下应有多开组件 mcdev-lane-shim.dll)。',
+    searching: '正在查找 MCDK (首次需要扫描常见位置，可能要几秒)…',
     unknownHint: '这个版本不能输出版本号，按命令行判断不低于最低版本，可以使用。',
     invalidHint: '手动指定的文件不可用。请重新选择，或恢复自动查找。',
-    noLane: '同目录下缺少多开组件 mcdev-lane-shim.dll（可能被杀毒软件隔离），开发测试无法启动。',
-    newer: 'MCDK 有新版本 {latest}（当前 {current}），可以点“下载最新版”更新。',
+    noLane: '同目录下缺少多开组件 mcdev-lane-shim.dll (可能被杀毒软件隔离)，开发测试无法启动。',
+    newer: 'MCDK 有新版本 {latest} (当前 {current})，可以点“下载最新版”更新。',
     path: '路径',
     version: '版本',
-    versionValue: '{version}（需要 {minimum} 或更高）',
+    versionValue: '{version} (需要 {minimum} 或更高)',
     versionUnknown: '未知',
     sourceHint: '来源：{source}',
     sources: {
@@ -59,11 +59,11 @@ export default {
     help: '查看 Native 性能分析的完整时间线：逐帧的函数调用、各线程并排、任意时间段的统计。可选组件；性能分析窗口可以直接用它打开某次采集。\n版本固定，从上游发布页下载并按内置的 SHA256 校验。',
     states: { found: '可用', invalid: '路径不可用', missing: '未安装' },
     missingHint:
-      '还没有 Tracy Profiler。可以下载 {version}（与 MCDK 采集用的协议一致），或手动指定已有的 tracy-profiler.exe。',
+      '还没有 Tracy Profiler。可以下载 {version} (与 MCDK 采集用的协议一致)，或手动指定已有的 tracy-profiler.exe。',
     invalidHint: '指定的文件不存在，或不是 tracy-profiler.exe。',
     path: '路径',
     version: '版本',
-    customVersion: '手动指定（需要 {version}，其他版本可能打不开采集文件）',
+    customVersion: '手动指定 (需要 {version}，其他版本可能打不开采集文件)',
     launch: '启动',
     download: '下载 {version}',
     downloaded: '已下载并安装',
@@ -112,7 +112,7 @@ export default {
     autoCleanupHint: '仅清理工作台下载目录中的旧版本；默认版本与运行中的版本始终保留。',
     keepCount: '保留版本数量',
     keepCountHint:
-      '自动或手动清理时至少保留的最新完整版本数量（1–20）；默认版本与运行中的版本额外保留。',
+      '自动或手动清理时至少保留的最新完整版本数量 (1–20)；默认版本与运行中的版本额外保留。',
     downloadDir: '开发包下载目录',
     downloadDirCustom: '自定义',
     downloadDirDefault: '默认',
@@ -123,7 +123,7 @@ export default {
   },
   storage: {
     title: '存储',
-    help: '测试存档（每个存档独享的世界与包目录）、运行日志与下载的开发套件（toolkits）放在这里，默认在资源库中；迁移时一起搬走。项目可以在概览里为测试数据单独指定位置。',
+    help: '测试存档 (每个存档独享的世界与包目录)、运行日志与下载的开发套件 (toolkits) 放在这里，默认在资源库中；迁移时一起搬走。项目可以在概览里为测试数据单独指定位置。',
     path: '路径',
     library: '资源库',
     custom: '自定义位置',
@@ -143,7 +143,7 @@ export default {
     confirm: {
       logs: '删除全部测试存档的运行日志。',
       cache: '清空开发文档等缓存与浏览器缓存，之后会按需重新下载。',
-      appLogs: '删除应用自身的旧日志（保留今天的）。'
+      appLogs: '删除应用自身的旧日志 (保留今天的)。'
     },
     savesNote: '在项目中逐个删除',
     toolkitsNote: '在开发套件页管理',
@@ -161,15 +161,15 @@ export default {
     },
     path: '路径',
     version: '版本',
-    versionValue: '{version}（最低 {minimum}）',
+    versionValue: '{version} (最低 {minimum})',
     sourceHint: '来源：{source}',
     sources: { custom: '手动指定', path: '系统 PATH', common: '常见安装位置' },
     identity: '提交身份',
-    identityMissing: '未设置全局身份（git config --global user.name / user.email）',
+    identityMissing: '未设置全局身份 (git config --global user.name / user.email)',
     missingHint: '没有找到 Git。安装后点“重新检测”；也可以手动指定 git 可执行文件的位置。',
-    outdatedHint: '当前版本低于 {minimum}，部分功能（例如新建仓库时指定分支）不可用，建议升级。',
+    outdatedHint: '当前版本低于 {minimum}，部分功能 (例如新建仓库时指定分支) 不可用，建议升级。',
     insecureHint:
-      'Git {version} 有已公开的安全漏洞（例如克隆含子模块的仓库时可能执行代码），建议升级到 {recommended} 或更高版本。',
+      'Git {version} 有已公开的安全漏洞 (例如克隆含子模块的仓库时可能执行代码)，建议升级到 {recommended} 或更高版本。',
     invalidHint: '手动指定的文件不能运行。请重新选择，或恢复自动查找。',
     download: '前往 Git 官网下载',
     detect: '重新检测',
@@ -194,7 +194,7 @@ export default {
     revoke: '在 GitHub 上吊销授权',
     loggedIn: '已登录 GitHub',
     notPersistent: '系统没有可用的加密服务，令牌只在本次运行有效，重启后需要重新登录。',
-    expired: 'GitHub 授权已失效（可能已被吊销），请重新登录。',
+    expired: 'GitHub 授权已失效 (可能已被吊销)，请重新登录。',
     unreachable: '暂时连不上 GitHub，稍后再试。'
   },
   language: {
@@ -206,12 +206,13 @@ export default {
   theme: {
     label: '界面主题',
     dark: '深色',
+    slate: '石墨灰',
     light: '浅色',
     moss: '苔藓',
     system: '跟随系统'
   },
   about: {
-    tagline: '[非官方] 网易我的世界（基岩版）模组开发者的本地工作台',
+    tagline: '[非官方] 网易我的世界 (基岩版) 模组开发者的本地工作台',
     runtime: '运行时',
     license: '本项目许可',
     copyright: '版权',

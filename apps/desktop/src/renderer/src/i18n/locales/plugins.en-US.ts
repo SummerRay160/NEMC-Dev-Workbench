@@ -5,6 +5,11 @@ const plugins: typeof pluginsZh = {
   intro: 'Install and manage workbench plugins, sandboxed panels, and extended tools',
   runtimeBadge: 'Workers {active} / {max}',
   searchPlaceholder: 'Search plugins by name, ID, or description…',
+  searchHints: {
+    name: 'Search plugin name…',
+    id: 'Search plugin ID…',
+    desc: 'Search description…'
+  },
   tabs: {
     installed: 'Installed ({n})',
     market: 'GitHub Market',
@@ -26,7 +31,7 @@ const plugins: typeof pluginsZh = {
     searchEmpty: 'No matching plugins'
   },
   attribution: {
-    prefix: 'Plugin · {name}'
+    prefix: 'Plugin - {name}'
   },
   trust: {
     official: 'Official',

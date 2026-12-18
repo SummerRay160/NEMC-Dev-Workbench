@@ -68,6 +68,12 @@ const zhCN = {
   },
   shell: {
     search: '搜索项目、组件或命令…',
+    searchHints: {
+      project: '搜索本地项目…',
+      component: '搜索平台组件…',
+      command: '输入 > 执行快捷命令…',
+      doc: '输入 ? 查找开发文档…'
+    },
     searchShortcut: 'Ctrl K',
     collapseNav: '收起侧栏',
     expandNav: '展开侧栏',
@@ -95,7 +101,7 @@ const zhCN = {
       pluginMessage: '当前有 {n} 个插件长任务正在运行。',
       bothMessage: '当前有 {tests} 个开发测试与 {tasks} 个插件长任务正在运行。',
       detail:
-        '可以先停止测试与插件任务再退出，也可以直接退出（游戏进程会继续运行，下次打开工作台时会自动接回）。',
+        '可以先停止测试与插件任务再退出，也可以直接退出 (游戏进程会继续运行，下次打开工作台时会自动接回)。',
       pluginDetail: '可以先停止插件任务与托管进程再退出，也可以直接退出。',
       quitAnyway: '直接退出',
       stopAndQuit: '停止测试并退出',
@@ -162,7 +168,7 @@ const zhCN = {
     },
     demo: {
       hint: '还没有账号，或者只想先看看？',
-      action: '使用演示数据体验（不访问开发者平台）'
+      action: '使用演示数据体验 (不访问开发者平台)'
     },
     success: {
       added: '已添加账号「{name}」',
@@ -315,6 +321,8 @@ const zhCN = {
     image: '插入图片',
     imageLimit: '最多 {limit} 张图片',
     preview: '预览',
+    paperTone: '白底预览',
+    themeTone: '跟随主题',
     count: '{length}/{limit}',
     length: '{length}',
     pasteDropped: {
@@ -323,7 +331,7 @@ const zhCN = {
     }
   },
   gameMockup: {
-    badge: '示意图 · 非游戏截图',
+    badge: '示意图 (非游戏截图)',
     show: '游戏内效果'
   },
   imageField: {

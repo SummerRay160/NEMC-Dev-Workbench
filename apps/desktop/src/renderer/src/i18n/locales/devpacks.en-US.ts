@@ -135,8 +135,7 @@ export default {
     doneTitle: 'Dev pack {version} downloaded',
     doneSummary: '{filesTotal} files total, {reusedFiles} reused, {downloadedFiles} downloaded',
     cancelledTitle: 'Cancelled download of {version}',
-    cancelledDesc:
-      'Download was cancelled. Completed files remain in the target folder; downloading the same version again will resume from them.',
+    cancelledDesc: 'Download was cancelled and incomplete temporary files were cleaned up.',
     errorTitle: 'Dev pack {version} download failed'
   },
   updateDialog: {

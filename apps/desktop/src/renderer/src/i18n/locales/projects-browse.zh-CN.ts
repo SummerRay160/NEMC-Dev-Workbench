@@ -2,6 +2,12 @@
 export default {
   toolbar: {
     search: '搜索名称、分类、路径或组件 ID',
+    searchHints: {
+      name: '搜索项目名称…',
+      category: '搜索分类或标签…',
+      path: '搜索本地路径…',
+      component: '搜索关联组件 ID…'
+    },
     group: '分组',
     view: '视图',
     highlight: '高亮关联项目'

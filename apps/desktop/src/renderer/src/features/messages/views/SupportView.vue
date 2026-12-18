@@ -61,7 +61,7 @@ watch(accountKey, () => (continueId.value || recordId.value) && go({ tab: tab.va
       </EmptyState>
     </NCard>
     <template v-else-if="accountKey">
-      <NTabs v-model:value="tab" type="segment" size="small" class="support__tabs">
+      <NTabs v-model:value="tab" type="line">
         <NTab
           v-for="key in TABS"
           :key="key"
@@ -89,9 +89,3 @@ watch(accountKey, () => (continueId.value || recordId.value) && go({ tab: tab.va
     </template>
   </PageLayout>
 </template>
-
-<style scoped>
-.support__tabs {
-  max-width: 420px;
-}
-</style>

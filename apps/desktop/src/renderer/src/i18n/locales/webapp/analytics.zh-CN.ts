@@ -164,7 +164,7 @@ const analytics = {
     columns: {
       date: '日期',
       fps: '卡顿时平均帧率',
-      fpsHint: '卡顿这一帧的帧率（用来判断卡顿时玩家是否帧率骤降，可酌情作为优先修复条件）',
+      fpsHint: '卡顿这一帧的帧率 (用来判断卡顿时玩家是否帧率骤降，可酌情作为优先修复条件)',
       avgTime: '平均卡顿时长(s)',
       avgTimeHint: '卡顿函数的帧耗时，可搭配方块探针快速分析逻辑重心',
       count: '卡顿次数',
@@ -173,8 +173,8 @@ const analytics = {
       funcName: '函数名称',
       itemId: '资源ID',
       itemName: '模组名称',
-      loadTime: '平均加载时长（预测）',
-      forecastFps: '平均帧率（预测）',
+      loadTime: '平均加载时长 (预测)',
+      forecastFps: '平均帧率 (预测)',
       forecastHint: '为大数据预测值，供参考',
       memory: '平均内存峰值',
       total: '卡顿总数'

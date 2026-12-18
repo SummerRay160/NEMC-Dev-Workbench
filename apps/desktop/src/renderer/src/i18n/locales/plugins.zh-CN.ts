@@ -3,6 +3,11 @@ export default {
   intro: '安装与管理工作台插件、沙箱面板与扩展工具',
   runtimeBadge: 'Worker {active} / {max}',
   searchPlaceholder: '搜索插件名称、ID 或说明…',
+  searchHints: {
+    name: '搜索插件名称…',
+    id: '搜索插件 ID…',
+    desc: '搜索功能说明…'
+  },
   tabs: {
     installed: '已安装 ({n})',
     market: 'GitHub 市场',
@@ -24,7 +29,7 @@ export default {
     searchEmpty: '没有匹配的插件'
   },
   attribution: {
-    prefix: '插件 · {name}'
+    prefix: '插件 - {name}'
   },
   trust: {
     official: '官方',
@@ -55,12 +60,12 @@ export default {
     staged: '已暂存',
     pending_consent: '待确认',
     installed_disabled: '已禁用',
-    enabled_dormant: '已启用（休眠）',
+    enabled_dormant: '已启用 (休眠)',
     activating: '激活中',
     active: '运行中',
     deactivating: '停用中',
     upgrading: '升级中',
-    faulted: '已熔断'
+    faulted: '异常停止'
   },
   tasks: {
     runningCount: '{n} 个任务进行中',
@@ -120,9 +125,9 @@ export default {
   sources: {
     github: {
       title: 'GitHub 仓库直连',
-      desc: '输入仓库标识（owner/repo），自动解析 Release 资产并校验 SHA256。',
+      desc: '输入仓库标识 (owner/repo)，自动解析 Release 资产并校验 SHA256。',
       repoPlaceholder: '例如：etrnex-studio/NEMC-Cinema',
-      tagPlaceholder: '可选标签（留空取最新 Release）',
+      tagPlaceholder: '可选标签 (留空取最新 Release)',
       action: '检查并预览安装'
     },
     archive: {
@@ -131,8 +136,8 @@ export default {
       action: '选择压缩包'
     },
     devDir: {
-      title: '本地开发目录侧载',
-      desc: '直接链接本地开发目录（免复制），支持一键重载以快速调试插件。',
+      title: '本地开发目录',
+      desc: '直接链接本地目录，免复制文件，改完代码可一键重载。',
       action: '选择开发目录'
     }
   },
@@ -170,10 +175,10 @@ export default {
     commands: '插件命令',
     permissions: '已授权权限',
     mcpTools: 'MCP 扩展工具',
-    faultTitle: '插件已熔断或发生异常',
+    faultTitle: '插件运行异常',
     faultFallback: '插件激活超时或多次异常退出，可尝试重新启用或回滚上一版本。',
     disabledPanelTitle: '插件当前处于禁用状态',
-    disabledPanelDesc: '启用插件后即可渲染控制面板并响应宿主交互。',
+    disabledPanelDesc: '启用后即可显示插件面板。',
     tabs: {
       panel: '面板',
       overview: '概览与权限',
@@ -187,7 +192,7 @@ export default {
   },
   toast: {
     installedAndEnabled: '插件已安装并启用',
-    installed: '插件已安装（暂未启用）',
+    installed: '插件已安装 (暂未启用)',
     enabled: '插件已启用',
     disabled: '插件已禁用',
     reloaded: '插件已重载',
@@ -206,7 +211,7 @@ export default {
   projectBridge: {
     permissionDeniedTitle: '缺少项目读取权限',
     permissionDeniedDesc: '该插件尚未获得 fs:project-read 权限，无法读取工作台项目或资产列表。',
-    projectMissing: '找不到指定项目（{projectId}）'
+    projectMissing: '找不到指定项目 ({projectId})'
   },
   projectPicker: {
     placeholder: '选择工作台项目…',

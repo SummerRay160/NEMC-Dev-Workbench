@@ -13,7 +13,7 @@ const listingShell = {
     explain: '补充说明并提审',
     submit: '直接提审',
     submitWithText: '提审',
-    textHint: '本通道用于审核失败后，再次提审时提交留言说明给审核人员（上限500字）'
+    textHint: '本通道用于审核失败后，再次提审时提交留言说明给审核人员 (上限500字)'
   },
   schedule: {
     title: '上架 {name}',

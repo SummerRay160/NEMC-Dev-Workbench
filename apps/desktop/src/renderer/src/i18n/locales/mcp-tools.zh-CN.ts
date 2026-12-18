@@ -10,7 +10,7 @@ export default {
   project_create: { title: '新建项目', desc: '在资源库中按模板新建附加包、地图或材质项目' },
   project_add_dependency: { title: '添加前置项目', desc: '写入 .mcwb 与包的 manifest 依赖' },
   project_remove_dependency: { title: '移除前置项目', desc: '同时从 manifest 依赖中删除' },
-  project_update_info: { title: '修改项目信息', desc: '名称、简介与标签（.mcwb）' },
+  project_update_info: { title: '修改项目信息', desc: '名称、简介与标签 (.mcwb)' },
   project_update_packs: { title: '修改包信息与版本', desc: '各包 manifest 的名称、描述与版本' },
   project_pack_add: { title: '新增行为包或资源包', desc: '按模板新建包并更新 .mcwb 包列表' },
   project_pack_remove: { title: '移除项目包', desc: '把包文件夹移入回收站并从包列表移除' },
@@ -72,11 +72,11 @@ export default {
   },
   studio_ui_mutate: {
     title: '单步编辑 UI 控件',
-    desc: '在内存会话执行单步增删改（默认写入独立草稿提案，确认后再应用画布）'
+    desc: '在内存会话执行单步增删改 (默认写入独立草稿提案，确认后再应用画布)'
   },
   studio_ui_batch: {
     title: '原子批量编辑 UI 控件',
-    desc: '原子事务执行多步 UI 修改（默认写入独立草稿提案供前后画布对比）'
+    desc: '原子事务执行多步 UI 修改 (默认写入独立草稿提案供前后画布对比)'
   },
   studio_ui_checkpoint: {
     title: '管理 UI 会话检查点',
@@ -175,7 +175,7 @@ export default {
     title: '修改 MCDK 设置',
     desc: '局部更新全局 MCDK 启动、热更新与调试器选项'
   },
-  mcdk_cli: { title: '执行 MCDK 命令', desc: '离箱受控透传执行本机 mcdk.exe（禁止 dc_* 参数）' },
+  mcdk_cli: { title: '执行 MCDK 命令', desc: '离箱受控透传执行本机 mcdk.exe (禁止 dc_* 参数)' },
   platform_items: { title: '平台组件列表', desc: '组件的状态、类别、定价与时间' },
   platform_item_detail: { title: '组件详情', desc: '版本、类别与标签、介绍文字' },
   platform_editor_item: { title: '组件编辑详情', desc: '读取组件完整的可编辑表单字段与素材槽位' },
@@ -242,7 +242,7 @@ export default {
   stats_performance: { title: '线上性能分析', desc: '玩家设备上的加载、帧率、内存与卡顿函数' },
   stats_rank: { title: '作品榜单与热搜', desc: '手机版免费榜、畅销榜、热门榜、热搜词与新品榜' },
   stats_wishlist: { title: '愿望单趋势', desc: '组件每日愿望单变化趋势' },
-  income_settlements: { title: '收益结算', desc: '按月的结算记录与收益详情（元）' },
+  income_settlements: { title: '收益结算', desc: '按月的结算记录与收益详情 (元)' },
   income_orders: { title: '订单统计', desc: '一个作品的订单、每日合计与退款情况' },
   docs_search: { title: '检索开发文档', desc: '按标题与小标题检索官网文档' },
   docs_search_text: { title: '全文检索开发文档', desc: '经官网的搜索接口在正文中查找关键词' },

@@ -9,7 +9,7 @@ export default {
     coverPlatform: '从平台下载组件图标',
     coverGradient: '预设渐变',
     reset: '恢复默认',
-    backgroundDefault: '使用封面效果（默认）',
+    backgroundDefault: '使用封面效果 (默认)',
     saved: '已更新，记在项目的 .mcwb 中'
   },
   prereq: {
@@ -35,7 +35,7 @@ export default {
     notMine: '不是当前账号的组件',
     statusUnknown: '状态未读取到',
     statusBlocked: '当前为“{status}”，不能执行',
-    categoryMismatch: '组件类别（{component}）与项目类型（{project}）不一致',
+    categoryMismatch: '组件类别 ({component}) 与项目类型 ({project}) 不一致',
     otherCategory: '其他类别',
     queueTitle: '机审排队',
     queueFallback: '当前机审队列共 {n} 个组件，是否继续？',
@@ -50,13 +50,13 @@ export default {
       push: '推送到平台',
       pushSelfTest: '推送并自测',
       lead: '把项目打包后上传到勾选的组件：将会依次打开各组件的编辑页，确认并保存后自动打开下一个。',
-      go: '打包并依次打开编辑页（{n} 个）',
+      go: '打包并依次打开编辑页 ({n} 个)',
       viaEditor: '逐个在编辑页确认',
-      direct: '直接推送（不打开编辑页）',
+      direct: '直接推送 (不打开编辑页)',
       directTitle: '{action}：直接推送',
       directLead:
         '不打开编辑页：沿用各组件在平台上现有的信息，只换成项目新打包的资源包，信息不完整的组件会跳过。',
-      goDirect: '直接推送（{n} 个）',
+      goDirect: '直接推送 ({n} 个)',
       onlineTag: '将调用更新接口',
       onlineNotice: '已选中 {n} 个已上架组件，推送时将直接调用更新接口写入新版本。',
       onlineNoticeSelfTest:
