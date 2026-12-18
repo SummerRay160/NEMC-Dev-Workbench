@@ -32,7 +32,9 @@ export function useSideNavFlyout(collapsed: Ref<boolean>) {
     const target = event.currentTarget
     if (!(target instanceof HTMLElement)) return
     const rect = target.getBoundingClientRect()
-    flyout.value = { ...content, x: rect.right + 16, y: rect.top + rect.height / 2 }
+    const navRect = target.closest('nav')?.getBoundingClientRect()
+    const anchorRight = navRect ? navRect.right : rect.right
+    flyout.value = { ...content, x: anchorRight + 8, y: rect.top + rect.height / 2 }
   }
 
   const hideFlyout = (): void => void (flyout.value = null)

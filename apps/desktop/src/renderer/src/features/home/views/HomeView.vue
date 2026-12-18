@@ -92,7 +92,7 @@ function openCounter(key: string): void {
         </div>
       </section>
 
-      <section class="home__grid nw-rise" :style="{ '--i': 6 }">
+      <section v-nw-reflow class="home__grid nw-rise" :style="{ '--i': 6 }">
         <div class="home__col">
           <RecentWorks
             :items="works"

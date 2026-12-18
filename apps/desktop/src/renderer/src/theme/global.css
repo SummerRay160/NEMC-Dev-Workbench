@@ -36,6 +36,11 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* 无正文内容的 NAlert 隐藏空的 content 占位，避免标题下方多出额外空白 */
+.n-alert-body__content:empty {
+  display: none;
+}
+
 /*
  * 表格的最小内容宽度等于 scroll-x，会沿着祖先一路撑开 auto 列宽，把居中的页面内容推向右侧。
  * 行内方向尺寸隔离后表格不再向外贡献宽度，只按容器宽度排版，超出部分在表格内部横向滚动。
@@ -186,11 +191,11 @@ body {
   transform: translateX(8px);
 }
 
-/* 左侧栏（日志来源栏）：从左侧滑入，收起更快 */
+/* 左侧栏（日志来源栏）：与主侧栏共用展收曲线，从左侧平滑滑入滑出 */
 .nw-side-left-enter-active {
   transition:
-    opacity var(--nw-dur-slow) var(--nw-ease-out),
-    transform var(--nw-dur-slow) var(--nw-ease-out);
+    opacity var(--nw-dur-sider) var(--nw-ease-sider),
+    transform var(--nw-dur-sider) var(--nw-ease-sider);
 }
 
 .nw-side-left-leave-active {
@@ -201,12 +206,12 @@ body {
 
 .nw-side-left-enter-from {
   opacity: 0;
-  transform: translateX(-14px);
+  transform: translateX(-10px);
 }
 
 .nw-side-left-leave-to {
   opacity: 0;
-  transform: translateX(-8px);
+  transform: translateX(-6px);
 }
 
 /* 异步内容出现：数据到达后淡入并上移少许（AsyncReveal） */
@@ -380,6 +385,11 @@ body {
   box-shadow: none;
 }
 
+/* 表格外框严格裁剪圆角，避免末行 hover 背景溢出边框 */
+.n-data-table-wrapper {
+  overflow: hidden;
+}
+
 /* 页内查找的高亮（CSS Custom Highlight API，开发文档的 Ctrl+F） */
 ::highlight(nw-find) {
   background-color: var(--nw-find-match);
@@ -388,6 +398,167 @@ body {
 ::highlight(nw-find-current) {
   background-color: var(--nw-find-current);
   color: var(--nw-on-find);
+}
+
+/* 精密扁平背景层：固定尺寸独立 GPU 合成贴角，窗口缩放仅平移不重建纹理 */
+.nw-stage-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  contain: strict;
+}
+
+.nw-stage-backdrop::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 960px;
+  height: 620px;
+  background-image:
+    linear-gradient(to right, var(--nw-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--nw-grid-line) 1px, transparent 1px),
+    radial-gradient(
+      620px 300px at 18% 0%,
+      var(--nw-aurora-1) 0%,
+      color-mix(in srgb, var(--nw-aurora-1) 38%, transparent) 40%,
+      transparent 80%
+    ),
+    radial-gradient(
+      520px 260px at 66% 0%,
+      var(--nw-aurora-2) 0%,
+      color-mix(in srgb, var(--nw-aurora-2) 34%, transparent) 42%,
+      transparent 82%
+    );
+  background-size:
+    32px 32px,
+    32px 32px,
+    100% 100%,
+    100% 100%;
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+  -webkit-mask-image: radial-gradient(
+    ellipse 96% 96% at 0% 0%,
+    rgba(0, 0, 0, 0.96) 0%,
+    rgba(0, 0, 0, 0.48) 48%,
+    transparent 88%
+  );
+  mask-image: radial-gradient(
+    ellipse 96% 96% at 0% 0%,
+    rgba(0, 0, 0, 0.96) 0%,
+    rgba(0, 0, 0, 0.48) 48%,
+    transparent 88%
+  );
+  transform: translateZ(0);
+}
+
+.nw-stage-backdrop::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 920px;
+  height: 600px;
+  background: radial-gradient(
+    900px 580px at 96% 100%,
+    var(--nw-aurora-br-1) 0%,
+    color-mix(in srgb, var(--nw-aurora-br-2) 56%, transparent) 26%,
+    color-mix(in srgb, var(--nw-aurora-br-1) 18%, transparent) 54%,
+    transparent 90%
+  );
+  transform: translateZ(0);
+}
+
+/* 短卡限定：零蒙版 1px 渐变发丝描边与顶部微光束线，不用于全宽长容器 */
+.nw-grad-frame {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    var(--nw-card-sheen) padding-box,
+    linear-gradient(var(--nw-bg-raised), var(--nw-bg-raised)) padding-box,
+    var(--nw-border-grad) border-box;
+}
+
+.nw-beam-top {
+  position: relative;
+}
+
+.nw-beam-top::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 1px;
+  background: var(--nw-beam-top);
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* 卡片内部斜向渐隐微网格与点阵，用于状态头栏或紧凑指标瓦片 */
+.nw-grid-fade,
+.nw-dot-fade {
+  position: relative;
+  overflow: hidden;
+}
+
+.nw-grid-fade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--nw-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--nw-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.36) 44%,
+    transparent 82%
+  );
+  mask-image: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.36) 44%,
+    transparent 82%
+  );
+  pointer-events: none;
+}
+
+.nw-dot-fade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--nw-dot-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+  -webkit-mask-image: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.3) 42%,
+    transparent 78%
+  );
+  mask-image: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.3) 42%,
+    transparent 78%
+  );
+  pointer-events: none;
+}
+
+.nw-grid-fade > *,
+.nw-dot-fade > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 丝绸微渐变排版：用于首页大标题或核心 KPI 数字 */
+.nw-silk-text {
+  background: var(--nw-text-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

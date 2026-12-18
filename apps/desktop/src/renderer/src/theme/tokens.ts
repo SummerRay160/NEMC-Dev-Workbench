@@ -18,8 +18,8 @@ export const PLACEHOLDER_COLORS = {
 } as const
 
 /**
- * 富文本编辑区：编辑时与游戏内详情面板一致（白底深色字）；
- * 不在编辑时与输入框同色（背景用 --nw-bg-raised），避免大块白色刺眼。
+ * 富文本画布配色：默认跟随界面主题 (背景用 --nw-bg-raised)，
+ * 切到白底预览或游戏内示意图时使用白底深色字。
  */
 export const RICH_PAPER = {
   background: '#ffffff',
@@ -82,9 +82,11 @@ const font = {
 const motion = {
   durFast: '120ms',
   dur: '200ms',
+  durSider: '260ms',
   durSlow: '320ms',
   ease: 'cubic-bezier(0.2, 0, 0, 1)',
   easeOut: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  easeSider: 'cubic-bezier(0.22, 1, 0.36, 1)',
   easeIn: 'cubic-bezier(0.4, 0, 1, 1)'
 } as const
 
@@ -195,7 +197,7 @@ function segmentColors({ scheme, colors: c }: Palette): {
   inset: string
 } {
   return scheme === 'dark'
-    ? { rail: c.bgRaised, pill: c.bgStrong, inset: c.bgPanel }
+    ? { rail: c.bgRaised, pill: c.bgStrong, inset: c.bgSunken }
     : { rail: c.bgStrong, pill: c.bgRaised, inset: c.bgStrong }
 }
 
@@ -209,6 +211,23 @@ function componentOverrides({ scheme, colors: c }: Palette): GlobalThemeOverride
       tabTextColorSegment: c.text2,
       tabTextColorHoverSegment: c.text,
       tabTextColorActiveSegment: c.text
+    },
+    Card: {
+      borderColor: c.border,
+      borderRadius: px(size.radiusLg),
+      paddingSmall: '14px 16px',
+      paddingMedium: '18px 20px',
+      titleFontSizeMedium: px(size.fsMd),
+      titleFontWeight: '600'
+    },
+    DataTable: {
+      borderColor: c.border,
+      thColor: c.bgPanel,
+      thColorHover: c.bgRaised,
+      thColorSorting: c.bgPanel,
+      thTextColor: c.text3,
+      thFontWeight: '500',
+      tdColorHover: c.bgStrong
     },
     // 输入框与卡片同底色，靠描边区分
     Input: {
@@ -262,4 +281,16 @@ export const COVER_GRADIENTS: readonly (readonly [string, string])[] = [
   ['#5B9BFF', '#2E3F9A'],
   ['#C8925E', '#7A4A2B'],
   ['#62D6A8', '#13786B']
+]
+
+/** 项目卡片大封面的扁平 Mesh 预设渐变（与 COVER_GRADIENTS 序号一一对应）。 */
+export const COVER_MESH_PRESETS: readonly string[] = [
+  'radial-gradient(circle at 82% 18%, rgba(74, 222, 128, 0.42), transparent 56%), radial-gradient(circle at 14% 88%, rgba(20, 184, 166, 0.34), transparent 58%), linear-gradient(135deg, #0c2620 0%, #101920 100%)',
+  'radial-gradient(circle at 80% 20%, rgba(45, 212, 191, 0.42), transparent 55%), radial-gradient(circle at 16% 86%, rgba(59, 130, 246, 0.32), transparent 58%), linear-gradient(135deg, #0b292e 0%, #0f1820 100%)',
+  'radial-gradient(circle at 82% 20%, rgba(167, 139, 250, 0.44), transparent 56%), radial-gradient(circle at 18% 82%, rgba(56, 189, 248, 0.28), transparent 58%), linear-gradient(135deg, #1d1538 0%, #121420 100%)',
+  'radial-gradient(circle at 82% 20%, rgba(251, 191, 36, 0.4), transparent 54%), radial-gradient(circle at 14% 86%, rgba(234, 88, 12, 0.32), transparent 58%), linear-gradient(135deg, #2b1a0c 0%, #161310 100%)',
+  'radial-gradient(circle at 84% 22%, rgba(251, 113, 133, 0.42), transparent 54%), radial-gradient(circle at 16% 84%, rgba(249, 115, 22, 0.32), transparent 58%), linear-gradient(135deg, #2d111a 0%, #171216 100%)',
+  'radial-gradient(circle at 80% 20%, rgba(96, 165, 250, 0.45), transparent 56%), radial-gradient(circle at 18% 85%, rgba(99, 102, 241, 0.35), transparent 58%), linear-gradient(135deg, #0d1d3b 0%, #101624 100%)',
+  'radial-gradient(circle at 82% 20%, rgba(217, 155, 92, 0.4), transparent 55%), radial-gradient(circle at 16% 84%, rgba(161, 98, 52, 0.32), transparent 58%), linear-gradient(135deg, #271a11 0%, #151210 100%)',
+  'radial-gradient(circle at 82% 18%, rgba(52, 211, 153, 0.42), transparent 56%), radial-gradient(circle at 16% 86%, rgba(14, 165, 233, 0.28), transparent 58%), linear-gradient(135deg, #0c2722 0%, #10181d 100%)'
 ]

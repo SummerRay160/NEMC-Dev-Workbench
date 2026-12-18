@@ -37,7 +37,7 @@ const { t } = useI18n()
           <LoadingSkeleton :count="6" :height="64" />
         </div>
       </template>
-      <div v-if="items?.length" class="works__grid">
+      <div v-if="items?.length" v-nw-reflow class="works__grid">
         <button
           v-for="(w, i) in items"
           :key="w.id"
@@ -60,6 +60,19 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
+.works {
+  overflow: hidden;
+}
+
+.works :deep(.n-card-header) {
+  padding: 12px var(--nw-sp-4);
+  border-bottom: 1px solid var(--nw-border);
+}
+
+.works :deep(.n-card-content) {
+  padding-top: var(--nw-sp-3);
+}
+
 .works__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -74,15 +87,19 @@ const { t } = useI18n()
   padding: var(--nw-sp-3);
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-overlay);
+  background: color-mix(in srgb, var(--nw-bg-strong) 26%, var(--nw-bg-raised));
   color: var(--nw-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color var(--nw-dur-fast) var(--nw-ease),
+    background-color var(--nw-dur-fast) var(--nw-ease);
 }
 
 .work:hover {
   border-color: var(--nw-border-control);
+  background: color-mix(in srgb, var(--nw-bg-strong) 56%, var(--nw-bg-raised));
 }
 
 .work__text {

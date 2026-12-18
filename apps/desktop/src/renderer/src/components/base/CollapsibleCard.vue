@@ -37,17 +37,33 @@ const open = defineModel<boolean>('open', { default: false })
 </template>
 
 <style scoped>
-/* 收起时只剩标题行：去掉正文的下边距，标题行上下对称 */
-.collapsible-card :deep(.n-card-header),
-.collapsible-card :deep(.n-card-content) {
+/* 收起时只剩标题行；展开后以细分隔线切分头部与主体，保持规整内边距并严格裁剪圆角 */
+.collapsible-card {
+  overflow: hidden;
+  transition: border-color var(--nw-dur) var(--nw-ease);
+}
+
+.collapsible-card.is-open {
+  border-color: var(--nw-border-strong);
+}
+
+.collapsible-card > :deep(.n-card-header) {
+  padding: 14px var(--nw-sp-5);
+  transition:
+    padding var(--nw-dur) var(--nw-ease),
+    background-color var(--nw-dur-fast) var(--nw-ease);
+}
+
+.collapsible-card > :deep(.n-card-header:hover) {
+  background: color-mix(in srgb, var(--nw-bg-strong) 48%, var(--nw-bg-raised));
+}
+
+.collapsible-card > :deep(.n-card-content) {
+  padding: 0 var(--nw-sp-5) var(--nw-sp-5);
   transition: padding var(--nw-dur) var(--nw-ease);
 }
 
-.collapsible-card:not(.is-open) :deep(.n-card-header) {
-  padding-bottom: var(--nw-sp-5);
-}
-
-.collapsible-card:not(.is-open) :deep(.n-card-content) {
+.collapsible-card:not(.is-open) > :deep(.n-card-content) {
   padding-bottom: 0;
 }
 
@@ -69,15 +85,19 @@ const open = defineModel<boolean>('open', { default: false })
 .collapsible-card__chevron {
   flex: none;
   color: var(--nw-text-3);
-  transition: transform var(--nw-dur) var(--nw-ease);
+  transition:
+    transform var(--nw-dur) var(--nw-ease),
+    color var(--nw-dur-fast) var(--nw-ease);
 }
 
 .is-open .collapsible-card__chevron {
   transform: rotate(90deg);
+  color: var(--nw-text);
 }
 
 .collapsible-card__title {
   flex: none;
+  font-weight: 600;
 }
 
 .collapsible-card__summary {
@@ -91,6 +111,7 @@ const open = defineModel<boolean>('open', { default: false })
 }
 
 .collapsible-card__body {
-  padding-top: var(--nw-sp-1);
+  padding-top: var(--nw-sp-4);
+  border-top: 1px solid var(--nw-border);
 }
 </style>

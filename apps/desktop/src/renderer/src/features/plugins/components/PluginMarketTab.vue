@@ -66,7 +66,7 @@ function actionLabelKey(entry: PluginRegistryEntry): string {
         />
       </NCard>
 
-      <div v-else class="market-tab__grid">
+      <div v-else v-nw-reflow class="market-tab__grid">
         <article
           v-for="(entry, index) in entries"
           :key="entry.id"
@@ -151,6 +151,9 @@ function actionLabelKey(entry: PluginRegistryEntry): string {
   flex-direction: column;
   gap: var(--nw-sp-3);
   min-width: 0;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 156px;
   padding: var(--nw-sp-4);
   border: 1px solid var(--nw-border);
   border-radius: var(--nw-radius-lg);

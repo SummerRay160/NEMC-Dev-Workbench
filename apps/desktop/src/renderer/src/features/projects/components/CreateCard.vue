@@ -23,12 +23,16 @@ const { t } = useI18n()
   gap: var(--nw-sp-2);
   min-height: 200px;
   padding: var(--nw-sp-4);
-  border: 1.5px dashed var(--nw-border-strong);
-  border-radius: var(--nw-radius-md);
+  border: 1.5px dashed var(--nw-border-control);
+  border-radius: var(--nw-radius-lg);
   background: transparent;
   color: var(--nw-text-2);
   font: inherit;
   cursor: pointer;
+  transition:
+    border-color var(--nw-dur) var(--nw-ease),
+    color var(--nw-dur) var(--nw-ease),
+    background-color var(--nw-dur) var(--nw-ease);
 }
 
 .create:hover {

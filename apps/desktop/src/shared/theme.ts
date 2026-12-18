@@ -1,5 +1,5 @@
-/** 界面主题：三套配色，外加跟随系统（按系统的深浅色在深色与浅色之间选择）。 */
-export const THEMES = ['dark', 'light', 'moss'] as const
+/** 界面主题：四套配色（含石墨灰），外加跟随系统（按系统的深浅色在深色与浅色之间选择）。 */
+export const THEMES = ['dark', 'slate', 'light', 'moss'] as const
 export type ThemeName = (typeof THEMES)[number]
 
 export const THEME_PREFERENCES = [...THEMES, 'system'] as const

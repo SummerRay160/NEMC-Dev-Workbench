@@ -49,14 +49,25 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
+.list-card {
+  overflow: hidden;
+}
+
+.list-card :deep(.n-card-header) {
+  padding: 12px var(--nw-sp-4);
+  border-bottom: 1px solid var(--nw-border);
+}
+
 .list-card :deep(.n-card-content) {
-  padding-top: 0;
+  padding: 0;
 }
 
 .list-card__title {
   display: inline-flex;
   align-items: center;
   gap: var(--nw-sp-2);
+  font-size: var(--nw-fs-sm);
+  font-weight: 600;
 }
 
 .list-card__more {
@@ -65,7 +76,7 @@ const { t } = useI18n()
   background: none;
   color: var(--nw-text-3);
   font: inherit;
-  font-size: var(--nw-fs-sm);
+  font-size: var(--nw-fs-xs);
   cursor: pointer;
   transition: color var(--nw-dur) var(--nw-ease);
 }
@@ -81,24 +92,28 @@ const { t } = useI18n()
   list-style: none;
 }
 
+.list-card__list > li + li {
+  border-top: 1px solid var(--nw-border);
+}
+
 .list-card__item {
   display: flex;
   align-items: center;
-  gap: var(--nw-sp-2);
+  gap: var(--nw-sp-3);
   width: 100%;
-  padding: var(--nw-sp-2) var(--nw-sp-2);
+  padding: 11px var(--nw-sp-4);
   border: 0;
-  border-radius: var(--nw-radius-md);
-  background: none;
+  background: transparent;
   color: var(--nw-text);
   font: inherit;
+  font-size: var(--nw-fs-sm);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--nw-dur) var(--nw-ease);
+  transition: background-color var(--nw-dur-fast) var(--nw-ease);
 }
 
 .list-card__item:hover {
-  background: var(--nw-bg-strong);
+  background: color-mix(in srgb, var(--nw-bg-strong) 48%, transparent);
 }
 
 .list-card__item i {
@@ -117,23 +132,29 @@ const { t } = useI18n()
 }
 
 .list-card__item small {
+  flex: none;
+  font-size: var(--nw-fs-xs);
   color: var(--nw-text-3);
 }
 
 .list-card__chevron {
   flex: none;
   color: var(--nw-text-3);
-  transition: transform var(--nw-dur-fast) var(--nw-ease);
+  transition:
+    transform var(--nw-dur-fast) var(--nw-ease),
+    color var(--nw-dur-fast) var(--nw-ease);
 }
 
 .list-card__item:hover .list-card__chevron {
   transform: translateX(2px);
+  color: var(--nw-text-2);
 }
 
 .list-card__empty {
   margin: 0;
-  padding: var(--nw-sp-4) 0;
+  padding: var(--nw-sp-5) var(--nw-sp-4);
   text-align: center;
+  font-size: var(--nw-fs-sm);
   color: var(--nw-text-3);
 }
 </style>

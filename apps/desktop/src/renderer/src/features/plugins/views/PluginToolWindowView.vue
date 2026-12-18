@@ -31,9 +31,11 @@ const { viewState, loading, loadError } = usePluginViewPanel({
 <template>
   <div class="tool-win">
     <header class="tool-win__titlebar">
-      <span class="tool-win__title">
-        {{ viewState?.title || t('plugins.toolWindow.title') }}
-      </span>
+      <div class="tool-win__titlebar-inner">
+        <span class="tool-win__title">
+          {{ viewState?.title || t('plugins.toolWindow.title') }}
+        </span>
+      </div>
     </header>
     <main class="tool-win__body">
       <AsyncReveal
@@ -103,13 +105,21 @@ const { viewState, loading, loadError } = usePluginViewPanel({
 }
 
 .tool-win__titlebar {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  padding: 0 144px 0 var(--nw-sp-4);
+  background: var(--nw-bg-base);
   border-bottom: 1px solid var(--nw-border);
   user-select: none;
   -webkit-app-region: drag;
+}
+
+.tool-win__titlebar-inner {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 100%);
+  max-width: calc(100% - env(titlebar-area-x, 0px));
+  height: 100%;
+  padding: 0 var(--nw-sp-4);
 }
 
 .tool-win__title {

@@ -75,7 +75,7 @@ function confirmUninstall(): void {
 
 <template>
   <section class="detail-surface">
-    <header class="detail-head">
+    <header class="detail-head nw-grid-fade">
       <div class="detail-head__left">
         <PluginIcon
           :plugin-id="detail.id"
@@ -280,7 +280,9 @@ function confirmUninstall(): void {
   justify-content: space-between;
   gap: var(--nw-sp-3);
   flex-wrap: wrap;
-  padding: var(--nw-sp-4) var(--nw-sp-5);
+  padding: var(--nw-sp-5);
+  background:
+    radial-gradient(360px 140px at 0% 0%, var(--nw-aurora-1), transparent 72%), var(--nw-bg-raised);
 }
 
 .detail-head__left {
@@ -403,8 +405,8 @@ function confirmUninstall(): void {
 
 .detail-view-pill.is-active {
   background: var(--nw-bg-raised);
-  color: var(--nw-primary-hover);
-  box-shadow: 0 1px 2px var(--nw-shadow);
+  color: var(--nw-text);
+  box-shadow: inset 0 0 0 1px var(--nw-border-strong);
 }
 
 .detail-panel-body {

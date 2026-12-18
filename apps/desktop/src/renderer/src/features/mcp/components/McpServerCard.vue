@@ -55,7 +55,7 @@ onMounted(mcp.load)
 </script>
 
 <template>
-  <NCard>
+  <NCard class="mcp-server nw-grid-fade">
     <template #header>
       <CardTitle :title="t('mcp.server.title')" :help="t('mcp.server.help')" />
     </template>

@@ -46,23 +46,25 @@ async function submit(): Promise<void> {
         />
       </NFormItem>
       <NFormItem :label="t('login.cookie.recognized')" :show-feedback="false">
-        <div v-if="names.length" class="cookie__names">
-          <NTag
-            v-for="name in names"
-            :key="name"
-            size="small"
-            :bordered="false"
-            :type="REQUIRED.includes(name) ? 'success' : 'default'"
-            >{{ name }}</NTag
-          >
-          <NTag v-for="name in missing" :key="`missing-${name}`" size="small" type="error">{{
-            t('login.cookie.missing', { name })
-          }}</NTag>
-          <span v-if="parsed.invalid" class="cookie__hint">{{
-            t('login.cookie.skipped', { count: parsed.invalid })
-          }}</span>
-        </div>
-        <span v-else class="cookie__hint">{{ t('login.cookie.empty') }}</span>
+        <Transition name="nw-fade" mode="out-in">
+          <div v-if="names.length" key="tags" class="cookie__names">
+            <NTag
+              v-for="name in names"
+              :key="name"
+              size="small"
+              :bordered="false"
+              :type="REQUIRED.includes(name) ? 'success' : 'default'"
+              >{{ name }}</NTag
+            >
+            <NTag v-for="name in missing" :key="`missing-${name}`" size="small" type="error">{{
+              t('login.cookie.missing', { name })
+            }}</NTag>
+            <span v-if="parsed.invalid" class="cookie__hint">{{
+              t('login.cookie.skipped', { count: parsed.invalid })
+            }}</span>
+          </div>
+          <span v-else key="empty" class="cookie__hint">{{ t('login.cookie.empty') }}</span>
+        </Transition>
       </NFormItem>
     </div>
     <template #action>

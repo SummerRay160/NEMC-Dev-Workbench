@@ -76,7 +76,11 @@ const open = (): void => void (healthy.value && emit('open'))
 <template>
   <div
     class="card"
-    :class="[state ? `is-${state}` : '', healthy ? 'is-healthy' : 'is-unhealthy']"
+    :class="[
+      state ? `is-${state}` : '',
+      state === 'selected' ? 'nw-grad-frame nw-beam-top' : '',
+      healthy ? 'is-healthy' : 'is-unhealthy'
+    ]"
     role="button"
     tabindex="0"
     @click="emit('select')"
@@ -187,9 +191,10 @@ const open = (): void => void (healthy.value && emit('open'))
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--nw-border);
-  border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-raised);
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 236px;
+  border-radius: var(--nw-radius-lg);
   color: var(--nw-text);
   cursor: pointer;
   transition:
@@ -199,8 +204,16 @@ const open = (): void => void (healthy.value && emit('open'))
     transform var(--nw-dur-fast) var(--nw-ease);
 }
 
+.card:not(.nw-grad-frame) {
+  border: 1px solid var(--nw-border);
+  background: var(--nw-bg-raised);
+}
+
+.card:not(.nw-grad-frame):hover {
+  border-color: var(--nw-border-control);
+}
+
 .card:hover {
-  border-color: var(--nw-text-3);
   transform: translateY(-1px);
 }
 
@@ -213,18 +226,13 @@ const open = (): void => void (healthy.value && emit('open'))
   outline-offset: 1px;
 }
 
-.card.is-selected {
-  border-color: var(--nw-primary);
-  box-shadow: 0 0 0 1px var(--nw-primary);
-}
-
 .card.is-depends {
   border-color: var(--nw-rel-depends);
-  box-shadow: 0 0 0 1px var(--nw-rel-depends);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nw-rel-depends) 55%, transparent);
 }
 
 .card.is-dimmed {
-  opacity: 0.38;
+  opacity: 0.42;
 }
 
 .card.is-unhealthy :deep(.art) {
@@ -234,7 +242,7 @@ const open = (): void => void (healthy.value && emit('open'))
 .body {
   display: grid;
   gap: 6px;
-  padding: 4px var(--nw-sp-3) 10px;
+  padding: 6px var(--nw-sp-3) 11px;
   min-width: 0;
 }
 

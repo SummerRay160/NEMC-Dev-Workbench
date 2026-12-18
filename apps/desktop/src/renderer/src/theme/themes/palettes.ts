@@ -3,6 +3,7 @@ import type { ThemeName } from '../../../../shared/theme'
 import { darkColors, type ThemeColors } from './dark'
 import { lightColors } from './light'
 import { mossColors } from './moss'
+import { slateColors } from './slate'
 
 export interface Palette {
   readonly scheme: 'dark' | 'light'
@@ -11,6 +12,7 @@ export interface Palette {
 
 export const PALETTES: Readonly<Record<ThemeName, Palette>> = {
   dark: { scheme: 'dark', colors: darkColors },
+  slate: { scheme: 'dark', colors: slateColors },
   light: { scheme: 'light', colors: lightColors },
   moss: { scheme: 'dark', colors: mossColors }
 }

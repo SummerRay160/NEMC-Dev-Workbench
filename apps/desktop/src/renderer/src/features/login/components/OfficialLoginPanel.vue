@@ -28,14 +28,16 @@ const status = computed(() => (stage.value === 'idle' ? 'wait' : 'process'))
       <NAlert type="info" :show-icon="true">{{ t('login.official.notice') }}</NAlert>
     </div>
     <template #action>
-      <NButton v-if="stage === 'idle'" type="primary" @click="official">
-        <template #icon><ExternalLink :size="16" /></template>
-        {{ t('login.official.start') }}
-      </NButton>
-      <NButton v-else @click="cancel">
-        <template #icon><X :size="16" /></template>
-        {{ t('login.official.cancel') }}
-      </NButton>
+      <Transition name="nw-fade" mode="out-in">
+        <NButton v-if="stage === 'idle'" key="start" type="primary" @click="official">
+          <template #icon><ExternalLink :size="16" /></template>
+          {{ t('login.official.start') }}
+        </NButton>
+        <NButton v-else key="cancel" @click="cancel">
+          <template #icon><X :size="16" /></template>
+          {{ t('login.official.cancel') }}
+        </NButton>
+      </Transition>
     </template>
   </NCard>
 </template>

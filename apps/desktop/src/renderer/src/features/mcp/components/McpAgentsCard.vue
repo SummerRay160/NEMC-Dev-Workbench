@@ -146,7 +146,7 @@ function saveCustomPath(agent: McpAgentView, customPath: string | null): void {
             <span class="group__title">{{ t('mcp.agents.sections.cliTitle') }}</span>
             <span class="group__desc">{{ t('mcp.agents.sections.cliDesc') }}</span>
           </header>
-          <div class="grid grid--cli">
+          <div v-nw-reflow class="grid grid--cli">
             <McpAgentCard
               v-for="(a, i) in cliAgents"
               :key="a.id"
@@ -171,7 +171,7 @@ function saveCustomPath(agent: McpAgentView, customPath: string | null): void {
             <span class="group__title">{{ t('mcp.agents.sections.mcpTitle') }}</span>
             <span class="group__desc">{{ t('mcp.agents.sections.mcpDesc') }}</span>
           </header>
-          <div class="grid grid--host">
+          <div v-nw-reflow class="grid grid--host">
             <McpAgentCard
               v-for="(a, i) in hostAgents"
               :key="a.id"

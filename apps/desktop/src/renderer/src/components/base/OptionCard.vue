@@ -16,7 +16,7 @@ const emit = defineEmits<{ select: [] }>()
     type="button"
     role="radio"
     class="option nw-pressable"
-    :class="{ 'is-active': active }"
+    :class="{ 'is-active nw-grad-frame nw-beam-top': active }"
     :aria-checked="active"
     @click="emit('select')"
   >
@@ -35,22 +35,31 @@ const emit = defineEmits<{ select: [] }>()
   gap: var(--nw-sp-3);
   width: 100%;
   padding: var(--nw-sp-3) var(--nw-sp-4);
-  border: 1px solid var(--nw-border-strong);
-  border-radius: var(--nw-radius-md);
+  overflow: hidden;
+  border: 1px solid var(--nw-border);
+  border-radius: var(--nw-radius-lg);
   background: var(--nw-bg-raised);
   color: var(--nw-text-2);
   text-align: left;
   font: inherit;
   cursor: pointer;
+  transition:
+    border-color var(--nw-dur) var(--nw-ease),
+    background-color var(--nw-dur) var(--nw-ease),
+    transform var(--nw-dur-fast) var(--nw-ease);
 }
 
 .option:hover {
-  border-color: var(--nw-text-3);
+  border-color: var(--nw-border-control);
+  background: color-mix(in srgb, var(--nw-bg-strong) 38%, var(--nw-bg-raised));
 }
 
 .option.is-active {
-  border-color: var(--nw-primary);
-  background: var(--nw-primary-soft);
+  border-color: transparent;
+  background:
+    radial-gradient(280px 120px at 0% 0%, var(--nw-primary-soft), transparent 72%) padding-box,
+    linear-gradient(var(--nw-bg-raised), var(--nw-bg-raised)) padding-box,
+    var(--nw-border-grad) border-box;
 }
 
 .option.is-active .option__icon,

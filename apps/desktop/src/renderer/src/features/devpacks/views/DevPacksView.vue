@@ -199,7 +199,7 @@ onMounted(() => void packs.rescan())
 
           <Transition name="nw-fade" mode="out-in">
             <div v-if="activeTab === 'local'" key="local" class="devpacks__panel">
-              <NCard v-if="ordered.length" size="small">
+              <NCard v-if="ordered.length" size="small" class="devpacks__card">
                 <template #header>
                   <CardTitle
                     :title="t('devpacks.list.title', { n: ordered.length })"
@@ -225,15 +225,15 @@ onMounted(() => void packs.rescan())
                       @verify="verify.start(version)"
                       @delete-version="packs.deleteVersion(version)"
                     />
-                    <DevPackVerifyPanel
-                      v-if="verify.target.value?.path === version.path"
-                      class="devpacks__verify"
-                      :version="verify.target.value.version"
-                      :progress="verify.progress.value"
-                      :result="verify.result.value"
-                      @cancel="verify.cancel"
-                      @dismiss="verify.dismiss"
-                    />
+                    <div v-if="verify.target.value?.path === version.path" class="devpacks__verify">
+                      <DevPackVerifyPanel
+                        :version="verify.target.value.version"
+                        :progress="verify.progress.value"
+                        :result="verify.result.value"
+                        @cancel="verify.cancel"
+                        @dismiss="verify.dismiss"
+                      />
+                    </div>
                   </div>
                 </div>
               </NCard>
@@ -322,13 +322,22 @@ onMounted(() => void packs.rescan())
   min-width: 0;
 }
 
+.devpacks__card {
+  overflow: hidden;
+}
+
+.devpacks__card > :deep(.n-card-header) {
+  padding: 12px var(--nw-sp-4);
+  border-bottom: 1px solid var(--nw-border);
+}
+
+.devpacks__card > :deep(.n-card-content) {
+  padding: 0;
+}
+
 .devpacks__list {
   display: grid;
   min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--nw-border);
-  border-radius: var(--nw-radius-md);
-  background: var(--nw-bg-panel);
 }
 
 .devpacks__item + .devpacks__item {
@@ -336,7 +345,8 @@ onMounted(() => void packs.rescan())
 }
 
 .devpacks__verify {
-  margin: 0 var(--nw-sp-4) var(--nw-sp-3);
+  min-width: 0;
+  padding: 0 var(--nw-sp-4) var(--nw-sp-3);
 }
 
 .devpacks__empty-actions {
