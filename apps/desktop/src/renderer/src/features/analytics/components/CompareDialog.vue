@@ -2,10 +2,11 @@
 /** 对比项设置：左侧按名称搜索、滚动加载，右侧为已选资源；确认后回传（docs/internal/platform/features/data-income.md §4.2）。 */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NCheckbox, NInput, NSpin, NTabs, NTab, useMessage } from 'naive-ui'
-import { Search, X } from 'lucide-vue-next'
+import { NButton, NCheckbox, NSpin, NTabs, NTab, useMessage } from 'naive-ui'
+import { X } from 'lucide-vue-next'
 import type { AnalyticsItemRef, AnalyticsTab } from '../../../../../shared/dto/analytics'
 import AppDialog from '../../../components/base/AppDialog.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import { useRequest } from '../../../composables/use-request'
 import { analyticsApi } from '../analytics-api'
 import { toneAt, type SelectedItem } from '../composables/metrics'
@@ -86,9 +87,7 @@ watch(
 <template>
   <AppDialog :show="show" :title="t('analytics.compare.title')" size="lg" @close="emit('close')">
     <div class="pick">
-      <NInput v-model:value="keyword" clearable :placeholder="placeholder">
-        <template #prefix><Search :size="14" /></template>
-      </NInput>
+      <SearchInput v-model:value="keyword" :placeholder="placeholder" />
       <div class="pick__count">
         <span>{{ t('analytics.compare.selected', { n: picked.length, max: limit }) }}</span>
         <NButton v-if="picked.length" text type="primary" size="small" @click="picked = []">{{

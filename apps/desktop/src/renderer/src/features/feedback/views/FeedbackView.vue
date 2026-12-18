@@ -56,7 +56,7 @@ watch(
       </template>
     </PageHeader>
     <template v-if="accountKey">
-      <NTabs v-model:value="tab" type="segment" size="small" class="feedback__tabs">
+      <NTabs v-model:value="tab" type="line">
         <NTab
           v-for="key in TABS"
           :key="key"
@@ -88,9 +88,3 @@ watch(
     </NCard>
   </PageLayout>
 </template>
-
-<style scoped>
-.feedback__tabs {
-  max-width: 420px;
-}
-</style>

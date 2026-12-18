@@ -2,10 +2,11 @@
 /** 常见问题（docs/internal/platform/features/feedback-messages.md §6.1）：分类折叠、关键词搜索与跳转、详情。 */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput } from 'naive-ui'
-import { ChevronDown, ChevronRight, ChevronUp, Search } from 'lucide-vue-next'
+import { NButton } from 'naive-ui'
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-vue-next'
 import AsyncReveal from '../../../components/base/AsyncReveal.vue'
 import EmptyState from '../../../components/base/EmptyState.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import { useLoader } from '../../../composables/use-request'
 import { collapseTransition } from '../../../lib/collapse-transition'
 import { useFaqSearch } from '../composables/use-faq-search'
@@ -41,15 +42,12 @@ void faq.load()
 <template>
   <div class="faq">
     <div class="faq__search">
-      <NInput
+      <SearchInput
         v-model:value="s.keyword.value"
         size="small"
-        clearable
         :placeholder="t('community.support.faq.search')"
         @keydown="onKey"
-      >
-        <template #prefix><Search :size="14" /></template>
-      </NInput>
+      />
       <template v-if="s.keyword.value.trim()">
         <span class="faq__count">{{
           t('community.support.faq.hits', {

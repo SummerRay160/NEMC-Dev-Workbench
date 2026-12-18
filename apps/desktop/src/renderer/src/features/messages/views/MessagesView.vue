@@ -3,10 +3,11 @@
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { NBadge, NButton, NCard, NCheckbox, NInput, NTab, NTabs } from 'naive-ui'
-import { LifeBuoy, Search } from 'lucide-vue-next'
+import { NBadge, NButton, NCard, NCheckbox, NTab, NTabs } from 'naive-ui'
+import { LifeBuoy } from 'lucide-vue-next'
 import EmptyState from '../../../components/base/EmptyState.vue'
 import PageHeader from '../../../components/base/PageHeader.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import PageLayout from '../../../layouts/PageLayout.vue'
 import { useSessionStore } from '../../../stores/session.store'
 import MailDetail from '../components/MailDetail.vue'
@@ -81,15 +82,12 @@ const toContinue = (id: string) =>
             </span>
           </NTab>
         </NTabs>
-        <NInput
+        <SearchInput
           v-model:value="list.keyword.value"
           size="small"
-          clearable
           class="box__search"
           :placeholder="t('community.mail.search')"
-        >
-          <template #prefix><Search :size="14" /></template>
-        </NInput>
+        />
       </div>
       <div class="box__ops">
         <NCheckbox

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NInput } from 'naive-ui'
-import { Search } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import logoUrl from '../assets/logo-small.svg'
+import SearchInput from '../components/base/SearchInput.vue'
 import TaskActivityPill from '../components/domain/TaskActivityPill.vue'
 import { useRequest } from '../composables/use-request'
 import { usePluginsStore } from '../stores/plugins.store'
@@ -14,6 +13,13 @@ const { t } = useI18n()
 const router = useRouter()
 const { run } = useRequest()
 const pluginsStore = usePluginsStore()
+
+const searchHints = computed(() => [
+  t('shell.searchHints.project'),
+  t('shell.searchHints.component'),
+  t('shell.searchHints.command'),
+  t('shell.searchHints.doc')
+])
 
 onMounted(() => pluginsStore.start())
 
@@ -48,13 +54,23 @@ function openPluginView(pluginId: string, viewId: string): void {
         <img :src="logoUrl" alt="" />
         <span>{{ t('app.name') }}</span>
       </div>
-      <div class="titlebar__search" @click="emit('openPalette')">
-        <NInput size="small" readonly :placeholder="t('shell.search')">
-          <template #prefix><Search :size="14" /></template>
+      <div
+        class="titlebar__search"
+        @click="emit('openPalette')"
+        @keydown.enter.prevent="emit('openPalette')"
+        @keydown.space.prevent="emit('openPalette')"
+      >
+        <SearchInput
+          size="small"
+          readonly
+          :clearable="false"
+          :placeholder="t('shell.search')"
+          :placeholders="searchHints"
+        >
           <template #suffix
             ><kbd class="titlebar__kbd">{{ t('shell.searchShortcut') }}</kbd></template
           >
-        </NInput>
+        </SearchInput>
       </div>
       <div class="titlebar__right">
         <Transition name="nw-fade">
@@ -83,8 +99,9 @@ function openPluginView(pluginId: string, viewId: string): void {
 }
 
 .titlebar__inner {
+  margin-left: env(titlebar-area-x, 0px);
   width: env(titlebar-area-width, 100%);
-  max-width: 100%;
+  max-width: calc(100% - env(titlebar-area-x, 0px));
   min-width: 0;
   height: 100%;
   display: grid;

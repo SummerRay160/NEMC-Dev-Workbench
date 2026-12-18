@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /** 插件中心视图：单入口管理已安装插件、GitHub 市场、本地/仓库安装来源与嵌入式面板。 */
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RefreshCw, Search } from 'lucide-vue-next'
-import { NButton, NCard, NInput, NTab, NTabs } from 'naive-ui'
+import { RefreshCw } from 'lucide-vue-next'
+import { NButton, NCard, NTab, NTabs } from 'naive-ui'
 import AsyncReveal from '../../../components/base/AsyncReveal.vue'
 import EmptyState from '../../../components/base/EmptyState.vue'
 import LoadingSkeleton from '../../../components/base/LoadingSkeleton.vue'
 import PageHeader from '../../../components/base/PageHeader.vue'
+import SearchInput from '../../../components/base/SearchInput.vue'
 import PageLayout from '../../../layouts/PageLayout.vue'
 import PluginCardItem from '../components/PluginCardItem.vue'
 import PluginDetailPanel from '../components/PluginDetailPanel.vue'
@@ -18,6 +19,12 @@ import { usePluginsHub } from '../composables/use-plugins-hub'
 
 const { t } = useI18n()
 const hub = usePluginsHub()
+
+const searchHints = computed(() => [
+  t('plugins.searchHints.name'),
+  t('plugins.searchHints.id'),
+  t('plugins.searchHints.desc')
+])
 
 onMounted(() => {
   hub.store.start()
@@ -57,15 +64,13 @@ function activePluginId(): string {
       <NTab name="market">{{ t('plugins.tabs.market') }}</NTab>
       <NTab name="sources">{{ t('plugins.tabs.sources') }}</NTab>
       <template v-if="hub.activeTab.value !== 'sources'" #suffix>
-        <NInput
+        <SearchInput
           v-model:value="hub.search.value"
           size="small"
-          clearable
           class="hub-search"
           :placeholder="t('plugins.searchPlaceholder')"
-        >
-          <template #prefix><Search :size="14" /></template>
-        </NInput>
+          :placeholders="searchHints"
+        />
       </template>
     </NTabs>
 

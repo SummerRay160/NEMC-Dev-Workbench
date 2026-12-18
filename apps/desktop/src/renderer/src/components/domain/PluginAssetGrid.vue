@@ -12,10 +12,9 @@ import {
   Film,
   Gem,
   Package,
-  Search,
   Sparkles
 } from 'lucide-vue-next'
-import { NInput, NTag, NTooltip } from 'naive-ui'
+import { NTag, NTooltip } from 'naive-ui'
 import {
   PLUGIN_PROJECT_ASSET_CATEGORIES,
   type PluginProjectAssetCategory,
@@ -23,6 +22,7 @@ import {
 } from '@workbench/plugin-contract'
 import EmptyState from '../base/EmptyState.vue'
 import FilterChip from '../base/FilterChip.vue'
+import SearchInput from '../base/SearchInput.vue'
 import LoadingSkeleton from '../base/LoadingSkeleton.vue'
 import { useVirtualGrid, type VirtualGridOptions } from '../base/use-virtual-grid'
 
@@ -196,15 +196,12 @@ function markBroken(relativePath: string): void {
         />
       </div>
       <div class="asset-grid__search-row">
-        <NInput
+        <SearchInput
           v-model:value="searchQuery"
           size="small"
-          clearable
           class="asset-grid__search"
           :placeholder="t('plugins.assetGrid.searchPlaceholder')"
-        >
-          <template #prefix><Search :size="14" /></template>
-        </NInput>
+        />
         <span class="asset-grid__count">
           {{ t('plugins.assetGrid.count', { n: filteredAssets.length }) }}
         </span>
